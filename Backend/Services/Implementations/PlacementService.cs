@@ -81,7 +81,7 @@ public sealed class PlacementService : IPlacementService
     public Task<PlacementDriveDto> Drive(long userId,long? collegeId,long id,CancellationToken ct){Id(id);return Run(userId,collegeId,false,(s,a)=>s.Drive(id,a.CollegeId),ct);}
     private static void ValidateDrive(SavePlacementDriveRequest r)
     {
-        Validate(r);r.DriveCode=r.DriveCode.Trim();r.DriveName=r.DriveName.Trim();r.JobTitle=r.JobTitle.Trim();
+        Validate(r);r.DriveCode=r.DriveCode.Trim();r.DriveName=r.DriveName.Trim();r.JobTitle=r.JobTitle.Trim();r.SelectionRounds=Clean(r.SelectionRounds);
         if(r.DriveCode.Length==0 || r.DriveName.Length==0 || r.JobTitle.Length==0)throw new PlacementApiException(400,"Drive code, drive name and job title are required.");
         r.CurrencyCode=r.CurrencyCode.Trim().ToUpperInvariant();Currency(r.CurrencyCode);
         r.EmploymentType=Status(r.EmploymentType,"FULL_TIME","INTERNSHIP","CONTRACT","APPRENTICESHIP");
@@ -117,6 +117,8 @@ public sealed class PlacementService : IPlacementService
         {
             var d=await s.Drive(id,a.CollegeId,true);
             if(!PlacementWorkflowRules.CanDriveTransition(d.DriveStatus,r.Status))throw new PlacementApiException(409,"Invalid drive status transition.");
+            if(r.Status=="PUBLISHED" && d.Vacancies is not > 0)
+                throw new PlacementApiException(409,"Enter a positive vacancy count before publishing this drive.");
             if(r.Status=="REGISTRATION_OPEN")
             {
                 if(!(await s.Rules(id)).Any(x=>x.Status==1))throw new PlacementApiException(409,"Add an active eligibility rule before opening registration.");
@@ -124,7 +126,9 @@ public sealed class PlacementService : IPlacementService
             }
             if(r.Status=="COMPLETED" && d.DriveStatus!="COMPLETED" && await s.HasUnresolvedApplications(id))throw new PlacementApiException(409,"Resolve all applications before completing the drive.");
             if(r.Status=="CANCELLED" && await s.HasApplications(id))throw new PlacementApiException(409,"A drive with applications cannot be cancelled through this endpoint.");
-            await s.DriveStatus(id,r.Status,a.UserId);return await s.Drive(id,a.CollegeId);
+            await s.DriveStatus(id,r.Status,a.UserId);
+            if(r.Status=="PUBLISHED") await s.NotifyDrivePublished(id,a.CollegeId,a.UserId);
+            return await s.Drive(id,a.CollegeId);
         },ct);
     }
     public Task<object> DeleteDrive(long userId,long? collegeId,long id,CancellationToken ct)

@@ -93,9 +93,12 @@
 .placement-table td { box-sizing: border-box; height: 48px; padding: 8px 12px; max-width: 250px; border-top: 1px solid var(--border); vertical-align: middle; overflow-wrap: break-word; word-break: normal; }
 .placement-table th:last-child { text-align: right; }
 .placement-table small { display: block; margin-top: 3px; font-size: 11px; color: var(--text-muted); }
-.placement-row-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: nowrap; gap: 8px; }
+.placement-row-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: nowrap; gap: 7px; }
 .placement-row-actions button { display: inline-flex; flex: 0 0 36px; align-items: center; justify-content: center; min-width: 36px; min-height: 34px; padding-inline: 0; }
-.placement-row-actions select { width: 142px; min-height: 34px; }
+.placement-row-actions select { box-sizing: border-box; flex: 0 0 150px; width: 150px; min-width: 150px; max-width: 150px; min-height: 34px; }
+.placement-selected-action { box-sizing: border-box; display: inline-flex; flex: 0 0 150px; width: 150px; align-items: center; justify-content: center; gap: 5px; min-height: 34px; padding: 0 10px; border: 1px solid #b9dfc2; border-radius: 8px; background: #e9f7ed; color: #206538; font-size: 12px; font-weight: 650; line-height: 1; white-space: nowrap; }
+.placement-selected-action.is-other-decision { border-color: var(--border); background: var(--surface-muted, #f2f4f0); color: var(--text-secondary); }
+.placement-selected-action svg { width: 14px; height: 14px; }
 #root .campus-service--placement .placement-row-actions button.is-danger { color: #a52a2a; border-color: #efc2c2; background-color: #fff3f3; }
 #root .campus-service--placement .placement-row-actions button.is-danger:hover:not(:disabled) { color: #8f1d1d; border-color: #dfa2a2; background-color: #ffe5e5; }
 .placement-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px; padding: 10px 14px; border-top: 1px solid var(--border); font-size: 12px; color: var(--text-secondary); }

@@ -7,6 +7,7 @@ const STORAGE_KEY_ROOMS = 'pirnav_academic_rooms'
 export const ROOM_TYPES = [
   'Classroom',
   'Seminar Hall',
+  'Seminar Hall',
   'Staff Room',
   'Lecture Hall',
   'Computer Lab',

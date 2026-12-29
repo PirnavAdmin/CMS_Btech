@@ -251,6 +251,8 @@ public sealed class TimetableManagementController : ControllerBase
         if (ex is KeyNotFoundException) return NotFound(new { success = false, message = ex.Message });
         if (ex is UnauthorizedAccessException) return Unauthorized(new { success = false, message = ex.Message });
         if (ex is MySqlException my && my.SqlState == "45000") return Conflict(new { success = false, message = my.Message });
+        if (ex is MySqlException db)
+            return UnprocessableEntity(new { success = false, message = $"Timetable database validation failed: {db.Message}" });
         return StatusCode(500, new { success = false, message = "Unable to process timetable request." });
     }
     private long? UserId() { var raw = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub") ?? User.FindFirstValue("user_id"); return long.TryParse(raw, out var id) ? id : null; }

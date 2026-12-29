@@ -41,12 +41,6 @@ const monthInFinancialYear = (financialYear, monthNumber) => {
   const monthYear = Number(monthNumber) >= 4 ? startYear : startYear + 1
   return `${monthYear}-${String(monthNumber).padStart(2, '0')}`
 }
-const demoPayslip = month => ({
-  employeeName: 'Manisha', employeeId: 'DEMO-EMP-001', designation: 'Accountant (demonstration)',
-  department: 'Finance (demonstration)', collegeName: 'Pirnav Engineering College', payPeriod: monthLabel(month), basicSalary: 35000, hra: 14000,
-  da: 5000, otherAllowances: 6000, pfDeduction: 4200, professionalTax: 200, tds: 0, otherDeductions: 0,
-  totalEarnings: 60000, totalDeductions: 4400, netSalary: 55600, isDemo: true,
-})
 
 const escapeHtml = value => String(value ?? '').replace(/[&<>\"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', "'": '&#39;' })[character])
 const pdfText = value => String(value ?? '').normalize('NFKD').replace(/₹/g, 'INR ').replace(/[^\x20-\x7E]/g, '').replace(/([\\()])/g, '\\$1')
@@ -71,8 +65,7 @@ function createPayslipPdf(payslip, month, financialYear, detailRows) {
     commands.push(`0.82 0.86 0.90 RG 54 ${y - 6} m 298 ${y - 6} l S 314 ${y - 6} m 558 ${y - 6} l S`)
     y -= 20
   }
-  commands.push('0.06 0.53 0.50 rg 54 125 504 38 re f', '1 1 1 rg', `BT /F1 13 Tf 66 139 Td (NET TAKE-HOME SALARY     ${pdfText(money(payslip.netSalary))}) Tj ET`, '0 0 0 rg', `BT /F1 9 Tf 54 98 Td (Payment date: ${pdfText(payslip.paymentDate || 'Not issued - demonstration preview')}) Tj ET`, `BT /F1 9 Tf 54 82 Td (Payment status: ${pdfText(payslip.paymentStatus || 'Preview only - no payment made')}) Tj ET`)
-  if (payslip.isDemo) commands.push('BT /F1 9 Tf 54 56 Td (FICTIONAL DEMONSTRATION DATA - NOT AN OFFICIAL PAYSLIP OR PAYMENT RECORD) Tj ET')
+  commands.push('0.06 0.53 0.50 rg 54 125 504 38 re f', '1 1 1 rg', `BT /F1 13 Tf 66 139 Td (NET TAKE-HOME SALARY     ${pdfText(money(payslip.netSalary))}) Tj ET`, '0 0 0 rg', `BT /F1 9 Tf 54 98 Td (Payment date: ${pdfText(payslip.paymentDate || 'Not issued')}) Tj ET`, `BT /F1 9 Tf 54 82 Td (Payment status: ${pdfText(payslip.paymentStatus || 'Unavailable')}) Tj ET`)
   const content = commands.join('\n')
   const objects = [
     '<< /Type /Catalog /Pages 2 0 R >>',
@@ -89,7 +82,7 @@ function createPayslipPdf(payslip, month, financialYear, detailRows) {
   return new Blob([document], { type: 'application/pdf' })
 }
 
-export function PayslipSection() {
+export function PayslipSection({ facultyId } = {}) {
   const [month, setMonth] = useState(currentMonthKey)
   const [financialYear, setFinancialYear] = useState(() => financialYearOf(currentMonthKey()))
   const [employee, setEmployee] = useState(null)
@@ -108,27 +101,29 @@ export function PayslipSection() {
       if (!active) return
       const profile = profileResult.status === 'fulfilled' ? profileResult.value : null
       setEmployee(profile)
+      if (profileResult.status === 'rejected' || payslipsResult.status === 'rejected') {
+        setFeedback('Could not load payroll information. Please try again.')
+      }
       const rows = payslipsResult.status === 'fulfilled' && Array.isArray(payslipsResult.value) ? payslipsResult.value : []
       const matchingRecord = rows.find(row => {
-        const identityMatches = sameValue(row.facultyId ?? row.FacultyId, profile?.facultyId)
-          || sameValue(row.userId ?? row.UserId, profile?.id)
-          || sameValue(row.employeeId ?? row.employeeCode ?? row.facultyCode, profile?.identifier)
+        const identityMatches = sameValue(row.facultyId ?? row.FacultyId, profile?.facultyId || facultyId)
+          || sameValue(row.userId ?? row.UserId, profile?.userId ?? profile?.id)
+          || sameValue(row.employeeId ?? row.employeeCode ?? row.facultyCode, profile?.identifier ?? profile?.employeeUserId)
         const rowMonth = String(row.payrollMonth ?? row.month ?? '').slice(0, 7)
-        return identityMatches && rowMonth === month && payslipIsReleased(row)
+        return identityMatches && rowMonth === month && row.releaseEligible !== false && row.releaseEligible !== 0 && payslipIsReleased(row)
       })
       setRecord(matchingRecord || null)
     }).catch(() => {
       if (active) { setEmployee(null); setRecord(null) }
     }).finally(() => { if (active) setLoading(false) })
     return () => { active = false }
-  }, [month])
+  }, [month, facultyId])
 
   const payslip = useMemo(() => {
-    if (!record && String(employee?.fullName || '').trim().toLowerCase() === 'manisha') return demoPayslip(month)
     if (!record) return {
       employeeName: employee?.fullName || 'Signed-in employee', employeeId: employee?.identifier || 'Unavailable',
       designation: employee?.designation || 'Unavailable', department: employee?.department || 'Unavailable',
-      collegeName: employee?.collegeName || 'Unavailable', payPeriod: monthLabel(month), isDemo: false, unavailable: true,
+      collegeName: employee?.collegeName || 'Unavailable', payPeriod: monthLabel(month), unavailable: true,
       basicSalary: null, hra: null, da: null, otherAllowances: null, pfDeduction: null, professionalTax: null,
       tds: null, otherDeductions: null, totalEarnings: null, totalDeductions: null, netSalary: null,
     }
@@ -139,7 +134,7 @@ export function PayslipSection() {
     const totalEarnings = amountFrom(record, 'totalEarnings', 'grossSalary', 'gross', 'GrossSalary')
     const totalDeductions = amountFrom(record, 'totalDeductions', 'deductions', 'Deductions')
     return {
-      employeeName: record.fullName || record.employeeName || employee?.fullName || 'Manisha',
+      employeeName: record.fullName || record.employeeName || employee?.fullName || 'Unavailable',
       employeeId: record.employeeId || record.employeeCode || employee?.identifier || 'Unavailable',
       designation: record.designation || employee?.designation || 'Unavailable',
       department: record.department || employee?.department || 'Unavailable',
@@ -152,13 +147,11 @@ export function PayslipSection() {
       totalEarnings, totalDeductions,
       netSalary: amountFrom(record, 'netSalary', 'net', 'NetSalary'),
       paymentDate: record.payDate || record.paymentDate || record.paidAt || '',
-      paymentStatus: record.status || 'Paid', isDemo: false,
+      paymentStatus: record.status || 'Paid',
     }
   }, [record, employee, month])
 
-  const allowanceTotal = payslip.isDemo
-    ? payslip.hra + payslip.da + payslip.otherAllowances
-    : [payslip.hra, payslip.da, payslip.otherAllowances].every(value => value != null)
+  const allowanceTotal = [payslip.hra, payslip.da, payslip.otherAllowances].every(value => value != null)
       ? payslip.hra + payslip.da + payslip.otherAllowances
       : null
   const detailRows = [
@@ -168,13 +161,13 @@ export function PayslipSection() {
     ['Other Allowances', money(payslip.otherAllowances)], ['Gross Salary', money(payslip.totalEarnings)], ['Provident Fund (PF)', money(payslip.pfDeduction)],
     ['Professional Tax', money(payslip.professionalTax)], ['TDS', money(payslip.tds)], ['Other Deductions', money(payslip.otherDeductions)],
     ['Total Deductions', money(payslip.totalDeductions)], ['Net Salary / Take-home Salary', money(payslip.netSalary)],
-    ['Payment Date', payslip.paymentDate || 'Not issued'], ['Payment Status', payslip.paymentStatus || (payslip.isDemo ? 'Preview only - no payment made' : 'Unavailable')],
+    ['Payment Date', payslip.paymentDate || 'Not issued'], ['Payment Status', payslip.paymentStatus || 'Unavailable'],
   ]
   const printPayslip = () => {
     try {
       printSingleRecord({
         title: `EMPLOYEE SALARY SLIP · ${payslip.employeeName}`,
-        sections: [{ title: `${payslip.payPeriod}${payslip.isDemo ? ' · Fictional demonstration data' : ''}`, rows: detailRows }],
+        sections: [{ title: `${payslip.payPeriod}`, rows: detailRows }],
       })
     } catch (error) {
       setFeedback(error.message || 'The payslip could not be printed.')
@@ -219,9 +212,8 @@ export function PayslipSection() {
       </div>
     </header>
 
-    {payslip.isDemo && !loading && <p className="sla-payslip-demo" role="note">No released payslip is available for {monthLabel(month)}. The figures below are fictional demonstration data for preview only and do not represent an actual salary record or payment.</p>}
-    {payslip.unavailable && !loading && <p className="sla-payslip-demo" role="status">No payslip is available for {payslip.employeeName} in {monthLabel(month)}. A demonstration preview is available only for the Manisha employee profile.</p>}
-    {!payslip.isDemo && !payslip.unavailable && <p className="sla-payslip-released" role="status"><FiCheckCircle aria-hidden="true" /> Released payslip for {monthLabel(month)}</p>}
+    {payslip.unavailable && !loading && <p className="sla-payslip-demo" role="status">No payslip is available for {payslip.employeeName} in {monthLabel(month)}.</p>}
+    {!payslip.unavailable && <p className="sla-payslip-released" role="status"><FiCheckCircle aria-hidden="true" /> Released payslip for {monthLabel(month)}</p>}
 
     <section className="sla-payslip-employee" aria-label="Employee information">
       <h3>Employee Information</h3>
@@ -237,18 +229,18 @@ export function PayslipSection() {
     </section>
 
     <section className="sla-payslip-actions" aria-label="Payslip actions">
-      <div><span className="sla-payslip-icon"><FiFileText aria-hidden="true" /></span><div><h3>{monthLabel(month)} payslip</h3><p>{loading ? 'Loading payroll record…' : payslip.isDemo ? 'Fictional demonstration payslip' : `${payslip.employeeName} · ${payslip.employeeId}`}</p></div></div>
+      <div><span className="sla-payslip-icon"><FiFileText aria-hidden="true" /></span><div><h3>{monthLabel(month)} payslip</h3><p>{loading ? 'Loading payroll record…' : `${payslip.employeeName} · ${payslip.employeeId}`}</p></div></div>
       <div className="sla-payslip-buttons">
         <button type="button" onClick={() => changeMonth(-1)} disabled={loading}><FiChevronLeft aria-hidden="true" /> Previous Month</button>
         <button type="button" onClick={() => changeMonth(1)} disabled={loading || month >= currentMonthKey()}>Next Month <FiChevronRight aria-hidden="true" /></button>
-        <button type="button" onClick={() => setShowDetails(value => !value)} disabled={loading}><FiEye aria-hidden="true" /> {showDetails ? 'Hide Payslip' : 'View Payslip'}</button>
-        <button type="button" className="sla-payslip-primary" onClick={downloadPayslip} disabled={loading}><FiDownload aria-hidden="true" /> Download PDF</button>
-        <button type="button" onClick={() => printPayslip()} disabled={loading}><FiFileText aria-hidden="true" /> Print Payslip</button>
+        <button type="button" onClick={() => setShowDetails(value => !value)} disabled={loading || !record}><FiEye aria-hidden="true" /> {showDetails ? 'Hide Payslip' : 'View Payslip'}</button>
+        <button type="button" className="sla-payslip-primary" onClick={downloadPayslip} disabled={loading || !record}><FiDownload aria-hidden="true" /> Download PDF</button>
+        <button type="button" onClick={() => printPayslip()} disabled={loading || !record}><FiFileText aria-hidden="true" /> Print Payslip</button>
       </div>
     </section>
 
     {feedback && <p className="sla-payslip-feedback" role="status">{feedback}</p>}
-    {showDetails && <section className="sla-payslip-detail" aria-label="Detailed salary slip">
+    {record && showDetails && <section className="sla-payslip-detail" aria-label="Detailed salary slip">
       <header><div className="sla-slip-title"><img src={pirnavLogo} alt="" /><div><h3>EMPLOYEE SALARY SLIP</h3><p>{payslip.collegeName} · {payslip.payPeriod}</p></div></div><strong>{money(payslip.netSalary)}</strong></header>
       <div className="sla-slip-tables">
         <section><h4>Earnings</h4><dl>{detailRows.filter(([label]) => ['Basic Salary', 'House Rent Allowance (HRA)', 'Dearness Allowance (DA)', 'Other Allowances', 'Gross Salary'].includes(label)).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></section>
@@ -256,7 +248,6 @@ export function PayslipSection() {
       </div>
       <p className="sla-slip-net"><span>Net Salary / Take-home Salary</span><strong>{money(payslip.netSalary)}</strong></p>
       <dl className="sla-slip-payment">{detailRows.filter(([label]) => ['Payment Date', 'Payment Status'].includes(label)).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-      {payslip.isDemo && <p>Fictional demonstration data. This is not an official payslip.</p>}
     </section>}
   </section>
 }

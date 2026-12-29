@@ -11,3 +11,6 @@
 /.vs/BTech Backend/FileContentIndex
 *.sqlite
 /Backend/.github/copilot-instructions.md
+
+# Local Accountant acceptance captures and financial exports
+/AccountantEvidence/

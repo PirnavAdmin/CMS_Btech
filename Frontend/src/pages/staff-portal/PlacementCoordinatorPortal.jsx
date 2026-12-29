@@ -6,7 +6,9 @@ import { useAcademic } from '../../context/AcademicContext'
 import * as api from '../../services/scopedModulesService'
 import { placementLpaHint, placementMoney } from '../../utils/placementWorkflow'
 import PlacementWorkspace from '../campus/PlacementWorkspace.jsx'
+import PlacementTrainingResources from './PlacementTrainingResources.jsx'
 import './staff-leave.css'
+import './placement-coordinator.css'
 
 const TAB_BY_SCREEN = {
   'placement-drives': 'drives',
@@ -34,6 +36,10 @@ function downloadCsv(filename, columns, rows) {
   URL.revokeObjectURL(url)
 }
 
+function formatPlacementStatus(value) {
+  return String(value || '—').replace(/[_-]+/g, ' ').toLowerCase().replace(/\b[a-z]/g, letter => letter.toUpperCase())
+}
+
 export default function PlacementCoordinatorPortal({ screen = 'dashboard', identity = {} }) {
   const initialTab = TAB_BY_SCREEN[screen]
   if (initialTab) {
@@ -42,6 +48,7 @@ export default function PlacementCoordinatorPortal({ screen = 'dashboard', ident
   if (screen === 'placement-reports') {
     return <PlacementReportsView />
   }
+  if (screen === 'placement-training-resources') return <PlacementTrainingResources />
   return <PlacementDashboardView identity={identity} />
 }
 
@@ -87,9 +94,9 @@ function PlacementDashboardView({ identity }) {
   const companyWise = Array.isArray(report?.companyWise) ? report.companyWise : []
   const upcomingInterviews = Array.isArray(report?.upcomingInterviews) ? report.upcomingInterviews : []
   const pendingItems = [
-    summary.draftDrives > 0 && { label: `${summary.draftDrives} draft drive(s) to configure & publish`, path: '/staff-portal/placement-drives' },
-    summary.pendingApplications > 0 && { label: `${summary.pendingApplications} application(s) awaiting review / shortlisting`, path: '/staff-portal/placement-applications' },
-    summary.pendingOffers > 0 && { label: `${summary.pendingOffers} issued offer(s) awaiting acceptance / joining`, path: '/staff-portal/placement-offers' },
+    summary.draftDrives > 0 && { label: `Configure and publish ${summary.draftDrives} draft ${summary.draftDrives === 1 ? 'drive' : 'drives'}`, path: '/staff-portal/placement-drives' },
+    summary.pendingApplications > 0 && { label: `Review ${summary.pendingApplications} student ${summary.pendingApplications === 1 ? 'application' : 'applications'}`, path: '/staff-portal/placement-applications' },
+    summary.pendingOffers > 0 && { label: `Review ${summary.pendingOffers} pending ${summary.pendingOffers === 1 ? 'offer' : 'offers'}`, path: '/staff-portal/placement-offers' },
   ].filter(Boolean)
 
   const kpis = [
@@ -102,7 +109,7 @@ function PlacementDashboardView({ identity }) {
   ]
 
   return (
-    <div className="sl-root" style={{ display: 'grid', gap: '1rem' }}>
+    <div className="sl-root pc-dashboard">
       <div className="sl-head">
         <div className="sl-heading-copy">
           <p className="sl-eyebrow">DIGITAL CAMPUS / TRAINING &amp; PLACEMENT CELL</p>
@@ -110,16 +117,16 @@ function PlacementDashboardView({ identity }) {
           <p className="sl-sub">Welcome back, {identity?.name || 'Placement Coordinator'}. Monitor campus drives, partner companies, interviews, and offers.</p>
         </div>
         <div className="sl-head-actions sl-actions" aria-label="Placement dashboard actions">
-          <button type="button" className="sl-primary" onClick={() => navigate('/staff-portal/placement-drives')}>
+          <button type="button" className="sl-primary pc-button pc-button--primary" onClick={() => navigate('/staff-portal/placement-drives')}>
             <NavigationIcon moduleId="faculty_attendance" /> Manage Drives
           </button>
-          <button type="button" className="sp-btn" onClick={() => navigate('/staff-portal/placement-companies')}>
+          <button type="button" className="pc-button" onClick={() => navigate('/staff-portal/placement-companies')}>
             <NavigationIcon moduleId="campus" /> Companies
           </button>
-          <button type="button" className="sp-btn" onClick={() => navigate('/staff-portal/placement-reports')}>
+          <button type="button" className="pc-button" onClick={() => navigate('/staff-portal/placement-reports')}>
             <NavigationIcon moduleId="results" /> Reports
           </button>
-          <button type="button" className="sp-btn" onClick={reload} disabled={loading} title="Refresh placement overview">
+          <button type="button" className="pc-button" onClick={reload} disabled={loading} title="Refresh placement overview">
             <FiRefreshCw aria-hidden="true" /> {loading ? 'Refreshing...' : 'Refresh'}
           </button>
         </div>
@@ -132,11 +139,11 @@ function PlacementDashboardView({ identity }) {
       )}
 
       {pendingItems.length > 0 && (
-        <section className="sp-card" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '0.65rem', background: '#f8fafc' }}>
-          <strong>Action Required</strong>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+        <section className="sp-card pc-action-required">
+          <strong className="pc-action-required__title">Action Required</strong>
+          <div className="pc-action-required__items">
             {pendingItems.map(item => (
-              <button key={item.label} type="button" className="sp-btn" onClick={() => navigate(item.path)}>
+              <button key={item.label} type="button" className="pc-button pc-button--primary" onClick={() => navigate(item.path)}>
                 {item.label} →
               </button>
             ))}
@@ -144,56 +151,52 @@ function PlacementDashboardView({ identity }) {
         </section>
       )}
 
-      <section style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '0.85rem' }}>
+      <section className="pc-kpi-grid">
         {kpis.map(item => {
           const Icon = item.icon
           return (
             <button
               key={item.label}
               type="button"
-              className="sp-card"
+              className="sp-card pc-kpi-card"
               onClick={() => navigate(item.path)}
               style={{ textAlign: 'left', cursor: 'pointer', display: 'grid', gap: '0.35rem', border: '1px solid var(--border-color, #e2e8f0)' }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', color: 'var(--text-muted, #64748b)', fontSize: '0.82rem', fontWeight: 600 }}>
+              <div className="pc-kpi-card__label">
                 <span>{item.label}</span>
                 <Icon aria-hidden="true" />
               </div>
               <strong style={{ fontSize: '1.45rem', lineHeight: 1.2 }}>{loading ? '…' : item.value}</strong>
-              <span style={{ fontSize: '0.8rem', color: 'var(--text-muted, #64748b)' }}>{item.sub}</span>
+              <span className="pc-kpi-card__sub">{item.sub}</span>
             </button>
           )
         })}
       </section>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '1rem' }}>
-        <section className="sp-card">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
-            <h3 style={{ margin: 0 }}>Recent Recruitment Drives</h3>
-            <button type="button" className="sp-btn" onClick={() => navigate('/staff-portal/placement-drives')}>View All</button>
+      <div className="pc-dashboard-panels">
+        <section className="sp-card pc-dashboard-panel">
+          <div className="pc-dashboard-panel__heading">
+            <h2>Recent Recruitment Drives</h2>
+            <button type="button" className="pc-button" onClick={() => navigate('/staff-portal/placement-drives')}>View all</button>
           </div>
           {driveWise.length === 0 ? (
             <p style={{ margin: 0, color: 'var(--text-muted, #64748b)' }}>No placement drives created yet for this selection.</p>
           ) : (
             <div style={{ overflowX: 'auto' }}>
-              <table className="sp-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <table className="sp-table pc-dashboard-table">
                 <thead>
                   <tr>
-                    <th style={{ textAlign: 'left', padding: '0.5rem 0.4rem' }}>Drive</th>
-                    <th style={{ textAlign: 'left', padding: '0.5rem 0.4rem' }}>Company</th>
-                    <th style={{ textAlign: 'right', padding: '0.5rem 0.4rem' }}>Apps</th>
-                    <th style={{ textAlign: 'right', padding: '0.5rem 0.4rem' }}>Selected</th>
-                    <th style={{ textAlign: 'left', padding: '0.5rem 0.4rem' }}>Status</th>
+                    <th>Drive</th><th>Company</th><th className="is-number">Applications</th><th className="is-number">Selected</th><th>Status</th>
                   </tr>
                 </thead>
                 <tbody>
                   {driveWise.slice(0, 5).map(row => (
-                    <tr key={row.driveId} style={{ borderTop: '1px solid var(--border-color, #e2e8f0)' }}>
-                      <td style={{ padding: '0.55rem 0.4rem' }}><strong>{row.driveName}</strong><br /><small>{row.jobTitle} · {row.driveCode}</small></td>
-                      <td style={{ padding: '0.55rem 0.4rem' }}>{row.companyName}</td>
-                      <td style={{ padding: '0.55rem 0.4rem', textAlign: 'right' }}>{row.applicationsCount ?? 0}</td>
-                      <td style={{ padding: '0.55rem 0.4rem', textAlign: 'right' }}>{row.selectedCount ?? 0}</td>
-                      <td style={{ padding: '0.55rem 0.4rem' }}>{row.driveStatus}</td>
+                    <tr key={row.driveId}>
+                      <td><strong>{row.driveName}</strong><small>{row.jobTitle} · {row.driveCode}</small></td>
+                      <td>{row.companyName}</td>
+                      <td className="is-number">{row.applicationsCount ?? 0}</td>
+                      <td className="is-number">{row.selectedCount ?? 0}</td>
+                      <td><span className="pc-status">{formatPlacementStatus(row.driveStatus)}</span></td>
                     </tr>
                   ))}
                 </tbody>
@@ -202,31 +205,28 @@ function PlacementDashboardView({ identity }) {
           )}
         </section>
 
-        <section className="sp-card">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
-            <h3 style={{ margin: 0 }}>Top Recruiting Partners</h3>
-            <button type="button" className="sp-btn" onClick={() => navigate('/staff-portal/placement-companies')}>View All</button>
+        <section className="sp-card pc-dashboard-panel">
+          <div className="pc-dashboard-panel__heading">
+            <h2>Top Recruiting Partners</h2>
+            <button type="button" className="pc-button" onClick={() => navigate('/staff-portal/placement-companies')}>View all</button>
           </div>
           {companyWise.length === 0 ? (
             <p style={{ margin: 0, color: 'var(--text-muted, #64748b)' }}>No partner companies registered yet.</p>
           ) : (
             <div style={{ overflowX: 'auto' }}>
-              <table className="sp-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <table className="sp-table pc-dashboard-table">
                 <thead>
                   <tr>
-                    <th style={{ textAlign: 'left', padding: '0.5rem 0.4rem' }}>Company</th>
-                    <th style={{ textAlign: 'right', padding: '0.5rem 0.4rem' }}>Drives</th>
-                    <th style={{ textAlign: 'right', padding: '0.5rem 0.4rem' }}>Selected</th>
-                    <th style={{ textAlign: 'right', padding: '0.5rem 0.4rem' }}>Highest CTC</th>
+                    <th>Company</th><th className="is-number">Drives</th><th className="is-number">Selected</th><th className="is-number">Highest CTC</th>
                   </tr>
                 </thead>
                 <tbody>
                   {companyWise.slice(0, 5).map(row => (
-                    <tr key={row.companyId} style={{ borderTop: '1px solid var(--border-color, #e2e8f0)' }}>
-                      <td style={{ padding: '0.55rem 0.4rem' }}><strong>{row.companyName}</strong>{row.industry ? <><br /><small>{row.industry}</small></> : null}</td>
-                      <td style={{ padding: '0.55rem 0.4rem', textAlign: 'right' }}>{row.drivesCount ?? 0}</td>
-                      <td style={{ padding: '0.55rem 0.4rem', textAlign: 'right' }}>{row.selectedCount ?? 0}</td>
-                      <td style={{ padding: '0.55rem 0.4rem', textAlign: 'right' }}>{row.highestCtc ? placementMoney(row.highestCtc) : '—'}</td>
+                    <tr key={row.companyId}>
+                      <td><strong>{row.companyName}</strong>{row.industry && <small>{row.industry}</small>}</td>
+                      <td className="is-number">{row.drivesCount ?? 0}</td>
+                      <td className="is-number">{row.selectedCount ?? 0}</td>
+                      <td className="is-number">{row.highestCtc ? placementMoney(row.highestCtc) : '—'}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -236,31 +236,31 @@ function PlacementDashboardView({ identity }) {
         </section>
       </div>
 
-      <section className="sp-card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
-          <h3 style={{ margin: 0 }}>Upcoming Scheduled Interviews</h3>
-          <button type="button" className="sp-btn" onClick={() => navigate('/staff-portal/placement-interviews')}>Open Schedule</button>
+      <section className="sp-card pc-dashboard-panel">
+        <div className="pc-dashboard-panel__heading">
+          <h2>Upcoming Scheduled Interviews</h2>
+          <button type="button" className="pc-button" onClick={() => navigate('/staff-portal/placement-interviews')}>Open schedule</button>
         </div>
         {upcomingInterviews.length === 0 ? (
           <p style={{ margin: 0, color: 'var(--text-muted, #64748b)' }}>No upcoming interviews scheduled.</p>
         ) : (
           <div style={{ overflowX: 'auto' }}>
-            <table className="sp-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <table className="sp-table pc-dashboard-table">
               <thead>
                 <tr>
-                  <th style={{ textAlign: 'left', padding: '0.5rem 0.4rem' }}>Student</th>
-                  <th style={{ textAlign: 'left', padding: '0.5rem 0.4rem' }}>Company &amp; Drive</th>
-                  <th style={{ textAlign: 'left', padding: '0.5rem 0.4rem' }}>Round</th>
-                  <th style={{ textAlign: 'left', padding: '0.5rem 0.4rem' }}>Mode / Venue</th>
-                  <th style={{ textAlign: 'left', padding: '0.5rem 0.4rem' }}>Scheduled</th>
+                  <th>Student</th>
+                  <th>Company &amp; Drive</th>
+                  <th>Round</th>
+                  <th>Mode / Venue</th>
+                  <th>Scheduled</th>
                 </tr>
               </thead>
               <tbody>
                 {upcomingInterviews.map(row => (
-                  <tr key={row.interviewId} style={{ borderTop: '1px solid var(--border-color, #e2e8f0)' }}>
+                  <tr key={row.interviewId}>
                     <td style={{ padding: '0.55rem 0.4rem' }}><strong>{row.studentName}</strong>{row.studentCode ? <><br /><small>{row.studentCode}</small></> : null}</td>
                     <td style={{ padding: '0.55rem 0.4rem' }}>{row.companyName}<br /><small>{row.driveName}</small></td>
-                    <td style={{ padding: '0.55rem 0.4rem' }}>{row.roundName}</td>
+                    <td>{row.roundName}</td>
                     <td style={{ padding: '0.55rem 0.4rem' }}>{[row.interviewMode, row.venue || row.meetingUrl].filter(Boolean).join(' · ') || '—'}</td>
                     <td style={{ padding: '0.55rem 0.4rem' }}>{row.scheduledAt ? new Date(row.scheduledAt).toLocaleString() : '—'}</td>
                   </tr>
@@ -280,14 +280,14 @@ function PlacementReportsView() {
   const summary = report?.summary || {}
   const datasets = {
     drives: {
-      title: 'Drive-wise Placement Summary',
+      title: 'Drive-wise placement summary',
       rows: Array.isArray(report?.driveWise) ? report.driveWise : [],
       columns: [
         { key: 'driveCode', label: 'Drive Code' },
         { key: 'driveName', label: 'Drive Name' },
         { key: 'companyName', label: 'Company' },
         { key: 'jobTitle', label: 'Job Role' },
-        { key: 'driveStatus', label: 'Status' },
+        { key: 'driveStatus', label: 'Status', format: formatPlacementStatus },
         { key: 'vacancies', label: 'Vacancies' },
         { key: 'applicationsCount', label: 'Applications' },
         { key: 'interviewsCount', label: 'Interviews' },
@@ -297,7 +297,7 @@ function PlacementReportsView() {
       ],
     },
     companies: {
-      title: 'Company-wise Hiring Report',
+      title: 'Company-wise hiring report',
       rows: Array.isArray(report?.companyWise) ? report.companyWise : [],
       columns: [
         { key: 'companyName', label: 'Company' },
@@ -310,7 +310,7 @@ function PlacementReportsView() {
       ],
     },
     branches: {
-      title: 'Branch-wise Placement Report',
+      title: 'Branch-wise placement report',
       rows: Array.isArray(report?.branchWise) ? report.branchWise : [],
       columns: [
         { key: 'branchCode', label: 'Branch Code' },
@@ -323,7 +323,7 @@ function PlacementReportsView() {
       ],
     },
     students: {
-      title: 'Placed Students Register',
+      title: 'Placed students register',
       rows: Array.isArray(report?.placedStudents) ? report.placedStudents : [],
       columns: [
         { key: 'studentCode', label: 'Roll / Code' },
@@ -332,7 +332,7 @@ function PlacementReportsView() {
         { key: 'companyName', label: 'Company' },
         { key: 'jobTitle', label: 'Role' },
         { key: 'offeredCtc', label: 'Offered CTC (₹)', format: value => value ? placementMoney(value) : '—' },
-        { key: 'offerStatus', label: 'Offer Status' },
+        { key: 'offerStatus', label: 'Offer status', format: formatPlacementStatus },
         { key: 'joinedAt', label: 'Joined At', format: value => value ? new Date(value).toLocaleDateString() : 'Pending' },
       ],
     },
@@ -340,7 +340,7 @@ function PlacementReportsView() {
   const active = datasets[reportTab]
 
   return (
-    <div className="sl-root" style={{ display: 'grid', gap: '1rem' }}>
+    <div className="sl-root pc-reports">
       <div className="sl-head">
         <div className="sl-heading-copy">
           <p className="sl-eyebrow">DIGITAL CAMPUS / TRAINING &amp; PLACEMENT CELL</p>
@@ -348,12 +348,12 @@ function PlacementReportsView() {
           <p className="sl-sub">Drive-wise, company-wise, branch-wise, and placed student analytics with package benchmarks.</p>
         </div>
         <div className="sl-head-actions">
-          <button type="button" className="sp-btn" onClick={reload} disabled={loading}>
+          <button type="button" className="pc-button" onClick={reload} disabled={loading}>
             <FiRefreshCw aria-hidden="true" /> {loading ? 'Loading...' : 'Refresh'}
           </button>
           <button
             type="button"
-            className="sl-primary"
+            className="sl-primary pc-button pc-button--primary"
             disabled={!active.rows.length}
             onClick={() => downloadCsv(`placement-${reportTab}-report.csv`, active.columns, active.rows)}
           >
@@ -368,13 +368,13 @@ function PlacementReportsView() {
         </section>
       )}
 
-      <section className="sp-card">
-        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '0.9rem' }}>
+      <section className="sp-card pc-reports-panel">
+        <div className="pc-report-tabs">
           {[['drives', 'Drive-wise'], ['companies', 'Company-wise'], ['branches', 'Branch-wise'], ['students', 'Placed Students']].map(([key, label]) => (
             <button
               key={key}
               type="button"
-              className={`sp-btn ${reportTab === key ? 'sp-btn--primary' : ''}`}
+              className={`pc-button ${reportTab === key ? 'is-selected' : ''}`}
               onClick={() => setReportTab(key)}
             >
               {label}
@@ -382,18 +382,18 @@ function PlacementReportsView() {
           ))}
         </div>
 
-        <h3 style={{ marginTop: 0 }}>{active.title}</h3>
+        <h2 className="pc-report-title">{active.title}</h2>
         {loading ? (
           <p>Loading placement report...</p>
         ) : active.rows.length === 0 ? (
           <p style={{ color: 'var(--text-muted, #64748b)' }}>No records found for this report view.</p>
         ) : (
-          <div style={{ overflowX: 'auto' }}>
-            <table className="sp-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
+          <div className="pc-report-table-wrap">
+            <table className="sp-table pc-report-table">
               <thead>
                 <tr>
                   {active.columns.map(col => (
-                    <th key={col.key} style={{ textAlign: 'left', padding: '0.55rem 0.5rem', borderBottom: '1px solid var(--border-color, #e2e8f0)' }}>
+                    <th key={col.key}>
                       {col.label}
                     </th>
                   ))}
@@ -401,9 +401,9 @@ function PlacementReportsView() {
               </thead>
               <tbody>
                   {active.rows.map((row, index) => (
-                  <tr key={row.driveId || row.companyId || row.branchId || row.selectionId || index} style={{ borderBottom: '1px solid var(--border-color, #e2e8f0)' }}>
+                  <tr key={row.driveId || row.companyId || row.branchId || row.selectionId || index}>
                     {active.columns.map(col => (
-                      <td key={col.key} style={{ padding: '0.55rem 0.5rem', whiteSpace: col.key === 'driveCode' ? 'nowrap' : undefined }}>
+                      <td key={col.key} className={col.key === 'driveCode' ? 'is-code' : undefined}>
                         {col.format ? col.format(row[col.key]) : (row[col.key] == null || row[col.key] === '' ? '—' : String(row[col.key]))}
                       </td>
                     ))}

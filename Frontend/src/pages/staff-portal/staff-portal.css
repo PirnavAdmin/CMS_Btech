@@ -998,6 +998,7 @@
 /* Staff workspace sidebar refinements */
 #root .staff-portal-shell .sidebar-brand { gap: 10px; padding: 9px 10px; }
 #root .staff-portal-shell .sidebar-brand__mark { flex-basis: 40px; width: 40px; height: 40px; border-radius: 12px; }
+#root .staff-portal-shell .sidebar-brand__college-initial { color: #fff; font-size: 20px; font-weight: 800; line-height: 1; letter-spacing: -.03em; }
 #root .staff-portal-shell .sidebar-brand__copy strong { font-size: 13px; letter-spacing: .025em; }
 #root .staff-portal-shell.lab-assistant-shell .sidebar-brand__copy strong { text-transform: capitalize; }
 #root .staff-portal-shell .sidebar-brand__copy span { margin-top: 4px; font-size: 9px; letter-spacing: .09em; }
@@ -1029,9 +1030,9 @@
 .lab-assistant-navigation .sidebar-link.active .staff-sidebar-icon { border-color: rgba(255,255,255,.6); box-shadow: 0 0 0 2px color-mix(in srgb,#14b8a6 25%,transparent),0 4px 10px rgba(31,41,55,.18),inset 0 1px 0 rgba(255,255,255,.28); }
 .lab-assistant-navigation .lab-sidebar-dropdown__toggle .staff-sidebar-icon { flex-basis: 32px; width: 32px; height: 32px; }
 .lab-sidebar-dropdown { display: grid; gap: 3px; margin: 2px 0 5px; }
-.lab-sidebar-dropdown__toggle { display: flex; align-items: center; gap: 10px; width: calc(100% - 4px); min-height: 38px; margin-left: 4px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--text-primary); cursor: pointer; font: 700 12px/1.25 var(--font-family); text-align: left; }
-.lab-sidebar-dropdown__toggle:hover { border-color: color-mix(in srgb,#14b8a6 40%,var(--border)); background: var(--surface-hover); }
-.lab-sidebar-dropdown__toggle.is-current { border-color: color-mix(in srgb,#14b8a6 50%,var(--border)); background: color-mix(in srgb,#14b8a6 12%,var(--surface)); }
+.lab-sidebar-dropdown__toggle { display: flex; align-items: center; gap: 10px; width: calc(100% - 4px); min-height: 38px; margin-left: 4px; padding: 5px 8px; border: 1px solid transparent; border-radius: 9px; background: transparent; color: var(--text-primary); cursor: pointer; font: 700 12px/1.25 var(--font-family); text-align: left; box-shadow: none; transition: background-color .16s ease, border-color .16s ease; }
+.lab-sidebar-dropdown__toggle:hover { border-color: color-mix(in srgb,#14b8a6 28%,transparent); background: color-mix(in srgb,#14b8a6 8%,transparent); }
+.lab-sidebar-dropdown__toggle.is-current { border-color: color-mix(in srgb,#14b8a6 45%,var(--border)); background: color-mix(in srgb,#14b8a6 12%,var(--surface)); }
 .lab-sidebar-dropdown__chevron { width: 15px; height: 15px; margin-left: auto; transition: transform .18s ease; }
 .lab-sidebar-dropdown__toggle[aria-expanded="true"] .lab-sidebar-dropdown__chevron { transform: rotate(180deg); }
 .lab-sidebar-dropdown__links { display: grid; gap: 2px; margin-left: 8px; padding-left: 7px; border-left: 1px solid color-mix(in srgb,#14b8a6 30%,var(--border)); }

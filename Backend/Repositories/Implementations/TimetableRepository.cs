@@ -420,6 +420,17 @@ public sealed class TimetableRepository : ITimetableRepository
 
     public async Task<TimetableGenerationResultDto> RegenerateAsync(long id, GenerateTimetableRequest r, long? actor, long? college, bool superAdmin)
     {
+        var status = await GetStatusAsync(id, college, superAdmin);
+        if (string.Equals(status.Status, "PUBLISHED", StringComparison.OrdinalIgnoreCase))
+        {
+            var revision = await CreateRevisionAsync(id, new CreateTimetableRevisionRequest
+            {
+                ExpectedRevision = status.Revision,
+                Reason = "Replacement timetable generated from published timetable."
+            }, actor, college, superAdmin);
+            r.ReplaceGenerated = true;
+            return await GenerateAsync(revision.RevisionTimetableId, r, false, actor, college, superAdmin);
+        }
         r.ReplaceGenerated = true;
         return await GenerateAsync(id, r, false, actor, college, superAdmin);
     }
@@ -451,6 +462,7 @@ public sealed class TimetableRepository : ITimetableRepository
         await c.OpenAsync();
         var acquired = new List<long>();
         var result = new GenerateTimetableBatchResultDto();
+        var blockingDiagnostics = new List<string>();
         // All named locks must be acquired before the global generation row lock.
         try
         {
@@ -473,10 +485,23 @@ public sealed class TimetableRepository : ITimetableRepository
                     var summary = await multi.ReadSingleAsync<GenerationSummary>();
                     var x = new TimetableGenerationResultDto { TimetableId = item.TimetableId, ScheduledCount = summary.ScheduledCount, AddedCount = summary.AddedCount, Unscheduled = (await multi.ReadAsync<TimetableUnscheduledDto>()).ToList(), Conflicts = (await multi.ReadAsync<TimetableConflictDto>()).ToList() };
                     if (x.Unscheduled.Count > 0 || x.Conflicts.Count > 0)
-                        throw new ArgumentException($"Generation cancelled for all selected sections. Timetable {item.TimetableId}: " + string.Join("; ", x.Unscheduled.Select(u => $"{u.SubjectName}: {u.Message}").Concat(x.Conflicts.Select(q => q.Message))));
+                        blockingDiagnostics.Add($"Timetable {item.TimetableId}: " + string.Join("; ", x.Unscheduled.Select(u => $"{u.SubjectName}: {u.ReasonCode}: {u.Message}").Concat(x.Conflicts.Select(q => q.Message))));
                     result.Results.Add(x);
                 }
-                await c.ExecuteAsync(Cmd("sp_tt_generation_batch_assert", new { p_items_json = payload }, tx));
+                if (blockingDiagnostics.Count > 0)
+                    throw new ArgumentException("Generation cancelled for all selected sections. " + string.Join(" | ", blockingDiagnostics));
+                using (var assertion = await c.QueryMultipleAsync(Cmd("sp_tt_generation_batch_assert", new { p_items_json = payload }, tx)))
+                {
+                    result.Conflicts = (await assertion.ReadAsync<TimetableBatchConflictDto>()).ToList();
+                    result.ValidationErrors = (await assertion.ReadAsync<TimetableUnscheduledDto>()).ToList();
+                }
+                if (result.Conflicts.Count > 0 || result.ValidationErrors.Count > 0)
+                {
+                    var diagnostics = result.Conflicts.Select(x =>
+                        $"{x.ConflictType}: timetable {x.LeftTimetableId}/entry {x.LeftEntryId} conflicts with timetable {x.RightTimetableId}/entry {x.RightEntryId} on {x.DayOfWeek} {x.PeriodStart:hh\\:mm}-{x.PeriodEnd:hh\\:mm}")
+                        .Concat(result.ValidationErrors.Select(x => $"{x.SubjectName}: {x.ReasonCode}: {x.Message}"));
+                    throw new ArgumentException("Generation cancelled; validation conflicts detected. " + string.Join(" | ", diagnostics));
+                }
                 await tx.CommitAsync();
             }
             catch
@@ -560,10 +585,11 @@ public sealed class TimetableRepository : ITimetableRepository
         await WithTimetableLockAsync(c, id, tx => c.ExecuteAsync(Cmd("sp_tt_publish", new { p_timetable_id = id, p_actor_id = actor, p_college_id = college, p_is_super_admin = superAdmin ? 1 : 0 }, tx)));
         await c.ExecuteAsync(@"INSERT INTO faculty_module_notifications
             (college_id,faculty_id,module_key,title,message,target_route,entity_type,entity_id,created_by)
-            SELECT DISTINCT t.college_id,e.faculty_id,'timetable','Timetable published',
+            SELECT DISTINCT sec.college_id,e.faculty_id,'timetable','Timetable published',
                    CONCAT('A timetable for ',COALESCE(s.subject_name,'your subject'),' has been published.'),
                    '/faculty-portal/timetable','timetable',t.timetable_id,@Actor
-            FROM timetables t JOIN timetable_entries e ON e.timetable_id=t.timetable_id AND e.status=1
+            FROM timetables t JOIN sections sec ON sec.section_id=t.section_id
+            JOIN timetable_entries e ON e.timetable_id=t.timetable_id AND e.status=1
             LEFT JOIN subjects s ON s.subject_id=e.subject_id
             WHERE t.timetable_id=@TimetableId AND t.status='PUBLISHED'
               AND NOT EXISTS (SELECT 1 FROM faculty_module_notifications n

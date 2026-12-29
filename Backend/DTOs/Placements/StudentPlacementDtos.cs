@@ -14,10 +14,14 @@ public sealed class StudentPlacementDrive
 {
     public long DriveId { get; init; }
     public string CompanyName { get; init; } = "";
+    public string DriveName { get; init; } = "";
     public string JobTitle { get; init; } = "";
     public string? Location { get; init; }
     public decimal? PackageLpa { get; init; }
     public DateTime DriveDate { get; init; }
+    public DateTime? ApplicationDeadline { get; init; }
+    public string SelectionRounds { get; init; } = "";
+    public string Status { get; init; } = "";
     public bool? Eligible { get; init; }
     public bool CanApply { get; init; }
     public string? ApplyLabel { get; init; }
