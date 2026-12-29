@@ -10,7 +10,6 @@ import hodDashboardImage from '../../assets/hod-dashboard-analytics-hd.png'
 import './hod-workspace.css'
 
 const KEY = 'pirnav-hod-workspace-demo-v1'
-const ELECTIVE_FLOW_KEY = `${KEY}:elective-flow`
 const SAMPLE = {
   faculty: [
     { id: 'FAC-014', name: 'Pavan Kumar', title: 'Assistant Professor', subjects: 'Data Structures, C Programming', sections: 'CSE-A, CSE-B', load: '16 / 18', update: 'Marks submitted', status: 'On track' },
@@ -82,28 +81,6 @@ const ELECTIVE_OPTIONS = [
   { screen: 'hod-elective-allocation', title: 'Automatic Allocation', detail: 'Review allocation after preferences close.', icon: ChartNoAxesCombined, iconModule: 'electives' },
   { screen: 'hod-elective-results', title: 'Verify & Publish Results', detail: 'Verify allocations and publish results to students.', icon: ClipboardCheck, iconModule: 'results' },
 ]
-const ELECTIVE_FLOW_SAMPLE = {
-  proposal: {
-    academicYear: '2026–27', course: 'B.Tech', semester: '5', groupName: 'Professional Elective – I',
-    selectionLimit: '1', startDate: '2027-01-10', endDate: '2027-01-15',
-  },
-  subjects: [
-    { id: 'EL-AI', name: 'Artificial Intelligence', faculty: 'Pavan Kumar', capacity: '40', selected: true, firstPreference: 60 },
-    { id: 'EL-CC', name: 'Cloud Computing', faculty: 'Dr. S. Kavitha', capacity: '40', selected: true, firstPreference: 35 },
-    { id: 'EL-CS', name: 'Cyber Security', faculty: 'M. Ramesh', capacity: '40', selected: true, firstPreference: 15 },
-  ],
-  approvalStatus: 'Draft', approvalNote: '', published: false, preferenceWindowClosed: false,
-  allocationStatus: 'Not run', allocations: [], verified: false, resultsPublished: false,
-}
-const readElectiveFlow = () => {
-  try {
-    const saved = JSON.parse(localStorage.getItem(ELECTIVE_FLOW_KEY))
-    return saved?.proposal && Array.isArray(saved.subjects)
-      ? { ...ELECTIVE_FLOW_SAMPLE, ...saved, proposal: { ...ELECTIVE_FLOW_SAMPLE.proposal, ...saved.proposal } }
-      : ELECTIVE_FLOW_SAMPLE
-  } catch { return ELECTIVE_FLOW_SAMPLE }
-}
-
 export default function HodWorkspace({ screen = 'dashboard', identity = {} }) {
   const [data, setData] = useState(read)
   const [notice, setNotice] = useState('')
@@ -131,7 +108,7 @@ export default function HodWorkspace({ screen = 'dashboard', identity = {} }) {
   const reportPending = data.reports.filter(row => row.status !== 'Submitted to Admin').length
   const department = identity.department || 'Computer Science and Engineering'
   const contentScreen = moduleOption || screen
-  const apiScreens = ['dashboard', 'hod-faculty', 'hod-workload', 'hod-students', 'hod-dept-attendance', 'hod-exam-coordination', 'hod-academics', 'hod-approvals', 'hod-admin', 'hod-attendance', 'hod-exams', 'hod-timetable', 'hod-subjects', 'hod-assignments', 'hod-materials', 'hod-syllabus', 'hod-marks', 'hod-library', 'hod-payslips', ...ELECTIVE_OPTIONS.map(option => option.screen)]
+  const apiScreens = ['dashboard', 'hod-faculty', 'hod-workload', 'hod-students', 'hod-dept-attendance', 'hod-exam-coordination', 'hod-academics', 'hod-approvals', 'hod-admin', 'hod-attendance', 'hod-exams', 'hod-timetable', 'hod-subjects', 'hod-assignments', 'hod-materials', 'hod-syllabus', 'hod-marks', 'hod-library', 'hod-payslips', 'hod-electives', ...ELECTIVE_OPTIONS.map(option => option.screen)]
   const isApiScreen = apiScreens.includes(contentScreen)
   const isModuleHub = screen === 'hod-faculty-hub' || screen === 'hod-electives'
   const hubOptions = screen === 'hod-faculty-hub' ? FACULTY_OPTIONS : ELECTIVE_OPTIONS
@@ -173,7 +150,7 @@ export default function HodWorkspace({ screen = 'dashboard', identity = {} }) {
   }
 
   return <main className="hod-page">
-    <header className="hod-heading"><div className="hod-title-wrap"><span className="hod-title-icon">{screenIconModule ? <NavigationIcon moduleId={screenIconModule} icon={screenIconName} /> : <ScreenIcon size={22} />}</span><div><p className="hod-eyebrow">HOD WORKSPACE / {department.toUpperCase()}{isModuleHub && moduleOption ? ` / ${screen === 'hod-electives' ? 'ELECTIVES' : 'FACULTY'}` : ''}</p><h1>{title}</h1><p>{selectedOption?.detail || (screen === 'hod-electives' ? 'Manage the elective workflow from proposal through result publication.' : screen === 'hod-faculty-hub' ? 'Coordinate teaching faculty, workload, reviews and department communication.' : 'Coordinate department teaching, review updates and send reports to administration.')}</p></div></div><div className="hod-heading-actions">{isModuleHub && moduleOption && <button type="button" className="hod-module-back" onClick={() => setModuleOption('')}><ArrowLeft size={15} /> Back to {screen === 'hod-electives' ? 'Electives' : 'Faculty'}</button>}{isApiScreen ? <span className="hod-demo-tag"><i /> Live HOD data</span> : <span className="hod-demo-tag"><i /> Live data needed</span>}</div></header>
+    <header className="hod-heading"><div className="hod-title-wrap"><span className="hod-title-icon">{screenIconModule ? <NavigationIcon moduleId={screenIconModule} icon={screenIconName} /> : <ScreenIcon size={22} />}</span><div><p className="hod-eyebrow">HOD WORKSPACE / {department.toUpperCase()}{screen === 'hod-faculty-hub' && moduleOption ? ' / FACULTY' : ''}</p><h1>{title}</h1><p>{selectedOption?.detail || (screen === 'hod-electives' ? 'Manage the elective workflow from proposal through result publication.' : screen === 'hod-faculty-hub' ? 'Coordinate teaching faculty, workload, reviews and department communication.' : 'Coordinate department teaching, review updates and send reports to administration.')}</p></div></div><div className="hod-heading-actions">{screen === 'hod-faculty-hub' && moduleOption && <button type="button" className="hod-module-back" onClick={() => setModuleOption('')}><ArrowLeft size={15} /> Back to Faculty</button>}{isApiScreen ? <span className="hod-demo-tag"><i /> Live HOD data</span> : <span className="hod-demo-tag"><i /> Live data needed</span>}</div></header>
     {screen === 'hod-subjects'
       ? <HodTeachingSubjects />
       : screen === 'hod-assignments'
@@ -188,8 +165,8 @@ export default function HodWorkspace({ screen = 'dashboard', identity = {} }) {
                 ? <HodLibraryCatalog />
                 : screen === 'hod-payslips'
                   ? <HodMyPayslips />
-      : screen === 'hod-electives' && moduleOption
-        ? <HodElectives departmentId={identity.departmentId || localStorage.getItem('btech-user-department-id')} />
+      : screen === 'hod-electives' || ELECTIVE_OPTIONS.some(option => option.screen === screen)
+        ? <HodElectives departmentId={identity.departmentId || localStorage.getItem('btech-user-department-id')} screen={ELECTIVE_OPTIONS.some(option => option.screen === contentScreen) ? contentScreen : ELECTIVE_OPTIONS[0].screen} onOpen={setModuleOption} />
       : isApiScreen
         ? <HodLiveModule screen={contentScreen} identity={identity} department={department} />
       : isModuleHub && !moduleOption
@@ -280,123 +257,6 @@ function Status({ value }) { const tone = /needs|pending|action|capacity exceede
 function Updates({ rows, onReview }) { return <div className="hod-records">{rows.map(row => <article key={row.id}><span className="hod-record-icon"><MessageSquareText size={16} /></span><div><b>{row.topic}</b><p>{row.detail}</p><small>{row.faculty} · {dateText(row.date)}</small></div>{row.status === 'Needs review' ? <button type="button" onClick={() => onReview(row.id)}><Check size={13} /> Review</button> : <Status value={row.status} />}</article>)}{!rows.length && <p className="hod-empty">No faculty updates yet.</p>}</div> }
 function Reports({ rows }) { return <div className="hod-records">{rows.map(row => <article key={row.id}><span className="hod-record-icon"><ClipboardList size={16} /></span><div><b>{row.title}</b><p>{row.detail}</p><small>{row.id} · {row.category} · {dateText(row.date)}</small></div><Status value={row.status} /></article>)}{!rows.length && <p className="hod-empty">No reports have been prepared yet.</p>}</div> }
 function Progress({ rows }) { return <div className="hod-progress">{rows.map(([label,value]) => <div key={label}><span>{label}</span><b>{value}%</b><i><em style={{ width: `${value}%` }} /></i></div>)}</div> }
-function HodElectiveWorkflow({ screen, onOpen, department, faculty }) {
-  const [flow, setFlow] = useState(readElectiveFlow)
-  const [notice, setNotice] = useState('')
-  const stageIndex = ELECTIVE_OPTIONS.findIndex(option => option.screen === screen)
-  const stage = ELECTIVE_OPTIONS[stageIndex]
-  const selectedSubjects = flow.subjects.filter(subject => subject.selected)
-  const facultyNames = faculty.map(person => person.name)
-  const persist = patch => {
-    const next = { ...flow, ...patch }
-    setFlow(next)
-    localStorage.setItem(ELECTIVE_FLOW_KEY, JSON.stringify(next))
-  }
-  const updateProposal = (field, value) => persist({
-    proposal: { ...flow.proposal, [field]: value }, approvalStatus: 'Draft', approvalNote: '',
-    published: false, preferenceWindowClosed: false, allocationStatus: 'Not run', allocations: [], verified: false, resultsPublished: false,
-  })
-  const updateSubject = (subjectId, patch) => persist({
-    subjects: flow.subjects.map(subject => subject.id === subjectId ? { ...subject, ...patch } : subject),
-    approvalStatus: 'Draft', approvalNote: '', published: false, preferenceWindowClosed: false,
-    allocationStatus: 'Not run', allocations: [], verified: false, resultsPublished: false,
-  })
-  const validSelectionLimit = Number(flow.proposal.selectionLimit) >= 1 && Number(flow.proposal.selectionLimit) <= selectedSubjects.length
-  const readyForReview = selectedSubjects.length > 0 && validSelectionLimit && selectedSubjects.every(subject => subject.faculty && Number(subject.capacity) > 0)
-  const startDate = new Date(`${flow.proposal.startDate}T00:00:00`)
-  const endDate = new Date(`${flow.proposal.endDate}T23:59:59`)
-  const validDates = flow.proposal.startDate && flow.proposal.endDate && startDate <= endDate
-  const lockedByReview = flow.approvalStatus === 'Pending Admin / Principal approval' || flow.approvalStatus === 'Approved'
-  const previous = ELECTIVE_OPTIONS[stageIndex - 1]
-  const next = ELECTIVE_OPTIONS[stageIndex + 1]
-  const reviewRequest = () => {
-    if (!readyForReview || !validDates) return setNotice('Select at least one elective, assign faculty and capacity, and check the selection dates.')
-    persist({ approvalStatus: 'Pending Admin / Principal approval', approvalNote: '', published: false, preferenceWindowClosed: false, allocationStatus: 'Not run', allocations: [], verified: false, resultsPublished: false })
-    setNotice('Sample proposal sent to the Admin / Principal review queue.')
-  }
-  const sampleAllocationCounts = { 'EL-AI': 40, 'EL-CC': 40, 'EL-CS': 30 }
-  const allocationRows = selectedSubjects.map(subject => ({
-    id: subject.id, subject: subject.name, capacity: Number(subject.capacity) || 0,
-    firstPreference: subject.firstPreference,
-    allocated: Math.min(Number(subject.capacity) || 0, sampleAllocationCounts[subject.id] || 0),
-  }))
-
-  return <section className="hod-card hod-elective-workflow">
-    <header className="hod-elective-flow-head"><div><span>Elective workflow · Step {stageIndex + 1} of {ELECTIVE_OPTIONS.length}</span><h2>{stage.title}</h2><p>{stage.detail}</p></div><Status value={screen === 'hod-elective-principal-review' ? flow.approvalStatus : screen === 'hod-elective-publish' ? (flow.published ? 'Published' : flow.approvalStatus) : screen === 'hod-elective-allocation' ? flow.allocationStatus : screen === 'hod-elective-results' ? (flow.resultsPublished ? 'Published' : flow.verified ? 'Verified' : flow.allocationStatus) : flow.approvalStatus} /></header>
-    <div className="hod-elective-progress" aria-label={`Workflow step ${stageIndex + 1} of ${ELECTIVE_OPTIONS.length}`}><span style={{ width: `${((stageIndex + 1) / ELECTIVE_OPTIONS.length) * 100}%` }} /></div>
-
-    {screen === 'hod-elective-proposal' && <>
-      <p className="hod-elective-help">Create a department proposal from the curriculum configured by Admin. Only selected subjects will be included.</p>
-      <div className="hod-elective-form-grid">
-        <label>Academic year<input value={flow.proposal.academicYear} onChange={event => updateProposal('academicYear', event.target.value)} disabled={lockedByReview} /></label>
-        <label>Department<input value={department} readOnly /></label>
-        <label>Course<input value={flow.proposal.course} onChange={event => updateProposal('course', event.target.value)} disabled={lockedByReview} /></label>
-        <label>Semester<input type="number" min="1" max="8" value={flow.proposal.semester} onChange={event => updateProposal('semester', event.target.value)} disabled={lockedByReview} /></label>
-        <label>Elective group<input value={flow.proposal.groupName} onChange={event => updateProposal('groupName', event.target.value)} disabled={lockedByReview} /></label>
-        <label>Selection limit<input type="number" min="1" max={selectedSubjects.length || 1} value={flow.proposal.selectionLimit} onChange={event => updateProposal('selectionLimit', event.target.value)} disabled={lockedByReview} /></label>
-        <label>Preference start date<input type="date" value={flow.proposal.startDate} onChange={event => updateProposal('startDate', event.target.value)} disabled={lockedByReview} /></label>
-        <label>Preference end date<input type="date" value={flow.proposal.endDate} onChange={event => updateProposal('endDate', event.target.value)} disabled={lockedByReview} /></label>
-      </div>
-      <div className="hod-elective-table-wrap"><table className="hod-table"><thead><tr><th>Include</th><th>Subject</th><th>Current faculty</th><th>Capacity</th></tr></thead><tbody>{flow.subjects.map(subject => <tr key={subject.id}><td><input type="checkbox" aria-label={`Include ${subject.name}`} checked={subject.selected} disabled={lockedByReview} onChange={event => updateSubject(subject.id, { selected: event.target.checked })} /></td><td><b>{subject.name}</b><small>{subject.id}</small></td><td>{subject.faculty}</td><td>{subject.capacity}</td></tr>)}</tbody></table></div>
-      <div className="hod-elective-actions"><button className="hod-secondary" type="button" onClick={() => { persist({ approvalStatus: 'Draft' }); setNotice('Elective proposal draft saved in this browser.') }}>Save draft</button><button className="hod-primary" type="button" onClick={() => onOpen('hod-elective-capacity')}>Assign faculty & capacity <ArrowRight size={15} /></button></div>
-    </>}
-
-    {screen === 'hod-elective-capacity' && <>
-      <p className="hod-elective-help">Assign one faculty member and seat capacity to each proposed elective before sending it for review.</p>
-      <div className="hod-elective-table-wrap"><table className="hod-table"><thead><tr><th>Subject</th><th>Faculty</th><th>Seat capacity</th><th>First preference demand</th></tr></thead><tbody>{flow.subjects.filter(subject => subject.selected).map(subject => <tr key={subject.id}><td><b>{subject.name}</b><small>{subject.id}</small></td><td><select aria-label={`Faculty for ${subject.name}`} value={subject.faculty} disabled={lockedByReview} onChange={event => updateSubject(subject.id, { faculty: event.target.value })}>{facultyNames.map(name => <option key={name}>{name}</option>)}</select></td><td><input aria-label={`Capacity for ${subject.name}`} type="number" min="1" value={subject.capacity} disabled={lockedByReview} onChange={event => updateSubject(subject.id, { capacity: event.target.value })} /></td><td>{subject.firstPreference}</td></tr>)}</tbody></table></div>
-      {!selectedSubjects.length && <p className="hod-form-error">Return to Elective Proposal and select at least one subject.</p>}
-      <div className="hod-elective-actions"><button className="hod-secondary" type="button" onClick={() => onOpen('hod-elective-proposal')}><ArrowLeft size={15} /> Edit proposal</button><button className="hod-primary" type="button" disabled={!readyForReview || lockedByReview} onClick={() => onOpen('hod-elective-submit')}>Review submission <ArrowRight size={15} /></button></div>
-    </>}
-
-    {screen === 'hod-elective-submit' && <>
-      <p className="hod-elective-help">Confirm the proposal scope, subject assignments and student preference dates before submitting it to Admin / Principal.</p>
-      <dl className="hod-elective-summary">{[['Academic year',flow.proposal.academicYear],['Department',department],['Course / semester',`${flow.proposal.course} · Semester ${flow.proposal.semester}`],['Elective group',flow.proposal.groupName],['Student selection limit',`${flow.proposal.selectionLimit} subject(s)`],['Preference window',`${flow.proposal.startDate} to ${flow.proposal.endDate}`],['Selected subjects',`${selectedSubjects.length} subjects`]].map(([label,value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-      <div className="hod-elective-table-wrap"><table className="hod-table"><thead><tr><th>Subject</th><th>Faculty</th><th>Capacity</th></tr></thead><tbody>{selectedSubjects.map(subject => <tr key={subject.id}><td>{subject.name}</td><td>{subject.faculty}</td><td>{subject.capacity}</td></tr>)}</tbody></table></div>
-      <div className="hod-elective-actions"><button className="hod-secondary" type="button" onClick={() => onOpen('hod-elective-capacity')}><ArrowLeft size={15} /> Back to assignments</button><button className="hod-primary" type="button" disabled={!readyForReview || !validDates || lockedByReview} onClick={reviewRequest}><Send size={15} /> Submit for approval</button></div>
-    </>}
-
-    {screen === 'hod-elective-principal-review' && <>
-      <div className="hod-elective-review-state"><span className="hod-record-icon"><ShieldCheck size={19} /></span><div><b>{flow.approvalStatus}</b><p>{flow.approvalNote || (flow.approvalStatus === 'Approved' ? 'Admin / Principal approved the proposal. HOD can now publish electives.' : flow.approvalStatus === 'Pending Admin / Principal approval' ? 'The proposal is waiting in the Admin / Principal review queue.' : flow.approvalStatus === 'Returned' ? 'Update the requested corrections and resubmit the proposal.' : 'Submit a complete proposal to start the Admin / Principal review.')}</p></div></div>
-      <div className="hod-elective-sample-review"><b>Sample reviewer response</b><p>Demo only: these controls record an Admin / Principal response in this browser. They do not grant approval in the live Admin portal.</p><div className="hod-elective-actions"><button className="hod-secondary" type="button" disabled={flow.approvalStatus !== 'Pending Admin / Principal approval'} onClick={() => { persist({ approvalStatus: 'Returned', approvalNote: 'Please confirm faculty availability and revise seat capacity before resubmission.', published: false }); setNotice('Sample return saved locally.') }}>Load sample return</button><button className="hod-primary" type="button" disabled={flow.approvalStatus !== 'Pending Admin / Principal approval'} onClick={() => { persist({ approvalStatus: 'Approved', approvalNote: 'Sample Admin / Principal approval recorded.', published: false }); setNotice('Sample approval saved locally.') }}>Load sample approval</button></div></div>
-      {flow.approvalStatus === 'Returned' && <div className="hod-elective-actions"><button className="hod-primary" type="button" onClick={() => onOpen('hod-elective-proposal')}>Revise proposal <ArrowRight size={15} /></button></div>}
-      {flow.approvalStatus === 'Approved' && <div className="hod-elective-actions"><button className="hod-primary" type="button" onClick={() => onOpen('hod-elective-publish')}>Continue to publish <ArrowRight size={15} /></button></div>}
-    </>}
-
-    {screen === 'hod-elective-publish' && <>
-      <p className="hod-elective-help">Only an approved proposal can be published. Published electives open the preference window for eligible students.</p>
-      <div className="hod-elective-review-state"><span className="hod-record-icon"><BookOpenCheck size={18} /></span><div><b>{flow.proposal.groupName}</b><p>{selectedSubjects.length} subjects · Semester {flow.proposal.semester} · Preference dates {flow.proposal.startDate} to {flow.proposal.endDate}</p></div><Status value={flow.approvalStatus} /></div>
-      <div className="hod-elective-actions"><button className="hod-primary" type="button" disabled={flow.approvalStatus !== 'Approved' || flow.published} onClick={() => { persist({ published: true }); setNotice('Sample elective options published for eligible students.') }}>{flow.published ? 'Electives published' : 'Publish electives'}</button><button className="hod-secondary" type="button" onClick={() => onOpen('hod-elective-preferences')}>View student preferences <ArrowRight size={15} /></button></div>
-    </>}
-
-    {screen === 'hod-elective-preferences' && <>
-      <p className="hod-elective-help">Monitor student submissions after the approved elective options have been published.</p>
-      {!flow.published && <p className="hod-form-error">Electives are not published yet. Student preferences remain unavailable until HOD publishes the approved proposal.</p>}
-      <section className="hod-elective-counts"><article><span>Eligible students</span><b>120</b></article><article><span>Submitted</span><b>110</b></article><article><span>Not submitted</span><b>10</b></article><article><span>Allocated</span><b>{flow.allocationStatus === 'Allocated' ? '110' : '0'}</b></article></section>
-      <div className="hod-elective-table-wrap"><table className="hod-table"><thead><tr><th>Subject</th><th>Faculty</th><th>Capacity</th><th>First preference</th><th>Demand</th></tr></thead><tbody>{selectedSubjects.map(subject => <tr key={subject.id}><td><b>{subject.name}</b></td><td>{subject.faculty}</td><td>{subject.capacity}</td><td>{subject.firstPreference}</td><td><Status value={subject.firstPreference > Number(subject.capacity) ? 'Capacity exceeded' : 'Within capacity'} /></td></tr>)}</tbody></table></div>
-      <div className="hod-elective-review-state"><span className="hod-record-icon"><CalendarDays size={18} /></span><div><b>Preference deadline · {flow.proposal.endDate}</b><p>{flow.preferenceWindowClosed ? 'Preference window closed. Allocation can be run.' : 'Preference window is open. Close it after the configured deadline before allocation.'}</p></div><button className="hod-secondary" type="button" disabled={!flow.published || flow.preferenceWindowClosed} onClick={() => { persist({ preferenceWindowClosed: true }); setNotice('Sample preference window closed.') }}>Close sample window</button></div>
-    </>}
-
-    {screen === 'hod-elective-allocation' && <>
-      <p className="hod-elective-help">Allocation is available after the published preference window closes. The demo uses first preference, then remaining seat capacity for later preferences.</p>
-      <section className="hod-elective-counts"><article><span>Submitted preferences</span><b>110</b></article><article><span>Available seats</span><b>{selectedSubjects.reduce((sum, subject) => sum + Number(subject.capacity || 0), 0)}</b></article><article><span>Allocation status</span><b>{flow.allocationStatus}</b></article></section>
-      {!flow.preferenceWindowClosed && <p className="hod-form-error">Close the sample preference window before running automatic allocation.</p>}
-      {flow.allocationStatus === 'Allocated' && <ElectiveAllocationTable rows={flow.allocations} />}
-      <div className="hod-elective-actions"><label className="hod-elective-policy">Allocation priority<select value={flow.allocationPolicy || 'cgpa'} onChange={event => persist({ allocationPolicy: event.target.value })}><option value="cgpa">College policy · CGPA</option><option value="submission-time">Submission time</option></select></label><button className="hod-primary" type="button" disabled={!flow.published || !flow.preferenceWindowClosed || !selectedSubjects.length} onClick={() => { persist({ allocationStatus: 'Allocated', allocations: allocationRows.map(row => ({ ...row })), verified: false, resultsPublished: false }); setNotice('Sample automatic allocation completed. Review capacity and assignments before publishing.') }}><ChartNoAxesCombined size={15} /> Run allocation</button></div>
-    </>}
-
-    {screen === 'hod-elective-results' && <>
-      <p className="hod-elective-help">Review allocated counts against each subject capacity. Verify the allocation before publishing final results to students.</p>
-      {flow.allocationStatus !== 'Allocated' ? <p className="hod-form-error">Run automatic allocation and review the preview before publishing results.</p> : <ElectiveAllocationTable rows={flow.allocations} />}
-      <div className="hod-elective-actions"><button className="hod-secondary" type="button" disabled={flow.allocationStatus !== 'Allocated'} onClick={() => { persist({ verified: true }); setNotice('Sample allocation verified by HOD.') }}><Check size={15} /> Verify allocation</button><button className="hod-primary" type="button" disabled={!flow.verified || flow.allocationStatus !== 'Allocated' || flow.resultsPublished} onClick={() => { persist({ resultsPublished: true }); setNotice('Sample allocation results published to students.') }}>{flow.resultsPublished ? 'Results published' : 'Publish results'}</button></div>
-    </>}
-
-    {notice && <p className="hod-form-success" role="status">{notice}</p>}
-    <footer className="hod-elective-step-nav"><button className="hod-secondary" type="button" disabled={!previous} onClick={() => previous && onOpen(previous.screen)}><ArrowLeft size={14} /> Previous step</button><button className="hod-secondary" type="button" disabled={!next} onClick={() => next && onOpen(next.screen)}>Next step <ArrowRight size={14} /></button></footer>
-  </section>
-}
-
-function ElectiveAllocationTable({ rows }) { return <div className="hod-elective-table-wrap"><table className="hod-table"><thead><tr><th>Subject</th><th>Seat capacity</th><th>First preferences</th><th>Allocated</th><th>Check</th></tr></thead><tbody>{rows.map(row => <tr key={row.id}><td><b>{row.subject}</b></td><td>{row.capacity}</td><td>{row.firstPreference}</td><td>{row.allocated}</td><td><Status value={row.allocated <= row.capacity ? 'Within capacity' : 'Capacity exceeded'} /></td></tr>)}</tbody></table></div> }
-
 function TeacherModule({ screen, title, rows }) {
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState(null)

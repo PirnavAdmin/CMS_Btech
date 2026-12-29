@@ -123,3 +123,18 @@
 .hod-table,.hod-elective-table-wrap .hod-table{width:100%;min-width:0!important;table-layout:fixed}
 .hod-table th,.hod-table td{overflow-wrap:anywhere;word-break:normal}
 .hod-table td :is(button,a){max-width:100%;white-space:normal}
+.hod-elective-flow-nav{display:flex;flex-wrap:wrap;gap:6px;padding-bottom:10px;border-bottom:1px solid var(--border)}
+.hod-elective-flow-nav button{min-height:32px;padding:6px 10px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text-secondary);font:inherit;font-size:10px;font-weight:700;cursor:pointer}
+.hod-elective-flow-nav button.is-active{border-color:var(--brand);background:var(--brand-soft);color:var(--brand)}
+.hod-elective-toolbar{display:flex;align-items:end;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:10px;border:1px solid var(--border);border-radius:9px;background:var(--surface-soft)}
+.hod-elective-toolbar label,.hod-elective-options-heading,.hod-elective-option-row label{display:grid;gap:5px;min-width:0;color:var(--text-secondary);font-size:10px;font-weight:700}
+.hod-elective-toolbar label{width:min(520px,100%)}
+.hod-elective-toolbar select,.hod-elective-option-row :is(select,input){box-sizing:border-box;width:100%;min-width:0;min-height:36px;padding:7px 9px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text-primary);font:inherit;font-size:11px}
+.hod-elective-toolbar>span{color:var(--text-muted);font-size:10px;font-weight:700}
+.hod-elective-options-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:9px;padding-top:5px}
+.hod-elective-options-heading>div{display:grid;gap:3px}.hod-elective-options-heading b{color:var(--text-primary);font-size:11px}.hod-elective-options-heading small{color:var(--text-muted);font-size:9px;font-weight:500}
+.hod-elective-option-row{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1.5fr) minmax(110px,.7fr) auto;align-items:end;gap:8px;padding:10px;border:1px solid var(--border);border-radius:9px;background:var(--surface-soft)}
+.hod-elective-option-row>.hod-secondary{min-height:36px}
+.hod-elective-monitor-panel{display:grid;gap:10px;min-width:0;padding:11px;border:1px solid var(--border);border-radius:9px;background:var(--surface-soft)}
+@media(max-width:900px){.hod-elective-option-row{grid-template-columns:repeat(2,minmax(0,1fr))}.hod-elective-option-row>.hod-secondary{justify-self:start}}
+@media(max-width:600px){.hod-elective-flow-nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.hod-elective-flow-nav button{min-width:0}.hod-elective-option-row{grid-template-columns:minmax(0,1fr)}.hod-elective-option-row>.hod-secondary{width:100%}}
