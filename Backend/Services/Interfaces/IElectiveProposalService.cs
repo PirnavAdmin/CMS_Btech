@@ -3,6 +3,10 @@ namespace BTech.Services.Interfaces;
 
 public interface IElectiveProposalService
 {
+    Task<object> CatalogAsync(CancellationToken ct);
+    Task<object> RecordsAsync(ProposalPage page,CancellationToken ct);
+    Task<object> StudentAsync(long studentId,ProposalPage page,CancellationToken ct);
+    Task<object> SummaryAsync(ProposalPage page,CancellationToken ct);
     Task<object> RescheduleAsync(long id,ProposalSchedule input,CancellationToken ct);
     Task<object> ListAsync(ProposalPage page,bool student,CancellationToken ct);
     Task<object> DetailsAsync(long id,bool student,CancellationToken ct);

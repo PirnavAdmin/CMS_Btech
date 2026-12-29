@@ -1,3 +1,4 @@
+import FormValidationGuard from './components/FormValidationGuard.jsx'
 import { CampusManagement } from './pages/settings/CollegeProfile.jsx'
 import { Component, Suspense, lazy, useEffect } from 'react'
 import { MeetingsEventsWorkspace, LibraryWorkspace, PlacementWorkspace } from './pages/campus/CampusWorkspace'
@@ -17,7 +18,7 @@ import CollegeHallTicketPolicySettings from './pages/settings/CollegeHallTicketP
 import CollegeNotificationPolicySettings from './pages/settings/CollegeNotificationPolicySettings.jsx'
 import { Attendance, AttendanceSessionDetails } from './pages/attendance/Attendance'
 import { FacultyManagement, FacultyLeaveManagement, Payroll } from './pages/faculty/FacultyManagement'
-import { ExaminationSetup, ExaminationList, CreateExamination, ExamType } from './pages/examinations/examination-setup/ExaminationSetup'
+import { ExaminationSetup, ExaminationList, CreateExamination, ExamType, ExamSchedule, ExamRules } from './pages/examinations/examination-setup/ExaminationSetup'
 import { ExamTimetable, ExamScheduleList, DepartmentExamSchedule, StudentExamSchedule, HallAllocation, ExamConfiguration, CompletedExams } from './pages/examinations/exam-timetable/ExamModule'
 import { MarksManagement, MarksEntry, EditMarks, StudentMarks, SubjectMarksReport, MarksApproval } from './pages/examinations/marks-management/MarksManagement'
 import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
@@ -174,55 +175,6 @@ function TableOverflowTitles() {
   return null
 }
 
-/* Enforce consistent client-side checks even on older forms that use noValidate.
-   Server validation remains authoritative; this prevents avoidable bad submits. */
-function FormValidationGuard() {
-  useEffect(() => {
-    const emailPattern = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z]{2,})+$/
-    const validate = (event) => {
-      const form = event.target
-      if (!(form instanceof HTMLFormElement) || form.noValidate === false && !form.querySelector('[required]')) return
-      const controls = Array.from(form.querySelectorAll('input, select, textarea')).filter((control) => !control.disabled && control.type !== 'hidden' && control.type !== 'button' && control.type !== 'submit')
-      let firstInvalid = null
-      for (const control of controls) {
-        control.setCustomValidity('')
-        const value = String(control.value || '').trim()
-        const label = control.closest('label')?.innerText || control.labels?.[0]?.innerText || ''
-        const required = control.required || /\*/.test(label)
-        const isTextInput = control instanceof HTMLInputElement && !['checkbox', 'radio', 'file', 'number', 'date', 'datetime-local'].includes(control.type)
-        const isIdentifier = isTextInput && /identifier|username|login|mobile.*id|id.*mobile|email.*mobile/i.test(`${control.name} ${control.id} ${label}`)
-        const isEmail = isTextInput && !isIdentifier && (control.type === 'email' || (/\bemail\b/i.test(`${control.name} ${control.id} ${label}`) && !/mobile|id|identifier|username/i.test(`${control.name} ${control.id} ${label}`)))
-        const mobilePattern = /^[6-9]\d{9}$/
-        const idPattern = /^[A-Za-z0-9][A-Za-z0-9._/-]{1,}$/
-        const message = required && !value
-          ? 'This field is required.'
-          : value && isEmail && !emailPattern.test(value)
-            ? 'Enter a valid email address.'
-            : value && isIdentifier && !(emailPattern.test(value) || mobilePattern.test(value) || idPattern.test(value))
-              ? 'Enter a valid email, mobile number or ID.'
-              : ''
-        if (message) {
-          control.setCustomValidity(message)
-          firstInvalid ||= control
-        }
-      }
-      const requiredSelect = Array.from(form.querySelectorAll('.searchable-select[data-required="true"][data-empty="true"]')).find((node) => !node.classList.contains('is-disabled'))
-      if (requiredSelect) firstInvalid ||= requiredSelect.querySelector('button')
-      if (!firstInvalid) return
-      event.preventDefault()
-      event.stopPropagation()
-      if (firstInvalid instanceof HTMLInputElement || firstInvalid instanceof HTMLSelectElement || firstInvalid instanceof HTMLTextAreaElement) firstInvalid.reportValidity()
-      else {
-        firstInvalid.setAttribute('aria-invalid', 'true')
-        firstInvalid.focus()
-      }
-    }
-    document.addEventListener('submit', validate, true)
-    return () => document.removeEventListener('submit', validate, true)
-  }, [])
-  return null
-}
-
 export default function App() {
   return (
     <AppErrorBoundary>
@@ -331,8 +283,8 @@ export default function App() {
               <Route path="/examination-setup/examination-list" element={<ExaminationList />} />
               <Route path="/examination-setup/create-examination" element={<CreateExamination />} />
               <Route path="/examination-setup/exam-type" element={<ExamType />} />
-              <Route path="/examination-setup/exam-schedule" element={<Navigate to="/examination-setup/examination-list" replace />} />
-              <Route path="/examination-setup/exam-rules" element={<Navigate to="/examination-setup/examination-list" replace />} />
+              <Route path="/examination-setup/exam-schedule" element={<ExamSchedule />} />
+              <Route path="/examination-setup/exam-rules" element={<ExamRules />} />
               <Route path="/exam-timetable/*" element={<ExamTimetable />} />
               <Route path="/exam-timetable/create-exam-timetable" element={<Navigate to="/exam/timetable" replace />} />
               <Route path="/exam-timetable/exam-schedule-list" element={<ExamScheduleList />} />
@@ -392,7 +344,7 @@ export default function App() {
               <Route path="/syllabus-management" element={<ScreenPermissionBoundary><SyllabusManagement /></ScreenPermissionBoundary>} />
               <Route path="/syllabus-management/:semesterId" element={<ScreenPermissionBoundary><SyllabusManagement /></ScreenPermissionBoundary>} />
               <Route path="/credits-management" element={<CreditsManagement />} />
-              <Route element={<ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.FACULTY]} />}><Route path="/timetable" element={<TimetableManagement />} /></Route>
+              <Route element={<ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.FACULTY, ROLES.STAFF]} />}><Route path="/timetable" element={<TimetableManagement />} /></Route>
               <Route path="/elective-management" element={<ElectiveManagement />} />
               <Route path="/student-management/admissions" element={<StudentAdmission />} />
               <Route path="/student-management/admissions/new" element={<StudentAdmission />} />

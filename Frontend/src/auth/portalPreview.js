@@ -1,7 +1,13 @@
-import { signIn, getAuthStorage } from './auth.js'
+import { signIn, getAuthStorage, getUserRole } from './auth.js'
 
 export const portalPreviewEnabled = import.meta.env.DEV && import.meta.env.VITE_PORTAL_PREVIEW === 'true'
-export const isPortalPreview = () => portalPreviewEnabled && getAuthStorage()?.getItem('cms-portal-preview') === 'true'
+// When local examination preview is enabled, any signed-in staff account can
+// open the examination workspace directly. The storage marker remains useful
+// for the dedicated preview sign-in flow, while the staff role fallback avoids
+// sending developers back through that flow just to inspect an examination URL.
+export const isPortalPreview = () => portalPreviewEnabled && (
+  getAuthStorage()?.getItem('cms-portal-preview') === 'true' || getUserRole() === 'staff'
+)
 
 export function signInPortalPreview(role) {
   if (!portalPreviewEnabled) throw new Error('Portal preview is only available when explicitly enabled in development.')

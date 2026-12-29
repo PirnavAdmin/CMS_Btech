@@ -2739,8 +2739,11 @@ CREATE TABLE `faculty_leave_policies` (
   `college_id` bigint DEFAULT NULL,
   `department_id` bigint DEFAULT NULL,
   `branch_id` bigint DEFAULT NULL,
+  `faculty_id` bigint DEFAULT NULL,
   PRIMARY KEY (`policy_id`),
-  KEY `idx_flp_status_dates` (`status`,`from_date`,`to_date`)
+  KEY `idx_flp_status_dates` (`status`,`from_date`,`to_date`),
+  KEY `idx_flp_faculty_scope` (`faculty_id`,`status`,`from_date`,`to_date`),
+  CONSTRAINT `fk_flp_faculty` FOREIGN KEY (`faculty_id`) REFERENCES `faculty` (`faculty_id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 

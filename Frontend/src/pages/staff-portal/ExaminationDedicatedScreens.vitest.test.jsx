@@ -13,9 +13,10 @@ vi.mock('../../services/scopedModulesService', () => ({
     if (path === 'students') return [{ studentId: 12, studentName: 'Kiran Das', rollNumber: 'CSE-012' }]
     if (path === 'exams') return [{ examId: 5, examName: 'Midterm Examination' }]
     if (path === 'exams/5/schedules') return [{ scheduleId: 9, subjectName: 'Networks', examDate: new Date().toISOString().slice(0, 10), startTime: '09:00', endTime: '12:00', classroomName: 'Hall A' }]
+    if (path === 'marks') return [{ markId: 13, examId: 5, examName: 'Midterm Examination', studentId: 12, studentName: 'Kiran Das', subjectName: 'Networks', marksObtained: 84, approvalStatus: 'Pending' }]
     return []
   }),
-  call: vi.fn(async path => path.startsWith('results/') ? ({ data: [{ examId: 5, examName: 'Midterm Examination', studentId: 12, subjectName: 'Networks', marks: 84, grade: 'A', status: 'Published' }] }) : ({ data: [] })),
+  call: vi.fn(async path => path === 'exams/5/eligibility' ? ({ data: [{ examId: 5, studentId: 12, studentName: 'Kiran Das', rollNumber: 'CSE-012', eligibilityStatus: 'Eligible', registrationStatus: 'Registered' }] }) : path.startsWith('results/') ? ({ data: [{ examId: 5, examName: 'Midterm Examination', studentId: 12, subjectName: 'Networks', marks: 84, grade: 'A', status: 'Published' }] }) : ({ data: [] })),
   record: value => value,
   rows: value => value?.data ?? value,
 }))
@@ -65,7 +66,7 @@ test('calendar switches views and advances to the following day', async () => {
   expect(secondDay).not.toBe(firstDay)
 })
 
-test('timetable filters rows and clears filters; dashboard actions point to separate workflows', async () => {
+test('timetable filters rows and shared dashboard actions point to examination workflows', async () => {
   const { unmount } = render(<MemoryRouter><TimetableManagement /></MemoryRouter>)
   expect(await screen.findByText('Networks')).toBeTruthy()
   fireEvent.change(screen.getByLabelText('Search timetable'), { target: { value: 'not found' } })
@@ -75,7 +76,7 @@ test('timetable filters rows and clears filters; dashboard actions point to sepa
   unmount()
 
   render(<MemoryRouter><ExaminationDashboard /></MemoryRouter>)
-  const actions = screen.getByRole('region', { name: 'Examination summary' }).parentElement.querySelectorAll('.exam-dashboard__actions a')
+  const actions = screen.getByRole('region', { name: 'Examination overview statistics' }).parentElement.querySelectorAll('.exam-dashboard__actions a')
   expect([...actions].map(link => link.getAttribute('href'))).toEqual([
     '/staff-portal/exam-examinations', '/staff-portal/exam-timetable', '/staff-portal/exam-halls', '/staff-portal/exam-invigilation',
   ])
@@ -99,23 +100,23 @@ test('student record and results screens call the existing scoped result service
   expect(call).toHaveBeenCalledWith('results/student/12/exam/5')
 })
 
-test('screens without APIs disable their data controls with a visible dependency message', () => {
-  const { rerender } = render(<ExamRegistrationScreen />)
-  expect(screen.getByLabelText('Search').disabled).toBe(true)
-  expect(screen.getByLabelText('Eligibility').disabled).toBe(true)
-  expect(screen.getByText(/No scoped registration or eligibility API/)).toBeTruthy()
+test('registration reads live eligibility and unsupported attendance or incident writes are unavailable', async () => {
+  const { call } = await import('../../services/scopedModulesService')
+  const { unmount } = render(<ExamRegistrationScreen />)
+  expect(await screen.findByText('Kiran Das')).toBeTruthy()
+  expect(screen.getAllByText('Eligible').length).toBeGreaterThan(0)
+  expect(call).toHaveBeenCalledWith('exams/5/eligibility', expect.objectContaining({ query: { collegeId: '42' } }))
+  unmount()
 
-  rerender(<ExamAttendanceScreen />)
-  expect(screen.getByLabelText('Search').disabled).toBe(true)
-  expect(screen.getByText(/No exam-specific attendance read\/write API/)).toBeTruthy()
-
+  const { rerender } = render(<ExamAttendanceScreen />)
+  expect(screen.getByText('Attendance service unavailable')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: /Mark absent/i })).toBeNull()
   rerender(<ExamIncidentsScreen />)
-  expect(screen.getByRole('button', { name: 'Record incident' }).disabled).toBe(true)
-  expect(screen.getByLabelText('Search').disabled).toBe(true)
-  expect(screen.getByText(/No scoped incident\/malpractice list or write API/)).toBeTruthy()
+  expect(screen.getByText('Incident service unavailable')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: /Record incident/i })).toBeNull()
 })
 
-test('mapping, duty, invigilation, monitoring, evaluation, and report screens render without fabricated records', async () => {
+test('mapping, duty, invigilation, monitoring, evaluation, and report screens render their workspaces', async () => {
   const screens = [
     [<SubjectCourseMappingScreen />, 'Subject & Course Mapping'],
     [<InvigilationAssignmentScreen />, 'Invigilator Assignment'],
@@ -131,10 +132,11 @@ test('mapping, duty, invigilation, monitoring, evaluation, and report screens re
   }
 })
 
-test('report export remains disabled until live records and CSV output are available', async () => {
+test('report export becomes available for loaded marks in CSV mode', async () => {
   render(<ExamReportsScreen />)
   const exportButton = screen.getByRole('button', { name: 'Export CSV' })
   expect(exportButton.disabled).toBe(true)
+  await screen.findByText('Networks')
   fireEvent.change(screen.getByLabelText('Output'), { target: { value: 'csv' } })
-  expect(exportButton.disabled).toBe(true)
+  expect(exportButton.disabled).toBe(false)
 })

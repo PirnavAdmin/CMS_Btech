@@ -18,8 +18,7 @@ import { emptyOperations, loadOperations, orderLines, saveOperation } from './in
 import { CAMPUS_SELECTION_EVENT, getCampusSelection } from '../../utils/campusSelection.js'
 import './inventory.css'
 
-function initialData(collegeId) {
-  const { invoices, payments, paymentRequests } = loadInventory(collegeId)
+function initialData() {
   return {
     ...emptyOperations,
     items: [],
@@ -27,11 +26,19 @@ function initialData(collegeId) {
     movements: [],
     expenseRequests: [],
     staffFinanceRequests: [],
-    invoices,
-    payments,
-    paymentRequests,
+    invoices: [],
+    payments: [],
+    paymentRequests: [],
   }
 }
+
+const formatInvFinanceStatus = raw => ({
+  PENDING: 'Pending verification',
+  VERIFIED: 'Verified',
+  PARTIALLY_PAID: 'Partially paid',
+  PAID: 'Paid',
+  REJECTED: 'Rejected',
+}[String(raw || '').toUpperCase()] || formatStatusLabel(raw))
 
 const NAV = [
   { id: 'overview', label: 'Overview', path: '/inventory', icon: Activity },
@@ -631,7 +638,7 @@ export default function InventoryManagement({ access }) {
 
 const stockResources = ['items', 'categories', 'locations']
 const viewResources = {
-  overview: ['items', 'locations', 'movements', 'summary', 'assets', 'assignments', 'returnRequests', 'maintenance', 'requests', 'orders', 'vendors', 'finance'],
+  overview: ['items', 'locations', 'movements', 'summary', 'assets', 'assignments', 'returnRequests', 'maintenance', 'requests', 'orders', 'vendors', 'finance', 'invFinance'],
   stock: stockResources,
   'low-stock': stockResources,
   assets: [...stockResources, 'assets', 'assignments', 'returnRequests'],
@@ -641,13 +648,13 @@ const viewResources = {
   maintenance: ['assets', 'maintenance'],
   requests: ['items', 'requests', 'vendors'],
   orders: ['items', 'orders', 'vendors', 'receipts', 'locations'],
-  'expense-requests': ['finance'],
-  'staff-claims': ['finance'],
-  invoices: ['vendors', 'orders'],
-  payments: [],
-  'payment-requests': [],
+  'expense-requests': ['finance', 'invFinance'],
+  'staff-claims': ['finance', 'invFinance'],
+  invoices: ['vendors', 'orders', 'finance', 'invFinance'],
+  payments: ['finance', 'invFinance'],
+  'payment-requests': ['finance', 'invFinance'],
   movements: ['movements', 'locations'],
-  exports: ['items', 'assets', 'assignments', 'returnRequests', 'orders', 'vendors', 'receipts', 'maintenance', 'movements', 'locations', 'finance'],
+  exports: ['items', 'assets', 'assignments', 'returnRequests', 'orders', 'vendors', 'receipts', 'maintenance', 'movements', 'locations', 'finance', 'invFinance'],
 }
 
 function InventoryWorkspace({ academic, collegeId, access }) {
@@ -712,11 +719,11 @@ function InventoryWorkspace({ academic, collegeId, access }) {
 
   const showNotice = (text, tone = 'success') => setNotice({ text, tone })
   const setData = updater => setCollegeData(current => {
-    const next = typeof updater === 'function' ? updater(current[collegeId] || initialData(collegeId)) : updater
+    const next = typeof updater === 'function' ? updater(current[collegeId] || initialData()) : updater
     const stored = loadInventory(collegeId)
     const persistPatch = Object.fromEntries(
-      Object.entries(next).filter(([key, value]) => ['invoices', 'payments', 'paymentRequests'].includes(key) || (Array.isArray(value) && value.some(row => row?.isDemo)))
-        .map(([key, value]) => [key, ['invoices', 'payments', 'paymentRequests'].includes(key) ? value : value.filter(row => row?.isDemo)])
+      Object.entries(next).filter(([, value]) => Array.isArray(value) && value.some(row => row?.isDemo))
+        .map(([key, value]) => [key, value.filter(row => row?.isDemo)])
     )
     try { saveInventory(collegeId, { ...stored, ...persistPatch }) } catch { showNotice('Browser storage is unavailable; local preview changes may not persist.', 'error') }
     return { ...current, [collegeId]: next }
@@ -787,12 +794,71 @@ function InventoryWorkspace({ academic, collegeId, access }) {
       }
     }
 
+    const loadInvFinance = async () => {
+      if (!toFetch.includes('invFinance')) return { skipped: true }
+      const [invRes, payReqRes, payRes] = await Promise.allSettled([
+        inventoryApi.pages('supplier-invoices'),
+        inventoryApi.pages('payment-requests'),
+        inventoryApi.pages('payments'),
+      ])
+      if (!active) return null
+      const invOk = invRes.status === 'fulfilled'
+      const payReqOk = payReqRes.status === 'fulfilled'
+      const payOk = payRes.status === 'fulfilled'
+      if (invOk && payReqOk && payOk) loaded.add('invFinance')
+      const failures = [invRes, payReqRes, payRes].filter(r => r.status === 'rejected')
+      return {
+        skipped: false,
+        error: failures[0]?.reason?.message || '',
+        invoices: invOk ? invRes.value.map(r => ({
+          ...r,
+          apiId: r.invoiceId,
+          id: r.invoiceNumber,
+          po: r.orderNumber || (r.purchaseOrderId ? 'PO #' + r.purchaseOrderId : '—'),
+          vendor: r.vendorName || (r.vendorId ? 'Vendor #' + r.vendorId : '—'),
+          date: String(r.invoiceDate || '').slice(0, 10),
+          total: Number(r.total || 0),
+          paid: Number(r.paid || 0),
+          balance: Number(r.balance ?? Math.max(0, Number(r.total || 0) - Number(r.paid || 0))),
+          rawStatus: String(r.status || '').toUpperCase(),
+          status: formatInvFinanceStatus(r.status),
+          rejectionNotes: r.notes || '',
+        })) : [],
+        paymentRequests: payReqOk ? payReqRes.value.map(r => ({
+          ...r,
+          apiId: r.paymentRequestId,
+          id: 'PAY-' + r.paymentRequestId,
+          invoice: r.invoiceNumber || (r.invoiceId ? 'INV #' + r.invoiceId : '—'),
+          vendor: r.vendorName || '—',
+          requestedBy: r.createdBy ? 'User #' + r.createdBy : 'Accounts Office',
+          date: String(r.paymentDate || '').slice(0, 10),
+          amount: Number(r.amount || 0),
+          method: r.method || '—',
+          reference: r.reference || '—',
+          rawStatus: String(r.status || '').toUpperCase(),
+          status: formatInvFinanceStatus(r.status),
+          rejectionNotes: r.notes || '',
+        })) : [],
+        payments: payOk ? payRes.value.map(r => ({
+          ...r,
+          apiId: r.paymentId || r.paymentRequestId,
+          id: 'PAY-' + (r.paymentId || r.paymentRequestId),
+          invoice: r.invoiceNumber || (r.invoiceId ? 'INV #' + r.invoiceId : '—'),
+          vendor: r.vendorName || '—',
+          date: String(r.paymentDate || '').slice(0, 10),
+          amount: Number(r.amount || 0),
+          method: r.method || '—',
+          reference: r.reference || '—',
+        })) : [],
+      }
+    }
+
     const fetchItems = toFetch.includes('items')
     const fetchCategories = toFetch.includes('categories')
     const fetchLocations = toFetch.includes('locations')
     const fetchMovements = toFetch.includes('movements')
     const fetchSummary = toFetch.includes('summary')
-    const opsNeeded = toFetch.filter(key => !['finance', 'items', 'categories', 'locations', 'movements', 'summary'].includes(key))
+    const opsNeeded = toFetch.filter(key => !['finance', 'invFinance', 'items', 'categories', 'locations', 'movements', 'summary'].includes(key))
 
     Promise.all([
       Promise.allSettled([
@@ -803,7 +869,8 @@ function InventoryWorkspace({ academic, collegeId, access }) {
         fetchSummary ? inventoryApi.dashboardSummary() : null,
       ]),
       loadFinance(),
-    ]).then(async ([[itemsResult, categoriesResult, locationsResult, movementsResult, summaryResult], financeResult]) => {
+      loadInvFinance(),
+    ]).then(async ([[itemsResult, categoriesResult, locationsResult, movementsResult, summaryResult], financeResult, invFinanceResult]) => {
       if (!active) return
       const itemsOk = !fetchItems || itemsResult.status === 'fulfilled'
       const categoriesOk = !fetchCategories || categoriesResult.status === 'fulfilled'
@@ -873,10 +940,16 @@ function InventoryWorkspace({ academic, collegeId, access }) {
           next.expenseRequests = financeResult.expenseRequests
           next.staffFinanceRequests = financeResult.staffFinanceRequests
         }
+        if (invFinanceResult && !invFinanceResult.skipped) {
+          next.invoices = invFinanceResult.invoices
+          next.paymentRequests = invFinanceResult.paymentRequests
+          next.payments = invFinanceResult.payments
+        }
         return { ...current, [collegeId]: next }
       })
 
       const failures = [itemsResult, categoriesResult, locationsResult, movementsResult, summaryResult].filter(result => result.status === 'rejected')
+      if (invFinanceResult && !invFinanceResult.skipped && invFinanceResult.error) failures.push({ reason: { message: 'Inventory finance — ' + invFinanceResult.error } })
       for (const message of operations.failures) failures.push({ reason: { message } })
       const firstError = failures[0]?.reason?.message || 'Some Inventory API data could not be loaded.'
       setApiState(current => ({
@@ -952,8 +1025,12 @@ function InventoryWorkspace({ academic, collegeId, access }) {
     const expenseCount = (data.expenseRequests || []).length
     const expenseTotal = (data.expenseRequests || []).reduce((sum, row) => sum + Number(row.amount || 0), 0)
     const staffClaimCount = (data.staffFinanceRequests || []).length
+    const pendingInvoices = (data.invoices || []).filter(row => (row.rawStatus || '').toUpperCase() === 'PENDING').length
+    const pendingPaymentRequests = (data.paymentRequests || []).filter(row => (row.rawStatus || '').toUpperCase() === 'PENDING').length
     return {
       ...local,
+      pendingInvoices,
+      pendingPaymentRequests,
       totalInventory: local.itemCount + local.assetCount,
       pendingReturns,
       openMaintenance,
@@ -1081,20 +1158,42 @@ function InventoryWorkspace({ academic, collegeId, access }) {
       return
     }
     if (type === 'invoice') {
-      setDetail({
-        title: `${row.id} · Supplier invoice`,
-        fields: [
-          ['Purchase order', row.po || '—'],
-          ['Vendor', row.vendor || '—'],
-          ['Invoice date', shortDate(row.date)],
-          ['Invoice total', INR_EXACT.format(row.total || 0)],
-          ['Paid', INR_EXACT.format(row.paid || 0)],
-          ['Balance', INR_EXACT.format(Math.max(0, Number(row.total || 0) - Number(row.paid || 0)))],
-          ['Status', row.status || '—'],
-        ],
-        noteLabel: row.rejectionNotes ? 'Rejection reason' : 'Source',
-        note: row.rejectionNotes || 'Local preview record — backend PO-linked supplier invoice API is pending.',
-      })
+      setDetail({ title: `${row.id} · Supplier invoice`, loading: true })
+      try {
+        const res = await inventoryApi.operation(`supplier-invoices/${row.apiId}`)
+        const inv = res.invoice || row
+        const grnIds = Array.isArray(res.goodsReceiptIds) ? res.goodsReceiptIds : []
+        const payments = Array.isArray(res.payments) ? res.payments : []
+        setDetail({
+          title: `${inv.invoiceNumber || row.id} · Supplier invoice`,
+          fields: [
+            ['Purchase order', inv.orderNumber || row.po || '—'],
+            ['Vendor', inv.vendorName || row.vendor || '—'],
+            ['Invoice date', shortDate(inv.invoiceDate || row.date)],
+            ['Invoice total', INR_EXACT.format(inv.total ?? row.total ?? 0)],
+            ['Paid', INR_EXACT.format(inv.paid ?? row.paid ?? 0)],
+            ['Balance', INR_EXACT.format(inv.balance ?? Math.max(0, Number(inv.total || 0) - Number(inv.paid || 0)))],
+            ['Linked GRN IDs', grnIds.length ? grnIds.map(id => `#${id}`).join(', ') : '—'],
+            ['Status', formatInvFinanceStatus(inv.status || row.status)],
+          ],
+          noteLabel: inv.notes || row.rejectionNotes ? 'Admin decision notes' : 'Workflow',
+          note: inv.notes || row.rejectionNotes || 'PO-linked supplier invoice submitted by Accounts. Verify here to unlock payment recording.',
+          tables: payments.length ? [{
+            title: 'Payment requests & history',
+            columns: [['id', 'Payment'], ['date', 'Date'], ['method', 'Method'], ['reference', 'Reference'], ['amount', 'Amount'], ['status', 'Status']],
+            rows: payments.map(p => ({
+              id: 'PAY-' + p.paymentRequestId,
+              date: shortDate(p.paymentDate),
+              method: p.method || '—',
+              reference: p.reference || '—',
+              amount: INR_EXACT.format(p.amount || 0),
+              status: formatInvFinanceStatus(p.status),
+            })),
+          }] : undefined,
+        })
+      } catch (err) {
+        setDetail({ title: `${row.id} · Supplier invoice`, error: err.message || 'Could not load supplier invoice details.' })
+      }
       return
     }
     if (type === 'request') {
@@ -1239,16 +1338,26 @@ function InventoryWorkspace({ academic, collegeId, access }) {
     if (collegeId === 'unselected') return 'Select a college first.'
 
     if (kind === 'rejectInvoice' && original) {
-      setData(current => ({ ...current, invoices: current.invoices.map(row => row.id === original.id ? { ...row, status: 'Rejected', rejectionNotes: form.notes } : row) }))
-      showNotice(`${original.id} rejected and sent back to Accounts.`)
-      setDialog(null)
-      return
+      try {
+        await inventoryApi.operation(`supplier-invoices/${original.apiId}/decision`, 'PATCH', { decision: 'REJECT', notes: String(form.notes || '').trim() })
+        showNotice(`${original.id} rejected and sent back to Accounts.`)
+        setDialog(null)
+        refreshInventoryCore()
+        return undefined
+      } catch (err) {
+        return err?.message || 'Could not reject supplier invoice.'
+      }
     }
     if (kind === 'rejectPayment' && original) {
-      setData(current => ({ ...current, paymentRequests: current.paymentRequests.map(row => row.id === original.id ? { ...row, status: 'Rejected', rejectionNotes: form.notes } : row) }))
-      showNotice(`${original.id} rejected and sent back to Accounts.`)
-      setDialog(null)
-      return
+      try {
+        await inventoryApi.operation(`payment-requests/${original.apiId}/decision`, 'PATCH', { decision: 'REJECT', notes: String(form.notes || '').trim() })
+        showNotice(`${original.id} rejected and sent back to Accounts.`)
+        setDialog(null)
+        refreshInventoryCore()
+        return undefined
+      } catch (err) {
+        return err?.message || 'Could not reject payment request.'
+      }
     }
     if (original?.isDemo && kind === 'purchaseOrder') {
       const vendor = data.vendors.find(row => String(row.apiId ?? row.name) === String(form.vendorId))
@@ -1503,33 +1612,26 @@ function InventoryWorkspace({ academic, collegeId, access }) {
     setDialog({ kind: 'assetReturn', original: match, initial: { condition: 'Good', returnNotes: `Return request ${returnReq.id}: ${returnReq.reason || ''}`.trim() } })
   }
 
-  const verifyInvoice = original => {
-    if (!canEdit || original.status !== 'Pending owner verification') return
-    setData(current => ({ ...current, invoices: current.invoices.map(row => row.id === original.id ? { ...row, status: 'Verified' } : row) }))
-    showNotice(`${original.id} verified for Accounts payment.`)
+  const verifyInvoice = async original => {
+    if (!canEdit || (original.rawStatus || '').toUpperCase() !== 'PENDING') return
+    try {
+      await inventoryApi.operation(`supplier-invoices/${original.apiId}/decision`, 'PATCH', { decision: 'VERIFY', notes: '' })
+      showNotice(`${original.id} verified for Accounts payment.`)
+      refreshInventoryCore()
+    } catch (err) {
+      showNotice(err?.message || `Could not verify ${original.id}.`, 'error')
+    }
   }
 
-  const verifyPayment = row => {
-    if (!canEdit || !['Payment requested', 'Pending owner verification'].includes(row.status)) return
-    const invoice = data.invoices.find(item => item.id === row.invoice)
-    if (!invoice) return showNotice(`Cannot verify ${row.id}: its invoice was not found.`, 'error')
-    const amount = Number(row.amount)
-    const balance = Math.max(0, Number(invoice.total) - Number(invoice.paid))
-    if (!(amount > 0) || amount > balance) return showNotice(`Cannot verify ${row.id}: payment must be positive and within the invoice balance (${INR.format(balance)}).`, 'error')
-    setData(current => ({
-      ...current,
-      paymentRequests: current.paymentRequests.map(payment => payment.id === row.id ? { ...payment, status: 'Verified' } : payment),
-      payments: current.payments.some(payment => payment.id === row.id) ? current.payments : [
-        { id: row.id, invoice: row.invoice, date: row.date, amount, method: row.method || 'Not recorded', reference: row.reference || '' },
-        ...current.payments,
-      ],
-      invoices: current.invoices.map(item => item.id === row.invoice ? {
-        ...item,
-        paid: Number(item.paid) + amount,
-        status: Number(item.paid) + amount >= Number(item.total) ? 'Paid' : 'Partially paid',
-      } : item),
-    }))
-    showNotice(`${row.id} verified and applied to ${invoice.id}.`)
+  const verifyPayment = async row => {
+    if (!canEdit || (row.rawStatus || '').toUpperCase() !== 'PENDING') return
+    try {
+      await inventoryApi.operation(`payment-requests/${row.apiId}/decision`, 'PATCH', { decision: 'VERIFY', notes: '' })
+      showNotice(`${row.id} verified and applied to ${row.invoice}.`)
+      refreshInventoryCore()
+    } catch (err) {
+      showNotice(err?.message || `Could not verify ${row.id}.`, 'error')
+    }
   }
 
   const exportRows = (rows, label) => {
@@ -1577,8 +1679,8 @@ function InventoryWorkspace({ academic, collegeId, access }) {
     orders: row => row.status === 'Received' ? '' : 'Receive goods',
     assignments: row => row.status === 'Assigned' ? 'Record return' : '',
     returnRequests: row => row.status === 'Pending' ? 'Approve' : row.status === 'Approved' ? 'Record return' : '',
-    invoices: row => row.status === 'Pending owner verification' ? 'Verify invoice' : '',
-    paymentRequests: row => ['Payment requested', 'Pending owner verification'].includes(row.status) ? 'Verify payment' : '',
+    invoices: row => (row.rawStatus || '').toUpperCase() === 'PENDING' ? 'Verify invoice' : '',
+    paymentRequests: row => (row.rawStatus || '').toUpperCase() === 'PENDING' ? 'Verify payment' : '',
   }
 
   const rowActionsFor = {
@@ -1622,14 +1724,14 @@ function InventoryWorkspace({ academic, collegeId, access }) {
       return []
     },
     invoices: row => {
-      if (!canEdit || row.status !== 'Pending owner verification') return []
+      if (!canEdit || (row.rawStatus || '').toUpperCase() !== 'PENDING') return []
       return [
         { key: 'verify', label: 'Verify', tone: 'primary', onClick: verifyInvoice },
         { key: 'reject', label: 'Reject', tone: 'danger', onClick: r => setDialog({ kind: 'rejectInvoice', original: r, initial: { notes: '' } }) },
       ]
     },
     paymentRequests: row => {
-      if (!canEdit || !['Payment requested', 'Pending owner verification'].includes(row.status)) return []
+      if (!canEdit || (row.rawStatus || '').toUpperCase() !== 'PENDING') return []
       return [
         { key: 'verify', label: 'Verify', tone: 'primary', onClick: verifyPayment },
         { key: 'reject', label: 'Reject', tone: 'danger', onClick: r => setDialog({ kind: 'rejectPayment', original: r, initial: { notes: '' } }) },
@@ -1683,9 +1785,6 @@ function InventoryWorkspace({ academic, collegeId, access }) {
   const showAssets = inventoryView === 'all' || inventoryView === 'assets'
   const sourcePillFor = rows => isDemoRows(rows) ? <SourcePill live={false}>Demo preview</SourcePill> : <SourcePill live />
 
-  const previewBanner = text => <div className="inv-banner inv-banner--warning inv-banner--inset">
-    <span className="inv-banner__content"><Info size={15} aria-hidden="true" /><span>{text}</span></span>
-  </div>
   const financeNotice = financeStatus === 'forbidden'
     ? <div className="inv-banner inv-banner--info inv-banner--inset"><span className="inv-banner__content"><Info size={15} aria-hidden="true" /><span>{financeError}</span></span></div>
     : financeStatus === 'unavailable' && financeError
@@ -1919,27 +2018,30 @@ function InventoryWorkspace({ academic, collegeId, access }) {
       })
       if (activeView === 'payments') return recordTable('payments', {
         title: 'Payment history',
-        badge: <SourcePill live={false}>Local preview</SourcePill>,
+        badge: <SourcePill live />,
         searchPlaceholder: 'Search payments…',
-        banner: previewBanner('Accountants record supplier payments; Admin verifies them. PO-linked payment history API is pending — entries shown below are local preview data.'),
+        banner: <div className="inv-banner inv-banner--info inv-banner--inset"><span className="inv-banner__content"><Info size={15} aria-hidden="true" /><span>Verified payments submitted by Accounts and confirmed by Admin against PO-linked supplier invoices.</span></span></div>,
         emptyTitle: 'No verified payments yet',
+        emptyDetail: 'Once Accounts records a payment request and Admin verifies it, it appears here automatically.',
       })
       if (activeView === 'payment-requests') return recordTable('paymentRequests', {
         title: 'Payments awaiting verification',
-        badge: <SourcePill live={false}>Local preview</SourcePill>,
+        badge: <SourcePill live />,
         searchPlaceholder: 'Search payments…',
-        banner: previewBanner('Payments entered by Accounts appear here for Admin verification or rejection. Backend payment API for PO-linked invoices is pending (local preview).'),
+        banner: <div className="inv-banner inv-banner--info inv-banner--inset"><span className="inv-banner__content"><Info size={15} aria-hidden="true" /><span>Payments entered by Accounts against verified supplier invoices appear here for Admin verification or rejection.</span></span></div>,
         emptyTitle: 'No payments awaiting verification',
-        filterOptions: ['Payment requested', 'Pending owner verification', 'Verified', 'Paid', 'Rejected'],
+        emptyDetail: 'Accounts records payment requests under Expenses & Payables → Inventory Invoices & Payments.',
+        filterOptions: ['Pending verification', 'Verified', 'Rejected'],
       })
       return recordTable('invoices', {
         title: 'Supplier invoices for verification',
-        badge: <SourcePill live={false}>Local preview</SourcePill>,
+        badge: <SourcePill live />,
         searchPlaceholder: 'Search invoices…',
-        banner: previewBanner('Accountants enter supplier invoices against received purchase orders. Admin verifies or rejects them here. Backend supplier-invoice API is pending (local preview).'),
+        banner: <div className="inv-banner inv-banner--info inv-banner--inset"><span className="inv-banner__content"><Info size={15} aria-hidden="true" /><span>Accounts submits supplier invoices against received purchase orders and goods receipts. Verify or reject them here.</span></span></div>,
         onView: row => openDetail('invoice', row),
         emptyTitle: 'No supplier invoices awaiting verification',
-        filterOptions: ['Pending owner verification', 'Verified', 'Partially paid', 'Paid', 'Rejected'],
+        emptyDetail: 'Accounts submits supplier invoices under Expenses & Payables → Inventory Invoices & Payments.',
+        filterOptions: ['Pending verification', 'Verified', 'Partially paid', 'Paid', 'Rejected'],
       })
     }
 
@@ -1975,7 +2077,8 @@ function InventoryWorkspace({ academic, collegeId, access }) {
       ['Stock movements', labeledMovements, sourceLabel(labeledMovements)],
       ['Accounts expense requests', data.expenseRequests, financeStatus === 'connected' ? 'Live API' : 'Fees access'],
       ['Staff claims & advances', data.staffFinanceRequests, financeStatus === 'connected' ? 'Live API' : 'Fees access'],
-      ['Supplier invoices', data.invoices.map(row => ({ ...row, balance: Math.max(0, Number(row.total) - Number(row.paid)) })), 'Local preview'],
+      ['Supplier invoices', data.invoices.map(row => ({ ...row, balance: Math.max(0, Number(row.total) - Number(row.paid)) })), 'Live API'],
+      ['Supplier payments', data.payments, 'Live API'],
     ]
     return <section className="inv-panel inv-exports">
       <header className="inv-panel__heading">{worklistTabs}<h2 className="inv-visually-hidden">CSV exports</h2></header>
@@ -1995,7 +2098,7 @@ function InventoryWorkspace({ academic, collegeId, access }) {
     ['Expense requests', financeStatus === 'connected' ? totals.expenseCount : '—', ClipboardList],
     ['Requested payables', financeStatus === 'connected' ? INR.format(totals.expenseTotal) : '—', CreditCard],
     ['Staff claims', financeStatus === 'connected' ? totals.staffClaimCount : '—', FilePlus2],
-    ['Preview verifications', totals.pendingInvoices + totals.pendingPaymentRequests, Check],
+    ['Pending verifications', totals.pendingInvoices + totals.pendingPaymentRequests, Check],
   ] : undefined
 
   const refreshButton = collegeId !== 'unselected' && (
@@ -2009,7 +2112,10 @@ function InventoryWorkspace({ academic, collegeId, access }) {
   const navBadge = id => {
     if (id === 'procurement' && totals.pendingRequests + totals.openMaintenance > 0) return totals.pendingRequests + totals.openMaintenance
     if (id === 'inventory' && totals.lowStock + totals.pendingReturns > 0) return totals.lowStock + totals.pendingReturns
-    if (id === 'accounts' && financeStatus === 'connected' && (totals.expenseCount + totals.staffClaimCount) > 0) return totals.expenseCount + totals.staffClaimCount
+    if (id === 'accounts') {
+      const count = (financeStatus === 'connected' ? totals.expenseCount + totals.staffClaimCount : 0) + totals.pendingInvoices + totals.pendingPaymentRequests
+      if (count > 0) return count
+    }
     return 0
   }
 
@@ -2019,7 +2125,7 @@ function InventoryWorkspace({ academic, collegeId, access }) {
         <Metric label="Total inventory" value={totals.totalInventory} note={`${plural(totals.itemCount, 'stock item')} · ${plural(totals.assetCount, 'asset')}`} icon={Boxes} to="/inventory/register" />
         <Metric label="Reorder alerts" value={totals.lowStock} note={`${totals.outOfStock} out of stock`} icon={AlertTriangle} to="/inventory/register?type=low-stock" />
         <Metric label="Pending reviews" value={totals.pendingApprovals} note={`${plural(totals.pendingRequests, 'PR')} · ${plural(totals.pendingReturns, 'return')} · ${totals.openMaintenance} maint.`} icon={FilePlus2} to="/inventory/purchases" />
-        <Metric label="Accounts payables" value={financeStatus === 'connected' ? INR.format(totals.expenseTotal) : '—'} note={financeStatus === 'connected' ? `${plural(totals.expenseCount, 'expense')} · ${plural(totals.staffClaimCount, 'claim')}` : financeStatus === 'forbidden' ? 'Fees view permission needed' : `${plural(totals.pendingInvoices, 'preview invoice')}`} icon={CreditCard} to="/inventory/accounts" />
+        <Metric label="Accounts payables" value={financeStatus === 'connected' ? INR.format(totals.expenseTotal) : '—'} note={financeStatus === 'connected' ? `${plural(totals.expenseCount, 'expense')} · ${plural(totals.pendingInvoices + totals.pendingPaymentRequests, 'inv./pay. review')}` : financeStatus === 'forbidden' ? 'Fees view permission needed' : `${plural(totals.pendingInvoices + totals.pendingPaymentRequests, 'inv./pay. review')}`} icon={CreditCard} to="/inventory/accounts" />
       </nav>}
     </CampusServiceHeader>
 

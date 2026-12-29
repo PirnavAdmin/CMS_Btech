@@ -23,6 +23,12 @@
   transition: background-color .16s ease, color .16s ease, border-color .16s ease;
 }
 #root .portal-shell--student .sidebar-link > svg { color: currentColor; }
+#root .portal-shell--student .sidebar-link:not(.active).sidebar-link--blue > svg { color: #2878c7; }
+#root .portal-shell--student .sidebar-link:not(.active).sidebar-link--cyan > svg { color: #168a9b; }
+#root .portal-shell--student .sidebar-link:not(.active).sidebar-link--purple > svg { color: #7650bb; }
+#root .portal-shell--student .sidebar-link:not(.active).sidebar-link--green > svg { color: #23865a; }
+#root .portal-shell--student .sidebar-link:not(.active).sidebar-link--orange > svg { color: #c46b28; }
+#root .portal-shell--student .sidebar-link:not(.active).sidebar-link--gold > svg { color: #a87816; }
 #root .portal-shell--student .sidebar-link:hover:not([aria-disabled="true"]) {
   border-color: color-mix(in srgb, var(--brand) 28%, var(--border));
   background: var(--brand-soft);
@@ -158,7 +164,7 @@
   --so-blue: var(--brand); --so-blue-dark: var(--brand-hover); --so-border: var(--border);
   --so-surface: var(--surface); --so-soft: var(--surface-soft); --so-ink: var(--text-primary); --so-muted: var(--text-muted);
 }
-#root .portal-shell--student .portal-page :is(.sa-heading-icon, .sf-heading-icon, .ss-heading-icon, .se-heading-icon, .sat-heading-icon, .student-section-icon) {
+#root .portal-shell--student .portal-page :is(.sa-heading-icon, .sf-heading-icon, .ss-heading-icon, .se-heading-icon, .sex-heading-icon, .sat-heading-icon, .student-section-icon) {
   background: var(--brand-soft) !important;
   color: var(--brand) !important;
 }

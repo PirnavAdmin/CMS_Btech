@@ -1,4 +1,5 @@
 import { getAuthStorage, getUserRoleDisplayName } from '../../auth/auth.js'
+import { FiActivity, FiBookOpen, FiCalendar, FiClipboard, FiUserCheck, FiUsers } from 'react-icons/fi'
 import { isLabAssistantIdentity } from '../../auth/labAssistantRole.js'
 import { resolveLocalStaffEmployee } from './staffLocalAttendanceService.js'
 import { STAFF_NAVIGATION, LAB_ASSISTANT_NAVIGATION } from './StaffPortalLayout.jsx'
@@ -6,7 +7,7 @@ import { Award, BellRing, BookOpenCheck, BookMarked, BriefcaseBusiness, Building
 
 const designationGroups = [
   { match: /librarian/i, keys: ['library-management', 'book-inventory', 'book-issue-return', 'maintenance-requests'] },
-  { match: /accountant|accounts/i, keys: ['student-accounts', 'staff-accounts', 'payroll', 'staff-claims', 'expenses', 'vendors', 'funds-grants', 'cashbook', 'reconciliation', 'tax-compliance', 'financial-statements', 'fee-reports', 'attendance-leave'] },
+  { match: /accountant|accounts/i, keys: ['student-accounts', 'staff-accounts', 'payroll', 'staff-claims', 'expenses', 'vendors', 'cashbook', 'reconciliation', 'tax-compliance', 'financial-statements', 'fee-reports', 'attendance-leave'] },
   { match: /system\s*administrator/i, keys: ['duty-roster', 'tasks', 'notices', 'meetings-events', 'system-management', 'network-monitoring', 'it-assets', 'maintenance-requests'] },
   { match: /network\s*(assistant|administrator)/i, keys: ['network-support', 'equipment-inventory', 'maintenance-requests'] },
 ]
@@ -54,10 +55,10 @@ export const HOD_NAVIGATION = [
   { key: 'hod-marks', label: 'Marks Entry', path: '/staff-portal/hod-marks', icon: ClipboardCheck, iconModule: 'marks', tone: 'orange', desc: 'Review internal assessment submissions from faculty.' },
   { key: 'hod-exams', label: 'Exams', path: '/staff-portal/hod-exams', icon: Presentation, iconModule: 'examinations', tone: 'pink', desc: 'Department examination schedule and readiness.' },
   { key: 'hod-timetable', label: 'My Timetable', path: '/staff-portal/hod-timetable', icon: CalendarDays, iconModule: 'timetable', tone: 'teal', desc: 'Department teaching and class schedule.' },
-  { key: 'hod-assignments', label: 'Assignments', path: '/staff-portal/hod-assignments', icon: ClipboardList, iconModule: 'materials', iconName: 'clipboard-check', tone: 'orange', desc: 'Assignment activity and faculty submissions.' },
+  { key: 'hod-assignments', label: 'Assignments', path: '/staff-portal/hod-assignments', icon: ClipboardList, iconModule: 'student_admissions', tone: 'orange', desc: 'Assignment activity and faculty submissions.' },
   { key: 'hod-library', label: 'Library', path: '/staff-portal/hod-library', icon: LibraryBig, iconModule: 'library', tone: 'blue', desc: 'Academic books and department references.' },
   { key: 'hod-announcements', label: 'Announcements', path: '/staff-portal/hod-announcements', icon: BellRing, iconModule: 'announcements', tone: 'gold', desc: 'Department announcements and institutional notices.' },
-  { key: 'hod-materials', label: 'Study Materials', path: '/staff-portal/hod-materials', icon: BookOpenCheck, iconModule: 'materials', iconName: 'book-open-check', tone: 'purple', desc: 'Teaching and study materials shared with students.' },
+  { key: 'hod-materials', label: 'Study Materials', path: '/staff-portal/hod-materials', icon: BookOpenCheck, iconModule: 'courses', tone: 'purple', desc: 'Teaching and study materials shared with students.' },
   { ...STAFF_NAVIGATION[3], icon: CalendarDays, iconModule: 'faculty_leaves', desc: 'Review your leave balance and requests.' },
   { key: 'hod-payslips', label: 'My Payslips', path: '/staff-portal/hod-payslips', icon: WalletCards, iconModule: 'faculty_payroll', tone: 'green', desc: 'View your salary records and payslips.' },
   { ...STAFF_NAVIGATION[7], iconModule: 'meetings_events', label: 'Meetings & Events', desc: 'Department meetings, academic events and schedules.' },
@@ -155,27 +156,14 @@ export function getStaffPortalNavigation(identity = getStaffEmployeeIdentity(), 
   const keys = new Set(group?.keys || ['tasks', 'notices', 'meetings-events', 'documents'])
   let items = [...common, ...STAFF_NAVIGATION.filter(item => keys.has(item.key))]
   if (examinationHead) {
-    const examBase = STAFF_NAVIGATION.find(item => item.key === 'exam-management')
     items = [
-      { ...STAFF_NAVIGATION.find(item => item.key === 'dashboard'), section: 'DASHBOARD' },
-      { ...examBase, key: 'exam-management', label: 'Examination Dashboard', path: '/staff-portal/exam-management', section: 'EXAMINATION', desc: 'Examination operations overview.' },
-      { ...examBase, key: 'exam-examinations', label: 'Examination Management', path: '/staff-portal/exam-examinations', section: 'EXAMINATION SETUP', desc: 'Create and manage examination records.' },
-      { ...examBase, key: 'exam-calendar', label: 'Examination Calendar', path: '/staff-portal/exam-calendar', section: 'EXAMINATION SETUP', desc: 'Review saved examination sessions by date.' },
-      { ...examBase, key: 'exam-subject-mapping', label: 'Subject & Course Mapping', path: '/staff-portal/exam-subject-mapping', section: 'EXAMINATION SETUP', desc: 'Review course and subject mappings associated with examinations.' },
-      { ...examBase, key: 'exam-registration', label: 'Exam Registration & Eligibility', path: '/staff-portal/exam-registration', section: 'EXAMINATION SETUP', desc: 'Review registration and eligibility information.' },
-      { ...examBase, key: 'exam-student-records', label: 'Student Exam Records', path: '/staff-portal/exam-student-records', section: 'EXAMINATION SETUP', desc: 'Review student examination history and records.' },
-      { ...examBase, key: 'exam-timetable', label: 'Timetable Management', path: '/staff-portal/exam-timetable', section: 'SCHEDULING & INFRASTRUCTURE', desc: 'View and manage examination timetables.' },
-      { ...examBase, key: 'exam-halls', label: 'Examination Hall Management', path: '/staff-portal/exam-halls', section: 'SCHEDULING & INFRASTRUCTURE', desc: 'Manage examination hall allocations and classroom capacity.' },
-      { ...examBase, key: 'exam-seating', label: 'Student Seating Arrangement', path: '/staff-portal/exam-seating', section: 'SCHEDULING & INFRASTRUCTURE', desc: 'Validate student seating against saved rosters and halls.' },
-      { ...examBase, key: 'exam-staff-directory', label: 'Faculty / Staff Directory', path: '/staff-portal/exam-staff-directory', section: 'STAFF & DUTIES', desc: 'Find staff available for examination duties.' },
-      { ...examBase, key: 'exam-invigilation', label: 'Invigilator Assignment', path: '/staff-portal/exam-invigilation', section: 'STAFF & DUTIES', desc: 'Review invigilator assignments and conflicts.' },
-      { ...examBase, key: 'exam-duty-schedule', label: 'Examination Duty Schedule', path: '/staff-portal/exam-duty-schedule', section: 'STAFF & DUTIES', desc: 'View daily and weekly examination duty schedules.' },
-      { ...examBase, key: 'exam-attendance', label: 'Exam Attendance & Absentees', path: '/staff-portal/exam-attendance', section: 'EXAMINATION OPERATIONS', desc: 'Review examination attendance and absentee lists.' },
-      { ...examBase, key: 'exam-monitoring', label: 'Exam Day Monitoring', path: '/staff-portal/exam-monitoring', section: 'EXAMINATION OPERATIONS', desc: 'Monitor ongoing examination operations.' },
-      { ...examBase, key: 'exam-incidents', label: 'Incident & Malpractice Records', path: '/staff-portal/exam-incidents', section: 'EXAMINATION OPERATIONS', desc: 'Review examination incident records.' },
-      { ...examBase, key: 'exam-evaluation', label: 'Evaluation & Marks Tracking', path: '/staff-portal/exam-evaluation', section: 'EVALUATION & RESULTS', desc: 'Review evaluation and marks progress.' },
-      { ...examBase, key: 'exam-results', label: 'Results Management', path: '/staff-portal/exam-results', section: 'EVALUATION & RESULTS', desc: 'Review examination result information.' },
-      { ...examBase, key: 'exam-reports', label: 'Examination Reports', path: '/staff-portal/exam-reports', section: 'EVALUATION & RESULTS', desc: 'Review examination reporting categories.' },
+      { ...STAFF_NAVIGATION.find(item => item.key === 'dashboard'), section: 'OVERVIEW' },
+      { key: 'exam-management', label: 'Exam Management', path: '/staff-portal/exam-management', icon: FiBookOpen, tone: 'blue', section: 'EXAMINATION WORKSPACES', desc: 'Examination overview, records, halls and seating.' },
+      { key: 'exam-scheduling', label: 'Exam Scheduling', path: '/staff-portal/exam-scheduling', icon: FiCalendar, tone: 'teal', section: 'EXAMINATION WORKSPACES', desc: 'Examination calendar and timetable.' },
+      { key: 'exam-student-administration', label: 'Student Exam Administration', path: '/staff-portal/exam-student-administration', icon: FiClipboard, tone: 'purple', section: 'EXAMINATION WORKSPACES', desc: 'Subject mapping, eligibility and student records.' },
+      { key: 'exam-staff-invigilation', label: 'Staff & Invigilation', path: '/staff-portal/exam-staff-invigilation', icon: FiUsers, tone: 'orange', section: 'EXAMINATION WORKSPACES', desc: 'Staff directory, invigilators and duty schedule.' },
+      { key: 'exam-day-operations', label: 'Exam Day Operations', path: '/staff-portal/exam-day-operations', icon: FiActivity, tone: 'green', section: 'EXAMINATION WORKSPACES', desc: 'Attendance, monitoring and incident records.' },
+      { key: 'exam-evaluation-results', label: 'Evaluation & Results', path: '/staff-portal/exam-evaluation-results', icon: FiUserCheck, tone: 'gold', section: 'EXAMINATION WORKSPACES', desc: 'Marks, results and examination reports.' },
       ...STAFF_NAVIGATION
         .filter(item => ['my-profile', 'my-attendance', 'leave', 'duty-roster', 'tasks', 'notices', 'meetings-events', 'documents'].includes(item.key))
         .map(item => ({ ...item, section: 'STAFF WORKSPACE' })),
@@ -214,7 +202,7 @@ export function getStaffPortalNavigation(identity = getStaffEmployeeIdentity(), 
       || (examinationHead && item.key.startsWith('exam-')))
   }
   if (isAccountantStaff(identity)) {
-    const sections = { dashboard: 'Overview', 'my-profile': 'Overview', 'student-accounts': 'Student finance', 'staff-accounts': 'Staff finance', payroll: 'Staff finance', 'staff-claims': 'Staff finance', expenses: 'Accounts & payables', vendors: 'Accounts & payables', 'funds-grants': 'Funds & treasury', cashbook: 'Funds & treasury', reconciliation: 'Funds & treasury', 'tax-compliance': 'Compliance & reporting', 'financial-statements': 'Compliance & reporting', 'fee-reports': 'Compliance & reporting', 'attendance-leave': 'Staff & administration' }
+    const sections = { dashboard: 'Overview', 'my-profile': 'Overview', 'student-accounts': 'Student finance', 'staff-accounts': 'Staff finance', payroll: 'Staff finance', 'staff-claims': 'Staff finance', expenses: 'Accounts & payables', vendors: 'Accounts & payables', cashbook: 'Funds & treasury', reconciliation: 'Funds & treasury', 'tax-compliance': 'Compliance & reporting', 'financial-statements': 'Compliance & reporting', 'fee-reports': 'Compliance & reporting', 'attendance-leave': 'Staff & administration' }
     return items.map(item => ({ ...item, group: sections[item.key] || 'Reports & records' }))
   }
   return items

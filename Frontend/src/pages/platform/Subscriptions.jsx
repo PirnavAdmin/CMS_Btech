@@ -321,7 +321,7 @@ export default function Subscriptions() {
             </button>
           </div>
           {formOpen && <div className="platform-subscriptions__form-layout">
-            <form className="platform-management__form platform-subscriptions__form" noValidate onSubmit={submit}>
+            <form className="platform-management__form platform-subscriptions__form" data-validation="custom" noValidate onSubmit={submit}>
               <label><span>Organization <b>*</b></span><select name="organizationId" aria-invalid={Boolean(errors.organizationId)} aria-describedby={errors.organizationId ? 'organization-required' : undefined} value={form.organizationId} onChange={updateField} required disabled={loading || organizationOptions.length === 0}>
                 <option value="">Select organization</option>{organizationOptions.map(organization => <option key={organization.id} value={organization.id}>{organization.name}</option>)}
               </select>

@@ -176,4 +176,25 @@ describe('Inventory Management', () => {
     expect(request.getByRole('button', { name: 'Create PO' })).toBeTruthy()
     expect(inventoryApi.operation).toHaveBeenCalledWith('purchase-requests/18/decision', 'PATCH', { status: 'APPROVED' })
   })
+
+  it('loads live supplier invoices and verifies them via InventoryFinanceController', async () => {
+    inventoryApi.pages.mockImplementation(async path => {
+      if (path === 'supplier-invoices') return [{ invoiceId: 11, invoiceNumber: 'INV-LIVE-011', orderNumber: 'PO-2026-011', vendorName: 'Apex Labware', invoiceDate: '2026-12-28', total: 5000, paid: 0, balance: 5000, status: 'PENDING' }]
+      if (path === 'payment-requests') return [{ paymentRequestId: 22, invoiceId: 11, invoiceNumber: 'INV-LIVE-011', vendorName: 'Apex Labware', paymentDate: '2026-12-29', amount: 2000, method: 'NEFT', reference: 'UTR-001', status: 'PENDING', createdBy: 7 }]
+      if (path === 'payments') return [{ paymentId: 21, invoiceNumber: 'INV-LIVE-010', vendorName: 'Apex Labware', paymentDate: '2026-12-27', amount: 1200, method: 'UPI', reference: 'UPI-99' }]
+      return []
+    })
+    openInventory('/inventory/accounts?view=invoices')
+    const invRow = within(await screen.findByRole('row', { name: /INV-LIVE-011/ }))
+    fireEvent.click(invRow.getByRole('button', { name: 'Verify' }))
+    expect(inventoryApi.operation).toHaveBeenCalledWith('supplier-invoices/11/decision', 'PATCH', { decision: 'VERIFY', notes: '' })
+
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Accounts views' })).getByRole('link', { name: /Payment verification/ }))
+    const payRow = within(await screen.findByRole('row', { name: /PAY-22/ }))
+    fireEvent.click(payRow.getByRole('button', { name: 'Verify' }))
+    expect(inventoryApi.operation).toHaveBeenCalledWith('payment-requests/22/decision', 'PATCH', { decision: 'VERIFY', notes: '' })
+
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Accounts views' })).getByRole('link', { name: /Payment history/ }))
+    expect(await screen.findByText('PAY-21')).toBeTruthy()
+  })
 })

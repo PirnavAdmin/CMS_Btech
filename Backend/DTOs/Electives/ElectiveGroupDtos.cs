@@ -2,7 +2,19 @@
 
 namespace BTech.DTOs.Electives
 {
-    public class CreateElectiveGroupDto
+    public class ElectiveGroupFields
+    {
+        [Required, RegularExpression("(?i)^(Elective|Non-Elective|Core Subject)$")]
+        public string ElectiveType { get; set; } = "Elective";
+        [Range(typeof(decimal), "0", "999.99")]
+        public decimal? Credits { get; set; }
+        public DateTime? SelectionStartDate { get; set; }
+        public DateTime? SelectionEndDate { get; set; }
+        [Range(0, 1)]
+        public byte Status { get; set; } = 1;
+    }
+
+    public class CreateElectiveGroupDto : ElectiveGroupFields
     {
         [Required]
         [StringLength(50)]
@@ -38,7 +50,7 @@ namespace BTech.DTOs.Electives
         public int MaxSelections { get; set; } = 1;
     }
 
-    public class ElectiveGroupResponseDto
+    public class ElectiveGroupResponseDto : ElectiveGroupFields
     {
         public long ElectiveGroupId { get; set; }
 
@@ -72,7 +84,7 @@ namespace BTech.DTOs.Electives
 
         public int SubjectCount { get; set; }
 
-        public byte Status { get; set; }
+        public long? ProposalId { get; set; }
 
         public DateTime CreatedAt { get; set; }
 

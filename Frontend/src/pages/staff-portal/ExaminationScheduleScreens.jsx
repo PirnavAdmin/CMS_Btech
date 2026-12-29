@@ -18,7 +18,13 @@ function useExamSchedules() {
 
   useEffect(() => {
     let active = true
-    if (!academic.selectedCollegeId) return undefined
+    if (!academic.selectedCollegeId) {
+      setExams([])
+      setSchedules([])
+      setLoading(false)
+      setError('Select a college to load examination schedules.')
+      return undefined
+    }
     list('exams', { collegeId: academic.selectedCollegeId, academicYearId: academic.selectedAcademicYearId || undefined })
       .then(async rows => {
         const examRows = rows.map(record)
@@ -31,9 +37,14 @@ function useExamSchedules() {
             examName: exam.examName || exam.name || 'Examination',
           }))
         }))
-        if (active) { setExams(examRows); setSchedules(groups.flat()); setError('') }
+        if (active) {
+          const sessions = groups.flat()
+          setExams(examRows)
+          setSchedules(sessions)
+          setError('')
+        }
       })
-      .catch(requestError => { if (active) setError(requestError?.backendMessage || requestError?.message || 'Examination schedules could not be loaded.') })
+      .catch(requestError => { if (active) { setExams([]); setSchedules([]); setError(requestError?.message || 'Unable to load examination schedules.') } })
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
   }, [academic.selectedCollegeId, academic.selectedAcademicYearId, attempt])

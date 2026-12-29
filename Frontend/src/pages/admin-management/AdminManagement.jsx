@@ -59,6 +59,7 @@ import AccountAccessDialog from './AccountAccessDialog.jsx'
 import { SYSTEM_MODULES as systemPermissionModules } from './systemPermissionModules.js'
 import {
   getRoleEligibleModules,
+  newHodPermissions,
   getRolePermissionPresets,
   getRoleScopeNotice,
   buildPortalPresetPermissions,
@@ -4573,7 +4574,7 @@ const STANDARD_ROLE_TEMPLATES = [
   },
   {
     name: 'Department Head (HOD)',
-    code: 'HOD_ACCESS',
+    code: 'HOD',
     category: 'Academic',
     level: 'Level 3 (Department Leadership)',
     description: 'Departmental faculty management, subject-period timetables, syllabus tracking, and internal exam approvals.',
@@ -4655,6 +4656,7 @@ const STANDARD_ROLE_TEMPLATES = [
 
 const generateCodeFromName = (name) => {
   if (!name) return ''
+  if (/^(?:head of department|department head)(?:\s*\(hod\))?$/i.test(name.trim())) return 'HOD'
   return name
     .trim()
     .toUpperCase()
@@ -5266,7 +5268,7 @@ function RolesAndDesignationsWorkspace() {
     return Math.max(localLeft, Number(staff?.retryAfterSeconds || 0))
   }
   const roleStarterPermissions = preset => {
-    const permissions = getPermissionsByPresetKey(preset)
+    const permissions = preset === 'new-hod' ? newHodPermissions() : getPermissionsByPresetKey(preset)
     if (isSuperAdmin) return permissions
     for (const [module, actions] of Object.entries(permissions)) {
       const allowed = access?.permissions?.[module]
@@ -5615,7 +5617,7 @@ function RolesAndDesignationsWorkspace() {
         if (!customizedRoleFields.category) updated.category = suggestion.category
         if (!customizedRoleFields.level) updated.level = suggestion.level
         if (!customizedRoleFields.description) updated.description = suggestion.description
-        updated.permissions = roleStarterPermissions(suggestion.presetPerms)
+        updated.permissions = roleStarterPermissions(autoCode === 'HOD' ? 'new-hod' : suggestion.presetPerms)
       }
       return updated
     })
@@ -5638,6 +5640,7 @@ function RolesAndDesignationsWorkspace() {
     setEditingRole((prev) => ({
       ...prev,
       code: rawVal,
+      ...(!Number(prev.id) && rawVal === 'HOD' ? { permissions: roleStarterPermissions('new-hod') } : {}),
     }))
     const codeErr = validateRoleCode(rawVal, editingRole?.id, roles)
     setRoleFieldErrors((prev) => ({ ...prev, code: codeErr }))
@@ -5675,7 +5678,7 @@ function RolesAndDesignationsWorkspace() {
     }
     const tmpl = availableRoleTemplates.find((t) => t.name === tmplName)
     if (!tmpl) return
-    const perms = roleStarterPermissions(tmpl.presetPerms)
+    const perms = roleStarterPermissions(tmpl.code === 'HOD' ? 'new-hod' : tmpl.presetPerms)
 
     setIsRoleCodeCustomized(false)
     setCustomizedRoleFields({ category: false, level: false, description: false })
@@ -5730,6 +5733,17 @@ function RolesAndDesignationsWorkspace() {
     }
 
     const normalizedCode = editingRole.code.trim().toUpperCase()
+    const creatingHod = !editingExisting && normalizedCode === 'HOD'
+    const rolePermissions = creatingHod ? roleStarterPermissions('new-hod') : editingRole.permissions
+    if (creatingHod) {
+      const missing = ['dashboard', 'departments', 'faculty_directory', 'subjects', 'student_profiles',
+        'examinations', 'marks', 'materials', 'notifications'].filter(key => !rolePermissions[key]?.view)
+      if (missing.length) {
+        const message = 'Your account cannot delegate HOD View access for ' + missing.join(', ') + '. Contact your administrator.'
+        setRoleModalError(message)
+        return showError(message)
+      }
+    }
     const isBoolStatus = editingRole.status === 'Active' || editingRole.status === true || editingRole.status === 1
     const payload = {
       name: editingRole.name.trim(),
@@ -5741,7 +5755,7 @@ function RolesAndDesignationsWorkspace() {
       description: editingRole.description || '',
       status: isBoolStatus,
       isActive: isBoolStatus,
-      permissions: typeof editingRole.permissions === 'object' ? JSON.stringify(editingRole.permissions) : editingRole.permissions || '{}',
+      permissions: typeof rolePermissions === 'object' ? JSON.stringify(rolePermissions) : rolePermissions || '{}',
     }
 
     const isExistingNumeric = Number.isInteger(Number(editingRole.id)) && Number(editingRole.id) > 0
@@ -5765,7 +5779,7 @@ function RolesAndDesignationsWorkspace() {
       // API succeeded -> Mutate state, notify, and close modal
       setRoles((current) => {
         const exists = current.some((r) => r.id === editingRole.id)
-        const finalRole = { ...editingRole, id: savedId, roleId: savedId, code: savedCode }
+        const finalRole = { ...editingRole, id: savedId, roleId: savedId, code: savedCode, permissions: rolePermissions }
         if (exists) {
           return current.map((r) => (r.id === editingRole.id ? finalRole : r))
         }
@@ -5924,7 +5938,9 @@ function RolesAndDesignationsWorkspace() {
     if (!portalPresetPerms) {
       if (presetName === 'full') newPerms = fullAccessPermissions()
       if (presetName === 'read') newPerms = readOnlyPermissions()
-      if (presetName === 'hod') newPerms = hodPresetPermissions()
+      if (presetName === 'hod') newPerms = editingPermissionsRole.code === 'HOD'
+        ? { ...editingPermissionsRole.permissions, ...roleStarterPermissions('new-hod') }
+        : hodPresetPermissions()
       if (presetName === 'faculty') newPerms = facultyPresetPermissions()
     }
 
@@ -7669,7 +7685,7 @@ function RolesAndDesignationsWorkspace() {
         {/* ============================================================== */}
         {isRoleModalOpen && editingRole && (() => {
           const isEditingExistingRole = Boolean(editingRole.id && !String(editingRole.id).startsWith('ROLE-'))
-          const starterPermCount = countVisiblePermissions(editingRole.permissions)
+          const starterPermCount = countVisiblePermissions(editingRole.permissions, getRoleEligibleModules(editingRole, SYSTEM_MODULES))
           const showLevel1Option = isSuperAdmin || editingRole.level === 'Level 1 (Highest Privileges)'
           return (
           <ViewDialog

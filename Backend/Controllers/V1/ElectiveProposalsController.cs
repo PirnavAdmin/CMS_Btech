@@ -15,6 +15,21 @@ public sealed class ElectiveProposalsController(IElectiveProposalService service
     private async Task<IActionResult> Send(Task<object> operation,int status=200)
         => StatusCode(status,new { success=true,data=await operation });
 
+    [Authorize(Roles="HOD"),HttpGet("catalog")]
+    public Task<IActionResult> Catalog(CancellationToken ct) => Send(service.CatalogAsync(ct));
+
+    [Authorize(Roles="COLLEGE_ADMIN"),HttpGet("records")]
+    public Task<IActionResult> Records([FromQuery] ProposalPage page,CancellationToken ct)
+        => Send(service.RecordsAsync(page,ct));
+
+    [Authorize(Roles="COLLEGE_ADMIN"),HttpGet("students/{studentId:long:min(1)}")]
+    public Task<IActionResult> Student(long studentId,[FromQuery] ProposalPage page,CancellationToken ct)
+        => Send(service.StudentAsync(studentId,page,ct));
+
+    [Authorize(Roles="COLLEGE_ADMIN"),HttpGet("summary")]
+    public Task<IActionResult> Summary([FromQuery] ProposalPage page,CancellationToken ct)
+        => Send(service.SummaryAsync(page,ct));
+
     [Authorize(Roles=Staff),HttpGet]
     public Task<IActionResult> List([FromQuery] ProposalPage page,CancellationToken ct)
         => Send(service.ListAsync(page,false,ct));

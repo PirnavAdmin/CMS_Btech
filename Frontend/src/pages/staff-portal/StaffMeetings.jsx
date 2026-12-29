@@ -1,9 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { FiSearch, FiX, FiClock, FiMapPin, FiUser } from 'react-icons/fi';
+import { teachingService } from '../../services/portals/teachingService.js';
 import './staff-meetings.css';
 
 // ---------- static sample data (frontend only) ----------
-const TODAY = '2026-10-27';
 const INITIAL_ITEMS = [
   { id: 1, title: 'Lab staff coordination meeting', type: 'Meeting', date: '2026-10-28', start: '11:00', end: '12:00', venue: 'HOD Cabin, Chemistry', organizer: 'Dr. K. V. Raman', mandatory: false, status: 'Invited',
     agenda: ['Weekly lab schedule', 'Reagent stock status', 'Safety audit preparation'] },
@@ -30,8 +30,30 @@ const dayNum = (iso) => parse(iso).getDate();
 const mon = (iso) => parse(iso).toLocaleDateString('en-GB', { month: 'short' }).toUpperCase();
 const longDate = (iso) => parse(iso).toLocaleDateString('en-GB', { weekday: 'long', day: '2-digit', month: 'short', year: 'numeric' });
 const addDays = (iso, n) => { const x = parse(iso); x.setDate(x.getDate() + n); return `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}`; };
-export default function StaffMeetings() {
-  const [items, setItems] = useState(INITIAL_ITEMS);
+const localToday = () => { const now = new Date(); return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`; };
+const mapMeeting = row => {
+  const invitation = String(row.invitationStatus || row.status || 'PENDING').toUpperCase();
+  const status = ({ PENDING: 'Invited', INVITED: 'Invited', ACCEPTED: 'Accepted', DECLINED: 'Declined', TENTATIVE: 'Tentative' })[invitation] || invitation;
+  const agendaText = String(row.description || row.agenda || '').trim();
+  return {
+    id: row.id ?? row.meetingId,
+    title: row.title || row.meetingTitle || 'Untitled meeting',
+    type: row.type || row.meetingType || 'Meeting',
+    date: String(row.date || row.meetingDate || row.startAt || '').slice(0, 10),
+    start: String(row.startTime || row.startAt || '00:00').slice(0, 5),
+    end: String(row.endTime || row.endAt || row.startTime || '00:00').slice(0, 5),
+    venue: row.venue || row.location || 'Not specified',
+    organizer: row.organizer || row.organizerName || 'College',
+    mandatory: Boolean(row.mandatory ?? row.isMandatory),
+    status,
+    agenda: Array.isArray(row.agenda) ? row.agenda : agendaText ? agendaText.split(/\\r?\\n/).filter(Boolean) : [],
+  };
+};
+
+export default function StaffMeetings({ liveOnly = false }) {
+  const [items, setItems] = useState(() => liveOnly ? [] : INITIAL_ITEMS);
+  const [loading, setLoading] = useState(liveOnly);
+  const [error, setError] = useState('');
   const [tab, setTab] = useState('Upcoming');
   const [type, setType] = useState('All');
   const [q, setQ] = useState('');
@@ -39,11 +61,24 @@ export default function StaffMeetings() {
   const [toast, setToast] = useState('');
 
   const showToast = (m) => { setToast(m); setTimeout(() => setToast(''), 2500); };
-  const isUpcoming = (m) => m.date >= TODAY;
+  const today = localToday();
+  const isUpcoming = (m) => m.date >= today;
+
+  useEffect(() => {
+    if (!liveOnly) return undefined;
+    let active = true;
+    setLoading(true);
+    setError('');
+    teachingService.getMeetings()
+      .then(rows => { if (active) setItems((Array.isArray(rows) ? rows : []).map(mapMeeting).filter(row => row.id && row.date)); })
+      .catch(reason => { if (active) { setItems([]); setError(reason?.message || 'Unable to load live meetings.'); } })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [liveOnly]);
   const upcoming = items.filter(isUpcoming);
   const stats = {
     upcoming: upcoming.length,
-    week: upcoming.filter((m) => m.date <= addDays(TODAY, 7)).length,
+    week: upcoming.filter((m) => m.date <= addDays(today, 7)).length,
     response: upcoming.filter((m) => m.status === 'Invited').length,
   };
 
@@ -54,7 +89,18 @@ export default function StaffMeetings() {
     .sort((a, b) => (tab === 'Upcoming' ? a.date.localeCompare(b.date) : b.date.localeCompare(a.date))),
   [items, tab, type, q]);
 
-  const respond = (id, status) => {
+  const respond = async (id, status) => {
+    if (liveOnly) {
+      try {
+        await teachingService.respondToMeeting(id, status.toUpperCase());
+        const rows = await teachingService.getMeetings();
+        setItems((Array.isArray(rows) ? rows : []).map(mapMeeting).filter(row => row.id && row.date));
+        showToast(status === 'Accepted' ? 'You accepted the invitation' : 'You declined the invitation');
+      } catch (reason) {
+        setError(reason?.message || 'Unable to save your meeting response.');
+      }
+      return;
+    }
     setItems((ms) => ms.map((m) => (m.id === id ? { ...m, status } : m)));
     setDetail((d) => (d && d.id === id ? { ...d, status } : d));
     showToast(status === 'Accepted' ? 'You accepted the invitation' : 'You declined the invitation');
@@ -85,6 +131,9 @@ export default function StaffMeetings() {
         </div>
       </div>
 
+      {error && <p className="me-empty" role="alert">{error}</p>}
+      {loading && <p className="me-empty" role="status">Loading meetings…</p>}
+
       <div className="me-toolbar">
             <div className="me-tabs" role="tablist">
               {['Upcoming', 'Past'].map((s) => (
@@ -101,7 +150,7 @@ export default function StaffMeetings() {
             </div>
       </div>
 
-      {visible.length === 0 ? (
+      {!loading && visible.length === 0 ? (
             <p className="me-empty">No {tab.toLowerCase()} items match your filters.</p>
           ) : (
             <ul className="me-list">

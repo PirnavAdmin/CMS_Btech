@@ -3,7 +3,7 @@ import { useScreenAccess } from '../auth/ScreenAccess.jsx'
 import { additionalScreens } from '../auth/screenPermissions.js'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
-import { FiAward, FiBell, FiBriefcase, FiBook, FiBookOpen, FiCalendar, FiCheckSquare, FiChevronDown, FiChevronLeft, FiChevronRight, FiClipboard, FiClock, FiCreditCard, FiEdit3, FiFileText, FiFolder, FiGrid, FiLayers, FiLock, FiLogOut, FiMenu, FiMessageSquare, FiSearch, FiSend, FiSettings, FiShield, FiUser, FiUsers, FiX } from 'react-icons/fi'
+import { FiAward, FiBell, FiBarChart2, FiBriefcase, FiBook, FiBookOpen, FiCalendar, FiCheckSquare, FiChevronDown, FiChevronLeft, FiChevronRight, FiClipboard, FiClock, FiCreditCard, FiEdit3, FiFileText, FiFolder, FiGrid, FiLayers, FiLock, FiLogOut, FiMenu, FiMessageSquare, FiMonitor, FiSearch, FiSend, FiSettings, FiShield, FiUser, FiUsers, FiX } from 'react-icons/fi'
 import { API_BASE_URL, profileApi } from '../api/apiEndpoints.js'
 import { getAuthStorage, getUserCollegeId, getUserRole, getUserRoleDisplayName, signOut } from '../auth/auth.js'
 import { facultyNavigation, studentNavigation, facultySidebarKeys } from '../components/portals/portalNavigation.js'
@@ -36,15 +36,24 @@ const navigationIcons = {
   assignments: [FiClipboard, 'gold'], exams: [FiAward, 'purple'], electives: [FiLayers, 'purple'], documents: [FiFolder, 'cyan'], library: [FiBookOpen, 'blue'], messages: [FiMessageSquare, 'cyan'], settings: [FiSettings, 'blue'],
 }
 
+const studentNavigationIcons = {
+  dashboard: [FiGrid, 'blue'], subjects: [FiBook, 'purple'], electives: [FiLayers, 'purple'],
+  syllabus: [FiFileText, 'cyan'], timetable: [FiCalendar, 'orange'], assignments: [FiClipboard, 'gold'],
+  exams: [FiAward, 'purple'], materials: [FiFolder, 'cyan'], attendance: [FiCheckSquare, 'green'],
+  results: [FiBarChart2, 'gold'], placements: [FiBriefcase, 'green'],
+  'placement-training-resources': [FiMonitor, 'purple'], notifications: [FiBell, 'orange'],
+  fees: [FiCreditCard, 'green'], library: [FiBookOpen, 'blue'], profile: [FiUser, 'purple'],
+}
+
 const studentNavigationGroups = [
   { id: 'placements', label: 'Placements', keys: ['placements', 'placement-training-resources'] },
   { id: 'learning-resources', label: 'Learning Resources', keys: ['materials', 'library'] },
   { id: 'student-services', label: 'Student Services', keys: ['notifications', 'fees'] },
 ]
-const studentAcademicKeys = ['subjects', 'syllabus', 'timetable', 'assignments', 'exams', 'attendance', 'results']
+const studentAcademicKeys = ['subjects', 'electives', 'syllabus', 'timetable', 'assignments', 'exams', 'attendance', 'results']
 const studentSidebarIconModules = {
   dashboard: 'dashboard', academics: 'workspace_academic_structure', subjects: 'subjects',
-  syllabus: 'workspace_academic_structure', timetable: 'timetable', assignments: 'marks',
+  syllabus: 'workspace_academic_structure', electives: 'electives', timetable: 'timetable', assignments: 'marks',
   exams: 'examinations', materials: 'subjects', attendance: 'student_attendance', results: 'results',
   placements: 'placement',
   'placement-training-resources': 'placement',
@@ -111,10 +120,11 @@ export default function PortalLayout({ children, title, screen }) {
   const results = query.trim() ? nav.filter(([, label]) => label.toLowerCase().includes(query.trim().toLowerCase())) : []
   const toggleCollapse = () => setCollapsed(value => { localStorage.setItem('pirnav-sidebar-collapsed', String(!value)); return !value })
   const renderSidebarLink = ([key, label]) => {
-    const [, tone] = navigationIcons[key] || [FiGrid, 'blue']
+    const [, tone] = (role === 'student' ? studentNavigationIcons[key] : navigationIcons[key]) || [FiGrid, 'blue']
+    const Icon = (role === 'student' ? studentNavigationIcons[key] : navigationIcons[key])?.[0] || FiGrid
     const path = destination(key)
     const isCurrentPath = location.pathname.replace(/\/+$/, '') === path.replace(/\/+$/, '')
-    return <NavLink key={key} to={path} end ref={element => { if (isCurrentPath) activeMenuItemRef.current = element }} onClick={() => { setOpen(false); setQuery('') }} title={collapsed ? t(label) : undefined} className={({ isActive }) => `sidebar-link sidebar-link--${tone} ${isActive ? 'active' : ''}`}><NavigationIcon moduleId={studentSidebarIconModules[key] || key} /><span>{t(label)}</span></NavLink>
+    return <NavLink key={key} to={path} end ref={element => { if (isCurrentPath) activeMenuItemRef.current = element }} onClick={() => { setOpen(false); setQuery('') }} title={collapsed ? t(label) : undefined} className={({ isActive }) => `sidebar-link sidebar-link--${tone} ${isActive ? 'active' : ''}`}><Icon aria-hidden="true" /><span>{t(label)}</span></NavLink>
   }
   const renderStudentSidebar = () => {
     const navByKey = new Map(sidebarNav.map(entry => [entry[0], entry]))

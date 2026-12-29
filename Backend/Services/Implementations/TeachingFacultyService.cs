@@ -127,6 +127,8 @@ public sealed class TeachingFacultyService(ITeachingFacultyRepository repository
         {
             var user = CollegeDataScope.Actor(HttpContext);
             var college = CollegeDataScope.Resolve(HttpContext, required: true);
+            var excluded = await repository.ExcludedAssignmentsAsync(user, college!.Value, Cancellation);
+            if (id.HasValue && excluded.Contains(id.Value)) return AssignmentMissing();
             if (fileId.HasValue)
             {
                 var file = await repository.SingleAsync<MaterialFile>("sp_tf_student_assignment_file",
@@ -135,7 +137,7 @@ public sealed class TeachingFacultyService(ITeachingFacultyRepository repository
             }
             var rows = await repository.ListAsync<AssignmentReadRow>("sp_tf_student_assignments",
                 new { p_user = user, p_college = college, p_id = id }, Cancellation);
-            return AssignmentResponse(rows, id);
+            return AssignmentResponse(rows.Where(row => !excluded.Contains(row.Id)).ToList(), id);
         }
         catch (ContractException ex) { return StatusCode(ex.StatusCode, new { success = false, message = ex.Message }); }
         catch (MySqlException ex) when (ex.Number == 1644 && ex.Message == "TF_NOT_FOUND")
@@ -162,6 +164,8 @@ public sealed class TeachingFacultyService(ITeachingFacultyRepository repository
         {
             var user = CollegeDataScope.Actor(HttpContext);
             var college = CollegeDataScope.Resolve(HttpContext, required: true);
+            if ((await repository.ExcludedAssignmentsAsync(user, college!.Value, Cancellation)).Contains(id))
+                return AssignmentMissing();
             await repository.ExecuteAsync("sp_tf_student_assignment_submit",
                 new { p_user = user, p_college = college, p_id = id, p_name = name, p_bytes = bytes }, Cancellation);
             return StatusCode(201, new { success = true, data = new { id, submissionStatus = "Submitted" } });
@@ -217,10 +221,12 @@ public sealed class TeachingFacultyService(ITeachingFacultyRepository repository
         var path = HttpContext.Request.Path;
         if (path.StartsWithSegments("/api/v1/student-attendance/me", out var action))
             return action.Value?.Trim('/').ToLowerInvariant() is "identity" or "allocations" or "students";
+        if (path.StartsWithSegments("/api/v1/faculty-attendance/me", out var selfAction))
+            return selfAction.Value?.Trim('/').ToLowerInvariant() is "identity";
         if (!path.StartsWithSegments("/api/v1/teaching-faculty/me", out var rest)) return false;
         return rest.Value?.Trim('/').Split('/')[0].ToLowerInvariant() is
             "identity" or "allocations" or "students" or "timetable" or "materials" or "assignments"
-            or "meetings" or "events" or "exams" or "exam-schedules";
+            or "meetings" or "events" or "exams" or "exam-schedules" or "attendance" or "leave";
     }
 
     private TeachingFacultyScope? GetScope()

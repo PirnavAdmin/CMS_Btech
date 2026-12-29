@@ -184,6 +184,28 @@ function ExamSchedule({ rows }) {
   </div>
 }
 
+function printTimetable() {
+  const source = document.querySelector('body > .student-timetable-print')
+  if (!source) return
+  const printWindow = window.open('', '_blank', 'width=1200,height=900')
+  if (!printWindow) return
+  printWindow.document.open()
+  printWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Student Timetable</title><style>
+    @page{size:A4 landscape;margin:10mm}*{box-sizing:border-box}body{margin:0;padding:0;color:#172b4d;background:#fff;font:10px/1.4 Arial,sans-serif}
+    .student-timetable-print{display:block!important;width:100%;color:#172b4d}.student-timetable-print h1{margin:0 0 4px;font-size:18pt}.student-timetable-print p{margin:0 0 4px;font-size:9pt}
+    .st-scroll{width:100%;overflow:visible!important}.student-timetable-print table{width:100%;min-width:0;border-collapse:collapse;table-layout:fixed}
+    .student-timetable-print th,.student-timetable-print td{padding:5px;border:1px solid #9aa9ba;text-align:left;vertical-align:middle;overflow-wrap:anywhere;font-size:8pt}
+    .student-timetable-print thead{display:table-header-group}.student-timetable-print tr,.student-timetable-print .st-day-list li{break-inside:avoid;page-break-inside:avoid}
+    .st-grid thead th{text-align:center!important;white-space:nowrap;padding:4px 2px;font-size:6.5pt;background:#e9eef5}.st-grid th:first-child{width:22mm}.st-grid tbody th{width:22mm;text-align:center!important;white-space:normal;background:#f2f5f9}.st-grid tbody th strong,.st-grid tbody th time{display:block;line-height:1.25}.st-grid tbody th time{margin-top:3px}.st-grid td{text-align:center}.st-entry{text-align:left;display:grid;gap:2px;padding:4px;border:1px solid #c8d4e2;border-radius:4px;background:#f4f7fb;break-inside:avoid}.st-entry--lab{background:#eef5ff}.st-entry--theory{background:#f4f7fb}.st-entry strong{font-size:8pt}.st-entry span{font-size:7pt}.st-break{background:#f0f1f2}.st-break-label,.st-free{display:block;text-align:center;color:#526276}.st-day-list{margin:0;padding:0;list-style:none}.st-day-list li{display:grid;grid-template-columns:26mm 1fr;gap:8px;padding:6px 0;border-bottom:1px solid #ccd5df}.st-day-time{font-weight:700}.st-day-list li>div{display:grid;gap:3px}.st-today-label,.st-sr-only{display:none!important}
+    @media screen{body{padding:20px}}
+  </style></head><body>${source.innerHTML}</body></html>`)
+  printWindow.document.close()
+  printWindow.focus()
+  window.setTimeout(() => {
+    if (!printWindow.closed) printWindow.print()
+  }, 250)
+}
+
 export default function StudentTimetable() {
   const [now, setNow] = useState(() => new Date())
   const [weekOffset, setWeekOffset] = useState(0)
@@ -341,7 +363,7 @@ export default function StudentTimetable() {
           </select></label>
         </>}
         <button type="button" onClick={() => { setQuery(''); setSubject(''); setType('') }} disabled={!query && !subject && !type}>Clear filters</button>
-        <button type="button" disabled={!canPrint} onClick={() => window.print()}><FiPrinter aria-hidden="true" /> Print / PDF</button>
+        <button type="button" disabled={!canPrint} onClick={printTimetable}><FiPrinter aria-hidden="true" /> Print / PDF</button>
       </div>}
 
       {!current ? <p className="st-state" role="status">Loading {showExams ? 'exams' : 'timetable'}…</p>

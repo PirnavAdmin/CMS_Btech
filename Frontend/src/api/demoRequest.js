@@ -16,7 +16,7 @@ export function validateDemo(v) {
   const errors = {}
   const fullName = v.fullName.trim()
   if (fullName && !/^\p{L}[\p{L}\p{M} ]*$/u.test(fullName)) {
-    errors.fullName = 'Full Name must start with a letter and contain only letters and spaces.'
+    errors.fullName = 'Full Name cannot contain special characters or numbers. Use only letters and spaces.'
   } else if (fullName.length < 2) {
     errors.fullName = 'Enter your full name (at least 2 characters).'
   }

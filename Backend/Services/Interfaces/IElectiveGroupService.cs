@@ -8,6 +8,9 @@ namespace BTech.Services.Interfaces
             long collegeId,
             ElectiveGroupListRequestDto request);
 
+        Task UpdateAsync(long collegeId, long groupId, CreateElectiveGroupDto request, long actorId);
+        Task DeleteAsync(long collegeId, long groupId, long actorId);
+
         Task<long> CreateAsync(
             long collegeId,
             CreateElectiveGroupDto request,
