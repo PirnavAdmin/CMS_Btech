@@ -18,8 +18,12 @@ export default function ExaminationDashboard() {
 
   useEffect(() => {
     let active = true
+    if (!academic.selectedCollegeId) {
+      setState({ loading: false, error: 'Select a college to load the examination overview.', exams: [], schedules: [], allocations: [] })
+      return undefined
+    }
     const scope = {
-      ...(academic.selectedCollegeId ? { collegeId: academic.selectedCollegeId } : {}),
+      collegeId: academic.selectedCollegeId,
       ...(academic.selectedAcademicYearId ? { academicYearId: academic.selectedAcademicYearId } : {}),
     }
     setState(current => ({ ...current, loading: true, error: '' }))

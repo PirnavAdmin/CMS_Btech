@@ -97,24 +97,54 @@ export async function loadExaminationData(scope) {
   }
   const result = await readModuleResources(resources)
   const data = {examinations:[],types:[],schedules:[],rules:[],halls:[],lookups:{},...result.values,resourceErrors:result.resourceErrors,loaded:Object.keys(resources).filter(key=>!result.resourceErrors[key])}
-  data.examinations = data.examinations.filter(e=>String(e.collegeId)===String(scope.collegeId) && (!scope.academicYearId || String(e.academicYearId)===String(scope.academicYearId)))
-  data.types = data.types.filter(t=>String(t.collegeId)===String(scope.collegeId))
+  // The API is already scoped by query parameters. Some deployments omit
+  // tenant/year fields from response DTOs, so only apply a client-side check
+  // when the server actually returned the corresponding field.
+  data.examinations = data.examinations.map(e=>({
+    ...e,
+    examId:e.examId ?? e.examinationId ?? e.id,
+    examName:e.examName ?? e.examinationName ?? e.name,
+    examCode:e.examCode ?? e.examinationCode ?? e.code,
+    examTypeId:e.examTypeId ?? e.typeId,
+    examTypeName:e.examTypeName ?? e.typeName,
+  })).filter(e=>
+    (e.collegeId == null || String(e.collegeId)===String(scope.collegeId)) &&
+    (!scope.academicYearId || e.academicYearId == null || String(e.academicYearId)===String(scope.academicYearId)))
+  data.types = data.types.map(t=>({...t,examTypeId:t.examTypeId ?? t.id})).filter(t=>t.collegeId == null || String(t.collegeId)===String(scope.collegeId))
   if (area === 'types' || area === 'examinations' || area === 'create-examination') return data
   if (data.resourceErrors.examinations) {
     data.resourceErrors[area] = data.resourceErrors.examinations
     return data
   }
   const nested = {}
-  if (area === 'schedules' || area === 'halls' || area === 'overview') nested.schedules = async()=> (await Promise.all(data.examinations.map(async exam=>(await list(`exams/${exam.examId}/schedules`,{collegeId:scope.collegeId})).map(row=>({...row,scheduleId:row.scheduleId ?? row.examScheduleId,examId:exam.examId,examName:exam.examName,roomName:row.classroomName || row.roomName}))))).flat()
-  if (area === 'rules' || area === 'overview') nested.rules = async()=> (await Promise.all(data.examinations.map(async exam=>(await list(`exams/${exam.examId}/rules`,{collegeId:scope.collegeId})).map(row=>({...row,ruleId:row.ruleId ?? row.examRuleId,examId:exam.examId,examName:exam.examName}))))).flat()
+  if (area === 'schedules' || area === 'halls' || area === 'overview') nested.schedules = async()=> (await Promise.all(data.examinations.map(async exam=>{
+    const examId = exam.examId ?? exam.id
+    return (await list(`exams/${requireId(examId, 'examination')}/schedules`,{collegeId:scope.collegeId})).map(row=>({
+      ...row,
+      scheduleId:row.scheduleId ?? row.examScheduleId ?? row.id,
+      examScheduleId:row.examScheduleId ?? row.scheduleId ?? row.id,
+      examId:row.examId ?? row.examinationId ?? examId,
+      examName:row.examName ?? exam.examName ?? exam.name,
+      roomName:row.classroomName || row.roomName,
+    }))
+  }))).flat()
+  if (area === 'rules' || area === 'overview') nested.rules = async()=> (await Promise.all(data.examinations.map(async exam=>{
+    const examId = exam.examId ?? exam.id
+    return (await list(`exams/${requireId(examId, 'examination')}/rules`,{collegeId:scope.collegeId})).map(row=>({
+      ...row,
+      ruleId:row.ruleId ?? row.examRuleId ?? row.id,
+      examId:row.examId ?? row.examinationId ?? examId,
+      examName:row.examName ?? exam.examName ?? exam.name,
+    }))
+  }))).flat()
   const children = await readModuleResources(nested)
   Object.assign(data,children.values)
   Object.assign(data.resourceErrors,children.resourceErrors)
   data.loaded.push(...Object.keys(nested).filter(key=>!children.resourceErrors[key]))
   if (area === 'halls' || area === 'overview') {
     const halls = await readModuleResources({halls:()=>list('exam-schedules/hall-allocations',{collegeId:scope.collegeId})})
-    const ids = new Set(data.schedules.map(row=>String(row.scheduleId)))
-    data.halls = halls.values.halls.filter(row=>ids.has(String(row.examScheduleId))).map(row=>({...row,roomName:row.classroomName || row.roomName}))
+    const ids = new Set(data.schedules.map(row=>String(row.scheduleId ?? row.examScheduleId ?? row.id)))
+    data.halls = halls.values.halls.filter(row=>ids.has(String(row.examScheduleId ?? row.scheduleId))).map(row=>({...row,examHallAllocationId:row.examHallAllocationId ?? row.allocationId ?? row.id,roomName:row.classroomName || row.roomName}))
     Object.assign(data.resourceErrors,halls.resourceErrors)
     if (!halls.resourceErrors.halls) data.loaded.push('halls')
   }

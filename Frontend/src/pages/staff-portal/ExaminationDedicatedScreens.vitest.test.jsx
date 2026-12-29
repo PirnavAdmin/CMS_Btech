@@ -13,9 +13,10 @@ vi.mock('../../services/scopedModulesService', () => ({
     if (path === 'students') return [{ studentId: 12, studentName: 'Kiran Das', rollNumber: 'CSE-012' }]
     if (path === 'exams') return [{ examId: 5, examName: 'Midterm Examination' }]
     if (path === 'exams/5/schedules') return [{ scheduleId: 9, subjectName: 'Networks', examDate: new Date().toISOString().slice(0, 10), startTime: '09:00', endTime: '12:00', classroomName: 'Hall A' }]
+    if (path === 'marks') return [{ markId: 13, examId: 5, examName: 'Midterm Examination', studentId: 12, studentName: 'Kiran Das', subjectName: 'Networks', marksObtained: 84, approvalStatus: 'Pending' }]
     return []
   }),
-  call: vi.fn(async path => path.startsWith('results/') ? ({ data: [{ examId: 5, examName: 'Midterm Examination', studentId: 12, subjectName: 'Networks', marks: 84, grade: 'A', status: 'Published' }] }) : ({ data: [] })),
+  call: vi.fn(async path => path === 'exams/5/eligibility' ? ({ data: [{ examId: 5, studentId: 12, studentName: 'Kiran Das', rollNumber: 'CSE-012', eligibilityStatus: 'Eligible', registrationStatus: 'Registered' }] }) : path.startsWith('results/') ? ({ data: [{ examId: 5, examName: 'Midterm Examination', studentId: 12, subjectName: 'Networks', marks: 84, grade: 'A', status: 'Published' }] }) : ({ data: [] })),
   record: value => value,
   rows: value => value?.data ?? value,
 }))
@@ -99,31 +100,23 @@ test('student record and results screens call the existing scoped result service
   expect(call).toHaveBeenCalledWith('results/student/12/exam/5')
 })
 
-test('registration, attendance, and incidents use functional local demo data', () => {
-  const { rerender } = render(<ExamRegistrationScreen />)
-  expect(screen.getByText('Kiran Das')).toBeTruthy()
-  fireEvent.change(screen.getByLabelText('Search registrations'), { target: { value: 'Rohan' } })
-  expect(screen.getByText('Rohan Mathew')).toBeTruthy()
-  expect(screen.queryByText('Kiran Das')).toBeNull()
-  fireEvent.change(screen.getByLabelText('Search registrations'), { target: { value: '' } })
-  fireEvent.click(screen.getAllByRole('button', { name: 'View' })[0])
-  expect(screen.getByRole('dialog', { name: 'Kiran Das' })).toBeTruthy()
+test('registration reads live eligibility and unsupported attendance or incident writes are unavailable', async () => {
+  const { call } = await import('../../services/scopedModulesService')
+  const { unmount } = render(<ExamRegistrationScreen />)
+  expect(await screen.findByText('Kiran Das')).toBeTruthy()
+  expect(screen.getAllByText('Eligible').length).toBeGreaterThan(0)
+  expect(call).toHaveBeenCalledWith('exams/5/eligibility', expect.objectContaining({ query: { collegeId: '42' } }))
+  unmount()
 
-  rerender(<ExamAttendanceScreen />)
-  expect(screen.getByText('Kiran Das')).toBeTruthy()
-  fireEvent.click(screen.getAllByRole('button', { name: 'Mark absent' })[0])
-  expect(screen.getAllByText('Absent').length).toBeGreaterThan(0)
-
+  const { rerender } = render(<ExamAttendanceScreen />)
+  expect(screen.getByText('Attendance service unavailable')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: /Mark absent/i })).toBeNull()
   rerender(<ExamIncidentsScreen />)
-  fireEvent.click(screen.getByRole('button', { name: 'Record incident' }))
-  expect(screen.getByRole('dialog', { name: 'Record examination incident' })).toBeTruthy()
-  fireEvent.change(screen.getByLabelText('Incident title'), { target: { value: 'Demo test incident' } })
-  fireEvent.change(screen.getByLabelText('Hall / location'), { target: { value: 'Main Block · Hall 01' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Save demo incident' }))
-  expect(screen.getByText('Demo test incident')).toBeTruthy()
+  expect(screen.getByText('Incident service unavailable')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: /Record incident/i })).toBeNull()
 })
 
-test('mapping, duty, invigilation, monitoring, evaluation, and report screens render demo records', async () => {
+test('mapping, duty, invigilation, monitoring, evaluation, and report screens render their workspaces', async () => {
   const screens = [
     [<SubjectCourseMappingScreen />, 'Subject & Course Mapping'],
     [<InvigilationAssignmentScreen />, 'Invigilator Assignment'],
@@ -139,12 +132,11 @@ test('mapping, duty, invigilation, monitoring, evaluation, and report screens re
   }
 })
 
-test('report export becomes available for demo records in CSV mode', async () => {
+test('report export becomes available for loaded marks in CSV mode', async () => {
   render(<ExamReportsScreen />)
   const exportButton = screen.getByRole('button', { name: 'Export CSV' })
   expect(exportButton.disabled).toBe(true)
-  await screen.findByText(/Demo workspace/)
-  await screen.findByText('Database Management Systems')
+  await screen.findByText('Networks')
   fireEvent.change(screen.getByLabelText('Output'), { target: { value: 'csv' } })
   expect(exportButton.disabled).toBe(false)
 })

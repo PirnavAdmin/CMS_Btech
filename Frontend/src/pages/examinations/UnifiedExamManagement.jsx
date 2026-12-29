@@ -200,7 +200,19 @@ export default function UnifiedExamManagement({
   const [studentRosterRevision, setStudentRosterRevision] = useState(0)
 
   const reload = useCallback(async () => {
-    if (preview || !academic.selectedCollegeId) {
+    if (!preview && !academic.selectedCollegeId) {
+      setExams([])
+      setSchedules([])
+      setFaculty([])
+      setAllocations([])
+      setLookups({ examTypes: [], courses: [], branches: [], semesters: [], sections: [], subjects: [], classrooms: [], academicYears: [] })
+      setDemoMode(false)
+      setLoadError('Select a college to load examination records.')
+      setRelatedLoadErrors([])
+      setLoading(false)
+      return
+    }
+    if (preview) {
       setExams(DEMO_EXAMS)
       setSchedules(DEMO_SCHEDULES)
       setFaculty(DEMO_FACULTY)
@@ -299,23 +311,14 @@ export default function UnifiedExamManagement({
     } catch (requestError) {
       const message = requestError?.backendMessage || requestError?.message || String(requestError || 'Unknown request error')
       console.error('[Exam Management] Data request failed', { stage: requestStage, requestPath: requestError?.requestPath || null, collegeId, academicYearId, status: requestError?.status ?? requestError?.response?.status, backendMessage: requestError?.backendMessage || null, correlationId: requestError?.correlationId || null, validationErrors: requestError?.validationErrors || null, response: requestError?.response?.data ?? requestError?.data ?? null, error: requestError })
-      setExams(DEMO_EXAMS)
-      setSchedules(DEMO_SCHEDULES)
-      setFaculty(DEMO_FACULTY)
-      setAllocations(DEMO_SCHEDULES.map((schedule, index) => ({ examHallAllocationId: `demo-allocation-${index + 1}`, examScheduleId: schedule.scheduleId, scheduleId: schedule.scheduleId, examId: schedule.examId, classroomId: `demo-room-${index + 1}`, roomName: schedule.roomName, allocatedStudents: schedule.enrolledStudentCount, status: 'Active' })))
-      setLookups({
-        examTypes: [],
-        courses: [{ id: 'btech-cse', name: 'B.Tech Computer Science', durationYears: 4 }, { id: 'btech-ece', name: 'B.Tech Electronics & Communication', durationYears: 4 }],
-        branches: [{ id: 'branch-cse', courseId: 'btech-cse', name: 'Computer Science & Engineering' }, { id: 'branch-ece', courseId: 'btech-ece', name: 'Electronics & Communication' }],
-        semesters: [{ id: '5', courseId: 'btech-cse', branchId: 'branch-cse', semesterNumber: 5, name: 'Semester V' }, { id: '5-ece', courseId: 'btech-ece', branchId: 'branch-ece', semesterNumber: 5, name: 'Semester V' }],
-        sections: [{ id: 'cse-a', sectionId: 'cse-a', name: 'CSE-A' }, { id: 'ece-a', sectionId: 'ece-a', name: 'ECE-A' }],
-        subjects: DEMO_SUBJECTS,
-        classrooms: DEMO_HALLS.map((hall, index) => ({ classroomId: `demo-room-${index + 1}`, id: `demo-room-${index + 1}`, roomNumber: hall.roomName, buildingBlock: hall.roomName.split(' · ')[0], capacity: hall.capacity })),
-        academicYears: [{ id: '2026', name: '2026–27' }],
-      })
-      setDemoMode(true)
-      setLoadError('')
-      setNotice(`Showing local demonstration records because the examination service is unavailable: ${message}`)
+      setExams([])
+      setSchedules([])
+      setFaculty([])
+      setAllocations([])
+      setLookups({ examTypes: [], courses: [], branches: [], semesters: [], sections: [], subjects: [], classrooms: [], academicYears: [] })
+      setDemoMode(false)
+      setLoadError(`Examination records could not be loaded: ${message}`)
+      setRelatedLoadErrors([])
     }
     finally { setLoading(false) }
   }, [preview, academic.selectedCollegeId, academic.selectedAcademicYearId, academic.academicYears, academic.selectedAcademicYear, academic.currentAcademicYear])

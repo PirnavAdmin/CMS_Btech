@@ -2,9 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { FiChevronLeft, FiChevronRight, FiSearch, FiX } from 'react-icons/fi'
 import { Link } from 'react-router-dom'
 import { useAcademic } from '../../context/AcademicContext'
-import { isPortalPreview } from '../../auth/portalPreview.js'
 import { list, record } from '../../services/scopedModulesService'
-import { DEMO_DATA_NOTE, DEMO_EXAMS, DEMO_SCHEDULES } from './examinationDemoData.js'
 import './examination-dedicated.css'
 
 const dateOnly = value => String(value || '').slice(0, 10)
@@ -12,22 +10,19 @@ const monthStart = date => new Date(date.getFullYear(), date.getMonth(), 1)
 
 function useExamSchedules() {
   const academic = useAcademic()
-  const preview = isPortalPreview()
   const [exams, setExams] = useState([])
   const [schedules, setSchedules] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [demo, setDemo] = useState(false)
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     let active = true
-    if (preview || !academic.selectedCollegeId) {
-      setExams(DEMO_EXAMS)
-      setSchedules(DEMO_SCHEDULES)
+    if (!academic.selectedCollegeId) {
+      setExams([])
+      setSchedules([])
       setLoading(false)
-      setError('')
-      setDemo(true)
+      setError('Select a college to load examination schedules.')
       return undefined
     }
     list('exams', { collegeId: academic.selectedCollegeId, academicYearId: academic.selectedAcademicYearId || undefined })
@@ -44,24 +39,21 @@ function useExamSchedules() {
         }))
         if (active) {
           const sessions = groups.flat()
-          setExams(examRows.length ? examRows : DEMO_EXAMS)
-          setSchedules(sessions.length ? sessions : DEMO_SCHEDULES)
+          setExams(examRows)
+          setSchedules(sessions)
           setError('')
-          setDemo(!examRows.length || !sessions.length)
         }
       })
-      .catch(() => { if (active) { setExams(DEMO_EXAMS); setSchedules(DEMO_SCHEDULES); setError(''); setDemo(true) } })
+      .catch(requestError => { if (active) { setExams([]); setSchedules([]); setError(requestError?.message || 'Unable to load examination schedules.') } })
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
-  }, [preview, academic.selectedCollegeId, academic.selectedAcademicYearId, attempt])
+  }, [academic.selectedCollegeId, academic.selectedAcademicYearId, attempt])
 
-  return preview || !academic.selectedCollegeId
-    ? { exams: DEMO_EXAMS, schedules: DEMO_SCHEDULES, loading: false, error: '', demo: true, academic, retry: () => setAttempt(value => value + 1) }
-    : { exams, schedules, loading, error, demo, academic, retry: () => setAttempt(value => value + 1) }
+  return { exams, schedules, loading, error, academic, retry: () => setAttempt(value => value + 1) }
 }
 
 export function ExaminationCalendar() {
-  const { schedules, loading, error, demo, academic, retry } = useExamSchedules()
+  const { schedules, loading, error, academic, retry } = useExamSchedules()
   const [cursor, setCursor] = useState(() => monthStart(new Date()))
   const [view, setView] = useState('month')
   const [query, setQuery] = useState('')
@@ -92,7 +84,6 @@ export function ExaminationCalendar() {
   return (
     <main className="exam-dedicated">
       <header className="exam-dedicated__heading"><div><p className="exam-dedicated__eyebrow">EXAMINATION SETUP</p><h1>Examination Calendar</h1><p>Browse live saved subject sessions by date.</p></div></header>
-      {demo && <p className="exam-dedicated__demo-note" role="note">Demo workspace · {DEMO_DATA_NOTE}</p>}
       <section className="exam-dedicated__toolbar">
         <label className="exam-dedicated__search"><FiSearch aria-hidden="true" /><input aria-label="Search calendar" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search examination or subject" /></label>
         <div className="exam-dedicated__segmented" role="group" aria-label="Calendar view">
@@ -128,7 +119,7 @@ export function ExaminationCalendar() {
 }
 
 export function TimetableManagement() {
-  const { schedules, loading, error, demo, academic, retry } = useExamSchedules()
+  const { schedules, loading, error, academic, retry } = useExamSchedules()
   const [query, setQuery] = useState('')
   const [date, setDate] = useState('')
   const [status, setStatus] = useState('all')
@@ -154,7 +145,6 @@ export function TimetableManagement() {
   return (
     <main className="exam-dedicated">
       <header className="exam-dedicated__heading"><div><p className="exam-dedicated__eyebrow">SCHEDULING & INFRASTRUCTURE</p><h1>Timetable Management</h1><p>Review saved examination subject sessions and edit them through the existing examination workflow.</p></div><Link className="exam-dedicated__action-link" to="/staff-portal/exam-examinations">Manage timetable entries</Link></header>
-      {demo && <p className="exam-dedicated__demo-note" role="note">Demo workspace · {DEMO_DATA_NOTE}</p>}
       <section className="exam-dedicated__toolbar exam-dedicated__toolbar--filters">
         <label className="exam-dedicated__search"><FiSearch aria-hidden="true" /><input aria-label="Search timetable" value={query} onChange={event => { setQuery(event.target.value); setPage(1) }} placeholder="Search exam, subject or section" /></label>
         <label><span>Date</span><input type="date" value={date} onChange={event => { setDate(event.target.value); setPage(1) }} /></label>
