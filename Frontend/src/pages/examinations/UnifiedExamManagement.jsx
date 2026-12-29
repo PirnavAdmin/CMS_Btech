@@ -10,6 +10,7 @@ import { FiAlertCircle, FiBookOpen, FiCalendar, FiChevronLeft, FiChevronRight, F
 import { useAcademic } from '../../context/AcademicContext'
 import { useScreenAccess } from '../../auth/ScreenAccess'
 import { sectionAssignmentApi } from '../../api/apiEndpoints'
+import academicService from '../../services/academicService'
 import { call, list, record, requireId, rows, unwrap, dateOnly } from '../../services/scopedModulesService'
 import { predefinedExamTypes, ensureExamTypeId } from '../../services/examinationWorkspaceService'
 import { showSuccess } from '../../utils/toast'
@@ -38,6 +39,26 @@ const courseDurationYears = value => {
   const course = record(value)
   const duration = Number(course.durationYears ?? course.courseDuration ?? course.duration ?? course.durationInYears)
   return Number.isFinite(duration) && duration > 0 ? duration : 0
+}
+const mergeSemesterRecords = (...collections) => {
+  const semesters = new Map()
+  for (const collection of collections) {
+    for (const value of Array.isArray(collection) ? collection : []) {
+      const row = record(value)
+      const id = row.semesterId ?? row.id
+      if (id == null || String(id).trim() === '') continue
+      const previous = semesters.get(String(id)) || {}
+      const semesterNumber = row.semesterNumber ?? previous.semesterNumber
+      semesters.set(String(id), {
+        ...previous,
+        ...row,
+        id,
+        semesterId: id,
+        name: row.name || row.semesterName || previous.name || previous.semesterName || (semesterNumber != null ? `Semester ${semesterNumber}` : ''),
+      })
+    }
+  }
+  return [...semesters.values()]
 }
 const studyYearLabel = year => ({ 1: '1st Year', 2: '2nd Year', 3: '3rd Year' })[Number(year)] || `${year}th Year`
 const day = () => {
@@ -256,7 +277,17 @@ export default function UnifiedExamManagement({
       ])
       const lookupData = record(unwrap(lookupResponse) || {})
       const examTypes = typeRows.map(record)
-      setLookups({ ...lookupData, examTypes, courses: (lookupData.courses || []).map(record), branches: (lookupData.branches || []).map(record), semesters: (lookupData.semesters || []).map(record), sections: (lookupData.sections || []).map(record), subjects: (lookupData.subjects || []).map(record), classrooms: (lookupData.classrooms || []).map(record), academicYears: mergeAcademicYears(lookupData.academicYears, academic.academicYears, [academic.selectedAcademicYear, academic.currentAcademicYear]) })
+      const availableSemesterRecords = mergeSemesterRecords(lookupData.semesters, academic.semesters)
+      const expectedSemesterCount = Math.max(0, ...(lookupData.courses || []).map(course => courseDurationYears(course) * 2))
+      const semesterRows = availableSemesterRecords.length && (!expectedSemesterCount || availableSemesterRecords.length >= expectedSemesterCount)
+        ? []
+        : await related('Semester records', async () => {
+          const records = await academicService.getSemesters(null, false)
+          if (!Array.isArray(records) || records.loadError) throw new Error('Semester records could not be loaded.')
+          return records
+        }, [])
+      const semesterRecords = mergeSemesterRecords(availableSemesterRecords, semesterRows)
+      setLookups({ ...lookupData, examTypes, courses: (lookupData.courses || []).map(record), branches: (lookupData.branches || []).map(record), semesters: semesterRecords, sections: (lookupData.sections || []).map(record), subjects: (lookupData.subjects || []).map(record), classrooms: (lookupData.classrooms || []).map(record), academicYears: mergeAcademicYears(lookupData.academicYears, academic.academicYears, [academic.selectedAcademicYear, academic.currentAcademicYear]) })
       const normalizedExams = examRows.map(record)
       setExams(normalizedExams)
       // Load each examination's saved timetable from the same existing child
@@ -321,7 +352,7 @@ export default function UnifiedExamManagement({
       setRelatedLoadErrors([])
     }
     finally { setLoading(false) }
-  }, [preview, academic.selectedCollegeId, academic.selectedAcademicYearId, academic.academicYears, academic.selectedAcademicYear, academic.currentAcademicYear])
+  }, [preview, academic.selectedCollegeId, academic.selectedAcademicYearId, academic.academicYears, academic.semesters, academic.selectedAcademicYear, academic.currentAcademicYear])
 
   useEffect(() => { reload() }, [reload])
   useEffect(() => {
@@ -622,10 +653,17 @@ export default function UnifiedExamManagement({
     ? 'This invigilator has an overlapping assignment, or the existing assignment does not include enough date/time data to verify availability.'
     : ''
   const filteredBranches = lookups.branches.filter(row => !draft.courseId || String(row.courseId) === String(draft.courseId))
-  const filteredSemesters = lookups.semesters.filter(row => (!draft.courseId || !row.courseId || String(row.courseId) === String(draft.courseId)) && (!draft.branchId || !row.branchId || String(row.branchId) === String(draft.branchId)) && (!draft.year || !row.yearNumber && !row.year || String(row.yearNumber ?? row.year) === String(draft.year)))
   const selectedCourse = lookups.courses.find(row => String(row.id ?? row.courseId) === String(draft.courseId))
   const hasDepartment = Boolean(draft.branchId)
   const durationYears = courseDurationLookup?.scope === [academic.selectedCollegeId, draft.courseId].join('/') ? courseDurationLookup.years : courseDurationYears(selectedCourse || {})
+  const filteredSemesters = lookups.semesters.filter(row => {
+    const courseId = row.courseId ?? row.course?.courseId
+    const branchId = row.branchId ?? row.departmentId ?? row.branch?.branchId
+    const number = Number(row.semesterNumber)
+    return (!draft.courseId || courseId == null || String(courseId) === String(draft.courseId))
+      && (!draft.branchId || branchId == null || String(branchId) === String(draft.branchId))
+      && (!durationYears || !Number.isFinite(number) || number < 1 || number <= durationYears * 2)
+  })
   const selectedStudyYear = draft.year || ''
   const yearPlaceholder = durationYears ? 'Select year of study' : 'Select a course first'
   const scopedSemesters = filteredSemesters
@@ -1105,7 +1143,18 @@ export default function UnifiedExamManagement({
         setRemovingAllocation(null); setRoomNotice('Demonstration room allocation removed locally.'); setNotice('Room allocation removed locally.')
         return
       }
-      await call(`exam-schedules/hall-allocations/${removingAllocation.examHallAllocationId}`, { method: 'DELETE' }); setRemovingAllocation(null); setRoomError(''); setRoomNotice('Room allocation removed.'); setNotice('Room allocation removed.'); await Promise.all([reload(), loadExamAllocations(roomExam.examId)])
+      await call(`exam-schedules/hall-allocations/${removingAllocation.examHallAllocationId}`, { method: 'DELETE' })
+      setRemovingAllocation(null)
+      setRoomError('')
+      setRoomNotice('Room allocation removed.')
+      setNotice('Room allocation removed.')
+      const removedId = String(removingAllocation.examHallAllocationId)
+      setAllocations(current => current.filter(item => String(item.examHallAllocationId) !== removedId))
+      setRoomAllocationList(current => current?.examId === roomExam.examId
+        ? { ...current, rows: current.rows.filter(item => String(item.examHallAllocationId) !== removedId) }
+        : current)
+      setAllocationRevision(value => value + 1)
+      await reload()
     }
     catch (requestError) { setRoomError(requestError.message || 'Unable to remove this room allocation.') }
     finally { setRoomSaving(false) }
@@ -1335,7 +1384,7 @@ export default function UnifiedExamManagement({
             const year = index + 1
             return <option key={year} value={year}>{studyYearLabel(year)}</option>
           })}</select></label>
-          <label className="uem-field"><span>Semester <b>*</b></span><select required aria-invalid={Boolean(fieldErrors.semesterId)} aria-describedby={fieldErrors.semesterId ? 'uem-error-semesterId' : undefined} value={draft.semesterId} onChange={e => setDetail('semesterId', e.target.value)}><option value="">Select semester</option>{filteredSemesters.map(row => <option key={row.id ?? row.semesterId} value={row.id ?? row.semesterId}>{row.name || row.semesterName}</option>)}</select>{fieldErrors.semesterId && <small id="uem-error-semesterId" className="uem-field-error" role="alert">{fieldErrors.semesterId}</small>}</label>
+          <label className="uem-field"><span>Semester <b>*</b></span><select required aria-invalid={Boolean(fieldErrors.semesterId)} aria-describedby={fieldErrors.semesterId ? 'uem-error-semesterId' : undefined} value={draft.semesterId} onChange={e => setDetail('semesterId', e.target.value)}><option value="">Select semester</option>{filteredSemesters.map(row => <option key={row.id ?? row.semesterId} value={row.id ?? row.semesterId}>{row.name || row.semesterName || `Semester ${row.semesterNumber}`}</option>)}</select>{fieldErrors.semesterId && <small id="uem-error-semesterId" className="uem-field-error" role="alert">{fieldErrors.semesterId}</small>}{!filteredSemesters.length && draft.courseId && draft.branchId && <small className="uem-field-hint" role="status">{relatedLoadErrors.includes('Semester records') ? 'Saved semester records could not be loaded. Retry or check Academic Setup.' : 'No saved semesters are configured for this course and department.'}</small>}</label>
           <label className="uem-field"><span>Section</span><select disabled={!draft.semesterId || sectionLookup?.scope !== sectionScope || Boolean(sectionLookup?.error)} value={draft.sectionId} onChange={e => setDetail('sectionId', e.target.value)}><option value="">{!draft.semesterId ? 'Select section' : sectionLookup?.scope !== sectionScope ? 'Loading sections…' : sectionLookup.error ? 'Unable to load sections' : filteredSections.length ? 'Select section' : 'No sections available'}</option>{filteredSections.map(row => <option key={row.id ?? row.sectionId} value={row.id ?? row.sectionId}>{row.displayName}</option>)}</select>{sectionLookup?.scope === sectionScope && sectionLookup.error && <small className="uem-field-error" role="alert">{sectionLookup.error}</small>}</label>
         </div>
       </section>
@@ -1455,7 +1504,7 @@ export default function UnifiedExamManagement({
     </ViewDialog>}
     {removingAllocation && <ViewDialog title="Remove room allocation?" className="uem-delete-dialog" role="alertdialog" descriptionId="uem-remove-allocation-description"
       initialFocusRef={keepAllocation} icon={FiAlertCircle} showExport={false} maxWidth="420px" busy={roomSaving} onClose={() => { setRemovingAllocation(null); setRoomError('') }}
-      footerContent={<><button ref={keepAllocation} type="button" className="erp-btn erp-btn--secondary" disabled={roomSaving} onClick={() => { setRemovingAllocation(null); setRoomError('') }}>Keep allocation</button><button type="button" className="erp-btn erp-btn--danger" disabled={roomSaving} onClick={removeAllocation}>{roomSaving ? 'Removing…' : 'Remove allocation'}</button></>}>
+      footerContent={<><button ref={keepAllocation} type="button" className="erp-btn erp-btn--secondary" disabled={roomSaving} onClick={() => { setRemovingAllocation(null); setRoomError('') }}>Keep allocation</button><button type="button" className="erp-btn erp-btn--danger" disabled={roomSaving} onClick={() => removeAllocation()}>{roomSaving ? 'Removing…' : 'Remove allocation'}</button></>}>
       <p id="uem-remove-allocation-description">This will release {allocationRoomName(removingAllocation)} for the scheduled session.</p>
       {roomError && <p className="uem-alert" role="alert">{roomError}</p>}
     </ViewDialog>}

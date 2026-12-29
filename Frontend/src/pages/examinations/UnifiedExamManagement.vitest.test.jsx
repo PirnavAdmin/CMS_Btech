@@ -9,6 +9,7 @@ const accessMocks = vi.hoisted(() => ({
   canAction: vi.fn(() => true),
   isPortalPreview: vi.fn(() => false),
 }))
+const semesterMocks = vi.hoisted(() => ({ getSemesters: vi.fn(async () => []) }))
 
 vi.mock('../../layouts/DashboardLayout', () => ({ default: ({ children }) => <>{children}</> }))
 vi.mock('../../components/PageHeader', () => ({ default: ({ title, subtitle, primaryAction, compactSummary }) => <header><h1>{title}</h1><p>{subtitle}</p>{compactSummary}{primaryAction}</header> }))
@@ -20,6 +21,7 @@ vi.mock('../../context/AcademicContext', () => {
 vi.mock('../../auth/ScreenAccess', () => ({ useScreenAccess: () => ({ canAction: accessMocks.canAction }) }))
 vi.mock('../../auth/portalPreview.js', () => ({ isPortalPreview: accessMocks.isPortalPreview }))
 vi.mock('../../services/examinationWorkspaceService', () => ({ predefinedExamTypes: ['Mid Term Examination', 'Others'], ensureExamTypeId: vi.fn(async () => 9) }))
+vi.mock('../../services/academicService', () => ({ default: { getSemesters: semesterMocks.getSemesters } }))
 vi.mock('../../utils/toast', () => ({ showSuccess: vi.fn() }))
 vi.mock('../../services/scopedModulesService', async importOriginal => {
   const actual = await importOriginal()
@@ -40,6 +42,7 @@ const lookups = {
 beforeEach(() => {
   accessMocks.canAction.mockReset().mockReturnValue(true)
   accessMocks.isPortalPreview.mockReset().mockReturnValue(false)
+  semesterMocks.getSemesters.mockReset().mockResolvedValue([])
   sectionAssignmentApi.listBySection.mockReset().mockResolvedValue([])
   call.mockImplementation(async (path, options = {}) => {
     if (path === 'exams/lookups') return { data: options.query?.semesterId
@@ -362,7 +365,7 @@ test('shows all and only the years in the saved course duration, even with spars
   change(semester, '4')
   change(year, '3')
   expect(semester.value).toBe('')
-  expect(options(semester)).toEqual(['Semester 3'])
+  expect(options(semester)).toEqual(['Semester 1', 'Semester 3'])
 
   change(department, '30')
   expect(year.value).toBe('')
@@ -373,6 +376,36 @@ test('shows all and only the years in the saved course duration, even with spars
   change(department, '31')
   await waitFor(() => expect(options(year)).toEqual(['1st Year', '2nd Year', '3rd Year', '4th Year']))
   expect(year.value).toBe('')
+})
+
+test('loads all eight saved BTech semesters when examination lookups omit them', async () => {
+  const savedSemesters = Array.from({ length: 8 }, (_, index) => ({
+    semesterId: 101 + index,
+    semesterNumber: index + 1,
+    semesterName: `Semester ${index + 1}`,
+    courseId: 2,
+    branchId: 3,
+    yearNumber: Math.floor(index / 2) + 1,
+  }))
+  semesterMocks.getSemesters.mockResolvedValue(savedSemesters)
+  call.mockImplementation(async path => path === 'exams/lookups'
+    ? { data: { ...lookups, semesters: [] } }
+    : { data: [] })
+
+  render(<UnifiedExamManagement />)
+  await screen.findByRole('heading', { name: 'All Examinations' })
+  fireEvent.click(screen.getByRole('button', { name: 'Create Examination' }))
+  const form = within(screen.getByRole('dialog', { name: 'Create Examination' }))
+  fireEvent.change(form.getByLabelText(/Course/), { target: { value: '2' } })
+  fireEvent.change(form.getByLabelText(/Department/), { target: { value: '3' } })
+  fireEvent.change(form.getByLabelText('Year'), { target: { value: '3' } })
+
+  const semester = form.getByLabelText(/Semester/)
+  await waitFor(() => expect(semester.options).toHaveLength(9))
+  expect([...semester.options].slice(1).map(option => option.textContent)).toEqual(savedSemesters.map(row => row.semesterName))
+  fireEvent.change(semester, { target: { value: '108' } })
+  expect(semester.value).toBe('108')
+  expect(semesterMocks.getSemesters).toHaveBeenCalledWith(null, false)
 })
 
 test('shows each section once from the selected academic scope', async () => {
@@ -540,7 +573,7 @@ test('summarizes real exam records and keeps draft status when editing', async (
   await waitFor(() => expect(call).toHaveBeenCalledWith('exams/4', expect.objectContaining({ method: 'PUT', body: expect.objectContaining({ status: false, description: 'Existing draft description' }) })))
 })
 
-test('uses local demonstration examinations when the live endpoint is unavailable', async () => {
+test('does not substitute demonstration examinations when the live endpoint is unavailable', async () => {
   const requestError = Object.assign(new Error('The examination service is unavailable.'), { requestPath: '/api/v1/exams', status: 503, backendMessage: 'The examination service is unavailable.' })
   let examRequestCount = 0
   list.mockImplementation(async path => {
@@ -554,11 +587,13 @@ test('uses local demonstration examinations when the live endpoint is unavailabl
   const log = vi.spyOn(console, 'error').mockImplementation(() => {})
 
   render(<UnifiedExamManagement />)
-  expect(await screen.findByText('Winter Semester Examination 2026')).toBeTruthy()
-  expect(screen.getByText(/Showing local demonstration records because the examination service is unavailable/)).toBeTruthy()
+  expect((await screen.findAllByText('Records unavailable')).length).toBeGreaterThan(0)
+  expect(screen.getByText('Examination records will appear here when the service is available.')).toBeTruthy()
+  expect(screen.queryByRole('row', { name: /Winter Semester Examination 2026/ })).toBeNull()
+  expect(screen.queryByText(/local demonstration records because the examination service is unavailable/)).toBeNull()
   expect(screen.queryByText(/\/api\/v1\/exams|database|SQL/)).toBeNull()
-  expect(screen.queryByText('Unable to load examinations')).toBeNull()
-  expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
+  expect(screen.getByText('Unable to load examinations')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy()
   expect(log).toHaveBeenCalledWith('[Exam Management] Data request failed', expect.objectContaining({ requestPath: '/api/v1/exams', collegeId: 8, academicYearId: 1 }))
   log.mockRestore()
 })

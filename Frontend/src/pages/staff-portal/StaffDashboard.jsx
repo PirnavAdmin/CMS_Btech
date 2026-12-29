@@ -6,6 +6,7 @@ import { getAccessToken, getAuthStorage } from '../../auth/auth.js'
 import { useScreenAccess } from '../../auth/ScreenAccess.jsx'
 import { isPortalPreview } from '../../auth/portalPreview.js'
 import { getStaffEmployeeIdentity, isExaminationHead } from './staffPortalConfig.js'
+import collegeCampusHero from '../../assets/college-campus-hero.png'
 import StaffDashboardData from './StaffDashboardData.jsx'
 import ExaminationDashboard from './ExaminationDashboard.jsx'
 import './staff-portal.css'
@@ -60,7 +61,7 @@ export default function StaffDashboard() {
             {shortcuts.slice(0, 2).map(({ path, label, icon: Icon }) => <Link className="sp-btn-secondary" key={path} to={path}><Icon aria-hidden="true" /> {label}</Link>)}
           </div>
         </div>
-        <img src="/university-campus.svg" alt="" aria-hidden="true" className="sp-welcome-art" />
+        <img src={collegeCampusHero} alt="Modern engineering college campus with students walking outside the academic building" className="sp-welcome-art" />
       </section>
 
       {isExamHead && <ExaminationDashboard />}
