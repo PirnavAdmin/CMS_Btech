@@ -142,7 +142,7 @@ function StaffPortalWorkspace({ screen, search = '' }) {
     const currentNav = navigation.find(item => item.key === hodScreen) || navigation[0]
     return <StaffPortalLayout currentScreen={currentNav.key} title={currentNav.label} subtitle={currentNav.desc} navigation={navigation} roleLabelOverride="Head of Department" hideSidebarProfile flatNavigation>
       {currentNav.key.startsWith('hod-') || currentNav.key === 'dashboard'
-        ? currentNav.key === 'hod-announcements' ? <StaffNotices /> : <HodWorkspace key={currentNav.key} screen={currentNav.key} identity={identity} />
+        ? currentNav.key === 'hod-announcements' ? <StaffNotices liveOnly /> : <HodWorkspace key={currentNav.key} screen={currentNav.key} identity={identity} />
         : currentNav.key === 'my-profile' ? <StaffProfile />
           : currentNav.key === 'my-attendance' ? <StaffAttendance />
             : currentNav.key === 'leave' ? <StaffLeave />

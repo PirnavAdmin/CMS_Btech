@@ -50,6 +50,11 @@ internal sealed class AnnouncementStore
         ["faculty"] = "FACULTY",
         ["teacher"] = "FACULTY",
         ["teachers"] = "FACULTY",
+        ["faculty_and_students"] = "FACULTY_AND_STUDENTS",
+        ["faculty-and-students"] = "FACULTY_AND_STUDENTS",
+        ["both"] = "FACULTY_AND_STUDENTS",
+        ["faculty_and_staff"] = "FACULTY_AND_STAFF",
+        ["faculty-and-staff"] = "FACULTY_AND_STAFF",
         ["staff"] = "STAFF",
         ["non_teaching"] = "STAFF",
         ["non-teaching"] = "STAFF",
@@ -796,6 +801,8 @@ internal sealed class AnnouncementStore
             : "Students Only",
         "FACULTY" => row.DepartmentName is not null ? $"Faculty ({row.DepartmentName})" : "Faculty Only",
         "STAFF" => row.DepartmentName is not null ? $"Non-Teaching Staff ({row.DepartmentName})" : "Non-Teaching Staff",
+        "FACULTY_AND_STAFF" => row.DepartmentName is not null ? $"Faculty & Staff ({row.DepartmentName})" : "Faculty & Staff",
+        "FACULTY_AND_STUDENTS" => row.DepartmentName is not null ? $"Faculty & Students ({row.DepartmentName})" : "Faculty & Students",
         _ => "All Campus (Students, Faculty & Staff)",
     };
 
@@ -879,6 +886,22 @@ internal sealed class AnnouncementStore
                 LIMIT 1
                 """, new { UserId = userId, CollegeId = collegeId }, cancellationToken: ct));
         }
+        if (isStaff && !departmentId.HasValue)
+        {
+            departmentId = await db.QuerySingleOrDefaultAsync<long?>(new CommandDefinition("""
+                SELECT ep.department_id
+                FROM employee_profiles ep
+                JOIN users u ON u.user_id=ep.user_id AND u.college_id=@CollegeId AND u.deleted_at IS NULL
+                WHERE ep.user_id=@UserId AND ep.status=1 AND ep.deleted_at IS NULL
+                LIMIT 1
+                """, new { UserId = userId, CollegeId = collegeId }, cancellationToken: ct));
+        }
+        if (isStudent && branchId.HasValue)
+        {
+            departmentId = await db.QuerySingleOrDefaultAsync<long?>(new CommandDefinition("""
+                SELECT department_id FROM branches WHERE branch_id=@BranchId AND deleted_at IS NULL LIMIT 1
+                """, new { BranchId = branchId.Value }, cancellationToken: ct));
+        }
 
         return new ViewerScope(isLeadership, isStudent, isFaculty, isStaff, courseId, branchId, semesterId, departmentId);
     }
@@ -890,11 +913,15 @@ internal sealed class AnnouncementStore
         {
             "ALL" => true,
             "STUDENTS" => scope.IsStudent &&
+                (!row.DepartmentId.HasValue || row.DepartmentId == scope.DepartmentId) &&
                 (!row.CourseId.HasValue || row.CourseId == scope.CourseId) &&
                 (!row.BranchId.HasValue || row.BranchId == scope.BranchId) &&
                 (!row.SemesterId.HasValue || row.SemesterId == scope.SemesterId),
             "FACULTY" => scope.IsFaculty && (!row.DepartmentId.HasValue || row.DepartmentId == scope.DepartmentId),
-            "STAFF" => scope.IsStaff,
+            "STAFF" => scope.IsStaff && (!row.DepartmentId.HasValue || row.DepartmentId == scope.DepartmentId),
+            "FACULTY_AND_STAFF" => scope.IsFaculty || scope.IsStaff,
+            "FACULTY_AND_STUDENTS" => (scope.IsFaculty || scope.IsStudent) &&
+                (!row.DepartmentId.HasValue || row.DepartmentId == scope.DepartmentId),
             _ => false,
         };
     }
@@ -958,7 +985,7 @@ internal sealed class AnnouncementStore
     {
         if (string.IsNullOrWhiteSpace(value)) return "ALL";
         Require(AudienceMap.TryGetValue(value.Trim(), out var mapped),
-            "Target audience must be ALL, STUDENTS, FACULTY, or STAFF.");
+            "Target audience must be ALL, STUDENTS, FACULTY, STAFF, FACULTY_AND_STAFF, or FACULTY_AND_STUDENTS.");
         return mapped!;
     }
 
