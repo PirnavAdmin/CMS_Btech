@@ -28,6 +28,14 @@ namespace BTech.Controllers.V1
         public async Task<IActionResult> GetAssignedFeePlan(long admissionId) =>
             Ok(new { success = true, data = await _fees.GetAuthorizedAsync(admissionId) });
 
+        [HttpPost("check-email")]
+        public async Task<IActionResult> CheckEmail([FromBody] string email)
+        {
+            if (string.IsNullOrWhiteSpace(email) || email.Length > 500)
+                return BadRequest(new { message = "Enter a valid student email." });
+            return Ok(new { available = !await _service.IsAdministratorEmailAsync(email) });
+        }
+
         // GET /api/v1/student-admissions
         [HttpGet]
         public async Task<IActionResult> GetAll(

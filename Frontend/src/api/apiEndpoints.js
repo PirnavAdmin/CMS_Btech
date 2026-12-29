@@ -1686,6 +1686,14 @@ const parentPayload = (form = {}) => compact({
 })
 
 export const studentAdmissionApi = {
+  checkEmail: async email => {
+    const response = await request(API_ENDPOINTS.studentAdmissions.list + '/check-email', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(email),
+    })
+    const available = response?.data?.available ?? response?.available
+    if (typeof available !== 'boolean') throw new Error('Unable to verify the student email.')
+    return { available }
+  },
   getAll: async (params) => markApiResult((listData(await request(withQuery(API_ENDPOINTS.studentAdmissions.list, params))) || []).map(normalizeAdmission)),
   getById: async (id) => normalizeAdmission(await request(API_ENDPOINTS.studentAdmissions.detail(requiredId(id, 'Admission ID')))),
   create: async (form) => normalizeAdmission(await request(API_ENDPOINTS.studentAdmissions.create, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(studentAdmissionPayload(form)) })),

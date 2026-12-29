@@ -73,7 +73,7 @@ public sealed class PlacementTrainingResourcesController(
     [RequestSizeLimit(MaxRequestBytes)]
     [RequestFormLimits(MultipartBodyLengthLimit = MaxRequestBytes)]
     public async Task<IActionResult> AddDrivePaper(long driveId, [FromForm] string title,
-        [FromForm] IFormFile file, CancellationToken ct)
+        IFormFile file, CancellationToken ct)
     {
         var collegeId = CollegeDataScope.Resolve(HttpContext, required: true)!.Value;
         await using var db = Connection(); await db.OpenAsync(ct);

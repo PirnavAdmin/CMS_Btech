@@ -18,6 +18,7 @@ import FacultyProfile from './FacultyProfile.jsx'
 import SyllabusPortalView from './SyllabusPortalView.jsx'
 import { FacultyAttendancePage } from './FacultyAttendance.jsx'
 import { FacultySelfAttendancePage } from './FacultySelfAttendance.jsx'
+import StudentElectives from './StudentElectives.jsx'
 
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const money = value => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(value)
@@ -28,6 +29,7 @@ export default function AcademicPortal({ role }) {
   const nav = role === 'faculty' ? facultyNavigation : studentNavigation
   const title = nav.find(([key]) => key === screen)?.[1]
   if (role === 'student' && screen === 'syllabus' && !isPortalPreview()) return <PortalLayout title={title}><main className="portal-page"><SyllabusPortalView role={role} /></main></PortalLayout>
+  if (role === 'student' && screen === 'electives' && !isPortalPreview()) return <PortalLayout title={title}><StudentElectives /></PortalLayout>
   if (role === 'student' && title && !isPortalPreview()) return <PortalLayout title={title}>{screen === 'dashboard' ? <LiveStudentDashboard /> : screen === 'subjects' ? <MyAcademics /> : <LiveStudentModule screen={screen} title={title} />}</PortalLayout>
   if (screen === 'syllabus') return <PortalLayout title={title}><main className="portal-page"><SyllabusPortalView role={role} /></main></PortalLayout>
   if (!title) return <Navigate to={`/${role}-portal/dashboard`} replace />

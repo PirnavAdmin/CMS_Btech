@@ -2,6 +2,7 @@ using BTech.Data;
 using BTech.Models;
 using BTech.Repositories.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using static BTech.Repositories.Implementations.CollegeRepository;
 
 namespace BTech.Repositories.Implementations;
@@ -14,6 +15,9 @@ public sealed class SuperAdminCollegeRepository(
         string internalId, string invitationPlaceholderHash, string traceId)
     {
         await using var transaction = await context.Database.BeginTransactionAsync();
+        if (await AdmissionEmailChecks.IsStudentAsync(context.Database.GetDbConnection(), adminEmail,
+            transaction.GetDbTransaction()))
+            throw new InvalidOperationException("This email is already used for a student admission. Enter a different administrator email.");
         var created = await collegeRepository.ExecuteSingleAsync(
             "sp_College_Create", CollegeParameters(college, false))
             ?? throw new InvalidOperationException("College could not be created.");

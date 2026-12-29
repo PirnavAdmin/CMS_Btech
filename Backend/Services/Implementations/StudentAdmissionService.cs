@@ -27,6 +27,17 @@ namespace BTech.Services.Implementations
             _fees = fees;
         }
 
+        public Task<bool> IsAdministratorEmailAsync(string email) =>
+            AdmissionEmailChecks.IsAdministratorAsync(_db.Database.GetDbConnection(), email,
+                _db.Database.CurrentTransaction?.GetDbTransaction());
+
+        private async Task ValidateStudentEmailAsync(CreateStudentAdmissionDto dto)
+        {
+            var email = Clean(dto.StudentEmail) ?? Clean(dto.Email);
+            if (email != null && await IsAdministratorEmailAsync(email))
+                throw new ArgumentException("This email is already in use by an administrator. Enter a different student email.");
+        }
+
         public async Task<StudentAdmissionResponseDto> CreateAsync(
             CreateStudentAdmissionDto dto,
             long? userId)
@@ -36,6 +47,7 @@ namespace BTech.Services.Implementations
 
             await using var transaction = await _db.Database.BeginTransactionAsync();
             await _fees.PrepareAsync(dto, null);
+            await ValidateStudentEmailAsync(dto);
             await ValidateSemesterScopeAsync(dto);
             var entity = BuildEntity(dto);
             entity.CreatedBy = userId;
@@ -68,6 +80,7 @@ namespace BTech.Services.Implementations
 
             await using var transaction = await _db.Database.BeginTransactionAsync();
             var previousStatus = await _fees.PrepareAsync(dto, admissionId);
+            await ValidateStudentEmailAsync(dto);
             await ValidateSemesterScopeAsync(dto);
             var entity = BuildEntity(dto);
             entity.AdmissionId = admissionId;
