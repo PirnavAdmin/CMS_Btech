@@ -25,6 +25,34 @@ public sealed class AccountingRepository(ITenantConnectionFactory connections)
                 AND (@permission='view' OR (@permission='submit' AND can_submit=1)
                      OR (@permission='review' AND can_review=1))
                 """, new { college, actor, permission }, tx, cancellationToken:ct));
+            // Cashbook shares the fees key. Require the grant on the finance role itself,
+            // never on an unrelated role held by the same user. Do not persist derived access.
+            if (allowed is null && permission == "view")
+            {
+                const string financeViewSql = """
+                    SELECT EXISTS (
+                        SELECT 1 FROM users u
+                        JOIN user_roles ur ON ur.user_id=u.user_id AND ur.status=1 AND ur.removed_at IS NULL
+                        JOIN roles r ON r.role_id=ur.role_id AND r.status=1 AND r.deleted_at IS NULL
+                        JOIN permission_modules pm ON pm.module_key='fees' AND pm.status=1
+                        LEFT JOIN role_permissions local_grant ON local_grant.role_id=r.role_id
+                            AND local_grant.college_id=@college AND local_grant.module_key=pm.module_key
+                        LEFT JOIN role_permissions base_grant ON base_grant.role_id=r.role_id
+                            AND base_grant.college_id IS NULL AND base_grant.module_key=pm.module_key
+                        LEFT JOIN user_module_permissions personal ON personal.user_id=u.user_id
+                            AND personal.college_id=@college AND personal.module_key=pm.module_key
+                        WHERE u.user_id=@actor AND u.college_id=@college
+                          AND (r.college_id IS NULL OR r.college_id=@college)
+                          AND r.role_code IN ('FINANCE_OFFICER','ACCOUNTANT',
+                              CONCAT('COLLEGE_',@college,'_FINANCE_OFFICER'),CONCAT('COLLEGE_',@college,'_ACCOUNTANT'))
+                          AND IF(local_grant.role_permission_id IS NULL,base_grant.can_view,local_grant.can_view)=1
+                          AND COALESCE(personal.can_view,1)=1
+                    )
+                    """;
+                if (await db.ExecuteScalarAsync<bool>(new CommandDefinition(financeViewSql,
+                    new { college, actor }, tx, cancellationToken:ct)))
+                    allowed = new BookAccess { UserId = actor };
+            }
             if (allowed is null) throw new ContractException(403,"ACCOUNTING_ACCESS","Accounting grant required.");
             // Pin the book to the college currency on first submission. A settings
             // change cannot silently relabel posted history or mix currencies.
