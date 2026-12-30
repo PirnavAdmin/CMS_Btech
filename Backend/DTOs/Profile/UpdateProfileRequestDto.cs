@@ -62,6 +62,7 @@ namespace BTech.DTOs.Profile
         [StringLength(120)]
         public string? BankName { get; set; }
         [StringLength(60)]
+        [RegularExpression(@"^$|^\d{9,18}$", ErrorMessage = "Enter a valid 9 to 18-digit bank account number.")]
         public string? BankAccountNumber { get; set; }
         [StringLength(11)]
         public string? IfscCode { get; set; }
