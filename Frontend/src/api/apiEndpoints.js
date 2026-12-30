@@ -641,9 +641,9 @@ const listData = (response) => listResponse(response)
 
 export const campusApi = {
   status: async collegeId => request(withQuery(endpoint('/api/v1/campus-workspace/status'), { collegeId: requiredId(collegeId, 'College ID') })),
-  async list({ collegeId, isSuperAdmin, pageNumber, pageSize = 25, isActive }) {
+  async list({ collegeId, isSuperAdmin, pageNumber, pageSize = 25, isActive, search }) {
     const scope = requiredId(collegeId, 'College ID')
-    const params = { pageNumber, pageSize, isActive }
+    const params = { pageNumber, pageSize, isActive, search }
     const readCollegeDirectory = () => request(withQuery(endpoint('/api/v1/campuses'), { ...params, collegeId: scope }))
     let response
     if (isSuperAdmin) {
@@ -668,6 +668,12 @@ export const campusApi = {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(campus),
+  }),
+  update: (id, campus) => request(endpoint('/api/v1/campuses/' + requiredId(id, 'Campus ID')), {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(campus),
+  }),
+  setActive: (id, isActive) => request(endpoint('/api/v1/campuses/' + requiredId(id, 'Campus ID') + '/status'), {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ isActive }),
   }),
   assignExistingData: campusId => request(endpoint(`/api/v1/campuses/${encodeURIComponent(campusId)}/assign-existing-data`), { method: 'POST' }),
 }
