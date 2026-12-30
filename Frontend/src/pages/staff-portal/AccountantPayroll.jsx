@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Download, Eye, Printer } from 'lucide-react'
+import { FiSearch } from 'react-icons/fi'
 import { accountantApi as api } from './accountantApi.js'
 import PaginatedTableRows from './PaginatedTableRows.jsx'
 
@@ -161,7 +162,10 @@ export default function AccountantPayroll({ collegeId, rights, initialPayslips =
       {!payslips && rights.salaryCreate && <button disabled={!month || busy || loading} onClick={() => open('create')}>New salary</button>}
       {rights.payrollExport && <button disabled={!month || busy} onClick={download}>Export released payslips</button>}
       <button disabled={busy || loading} onClick={() => { setError(''); reload() }}>Refresh</button>
-      <input type="search" aria-label="Search payroll" placeholder="e.g. Bhavana or employee ID" value={query} onChange={e => setQuery(e.target.value)} />
+      <div className="global-search acct-payroll-search">
+        <FiSearch aria-hidden="true" />
+        <input type="search" aria-label="Search payroll" placeholder="Search employee or payroll records..." value={query} onChange={e => setQuery(e.target.value)} />
+      </div>
     </div>
     {!dialog && message}
     {notice && <p role="status" className="acct-toast">{notice}</p>}

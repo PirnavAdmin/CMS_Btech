@@ -681,6 +681,11 @@
   box-shadow: 0 1px 4px rgba(24, 21, 16, 0.16);
 }
 
+#root .staff-portal-shell .acct-workflow-tabs .acct-payroll-search {
+  flex: 1 1 280px;
+  min-width: 240px;
+}
+
 .acct-profile-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .acct-profile-grid > div {
   display: grid;
