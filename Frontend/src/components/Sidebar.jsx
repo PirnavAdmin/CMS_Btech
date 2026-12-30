@@ -29,7 +29,7 @@ function PlatformBrandMark({ platformMode }) {
 export default function Sidebar({ open = false, onClose = () => {}, collapsed = false, onToggleCollapse = () => {} }) {
   const { t } = useLanguage()
   const userRole = getUserRole()
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
   const navigate = useNavigate()
   const navigationRef = useRef(null)
   const { selectedCollegeId, selectedCollege, loading: collegeLoading = false, collegeAccess = null } = useAcademic()
@@ -106,7 +106,15 @@ export default function Sidebar({ open = false, onClose = () => {}, collapsed = 
     if (platformMode) return [{ id: 'platform', label: 'Platform', items: PLATFORM_SIDEBAR_ENTRIES }]
     const modules = userRole === 'admin' ? MODULE_REGISTRY.map(entry => entry.id === 'academic_settings' ? { ...entry, navigation: true, label: 'Global Settings' } : entry) : MODULE_REGISTRY
     const source = status === 'error' || status === 'loading' ? unavailableNavigationGroups(userRole, modules) : navigationGroups({ role: userRole, access, selectedCollegeId, modules })
-    return userRole === 'admin' ? groupAdminWorkspaces(source) : source
+    const normalizedSidebarRole = String(userRole || '').toLowerCase().replace(/[\s-]+/g, '_')
+    const isCollegeAdmin = ['admin', 'college_admin', 'collegeadmin'].includes(normalizedSidebarRole)
+    if (!isCollegeAdmin) return source
+    const hasCanteen = source.some(section => section.items?.some(item => item.id === 'canteen_management'))
+    const canteen = modules.find(item => item.id === 'canteen_management')
+    const adminSource = !hasCanteen && canteen
+      ? [...source, { id: 'canteen', label: 'Campus Services', order: 80, items: [{ ...canteen, roles: [userRole] }] }]
+      : source
+    return groupAdminWorkspaces(adminSource)
   }, [platformMode, status, userRole, access, selectedCollegeId])
   const activeId = useMemo(() => {
     if (platformMode) return activeSidebarEntry(pathname, userRole, PLATFORM_SIDEBAR_ENTRIES)
@@ -195,7 +203,7 @@ export default function Sidebar({ open = false, onClose = () => {}, collapsed = 
         {status === 'signed-out' && <p className="sidebar-access-state" role="status">{t('Sign in to load navigation.')}</p>}
         {status === 'ready' && !platformMode && !selectedCollegeId && <p className="sidebar-access-state" role="status">{t('Select a college for college-specific records.')}</p>}
         {status === 'ready' && !groups.length && <p className="sidebar-access-state" role="status">{t('No navigation modules are available for your current access.')}</p>}
-        <SidebarNavigation groups={groups.map(group => ({ ...group, label: t(group.label), items: group.items.map(entry => ({ ...entry, label: t(entry.label), children: entry.children?.map(child => ({ ...child, label: t(child.label) })) })) }))} activeId={activeId} pathname={pathname} collapsed={collapsed} onToggleCollapse={onToggleCollapse} onNavigate={onClose} />
+        <SidebarNavigation groups={groups.map(group => ({ ...group, label: t(group.label), items: group.items.map(entry => ({ ...entry, label: t(entry.label), children: entry.children?.map(child => ({ ...child, label: t(child.label) })) })) }))} activeId={activeId} pathname={`${pathname}${search}`} collapsed={collapsed} onToggleCollapse={onToggleCollapse} onNavigate={onClose} />
       </nav>
     </aside>
     {brandPopupOpen && typeof document !== 'undefined' && createPortal(

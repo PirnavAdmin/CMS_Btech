@@ -55,3 +55,22 @@ test('profile responses preserve explicit completion flags from either envelope 
     assert.equal((await profileApi.getProfile()).profileCompleted, false)
   } finally { globalThis.fetch = originalFetch }
 })
+
+test('profile verification reads fresh organization values and only patches edited college fields', async () => {
+  const originalFetch = globalThis.fetch
+  try {
+    const calls = []
+    globalThis.fetch = async (_, options) => {
+      calls.push(options)
+      return Response.json({ success: true, data: { assignedOrganization: { officialEmail: 'office@example.edu', mobile: '9876543210' } } })
+    }
+    const original = await profileApi.getProfile({ fresh: true })
+    assert.equal(calls[0].cache, 'no-store')
+    assert.equal(original.collegeMobile, '9876543210')
+    assert.equal(original.collegeEmail, 'office@example.edu')
+    await profileApi.updateProfile({ ...original, collegeEmail: 'new@example.edu' }, { initialOrganization: original })
+    assert.deepEqual(JSON.parse(calls[1].body).assignedOrganization, { officialEmail: 'new@example.edu' })
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})

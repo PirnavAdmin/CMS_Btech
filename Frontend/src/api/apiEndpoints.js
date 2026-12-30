@@ -480,7 +480,7 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
   // Personal profile and college-wide placement endpoints are college-scoped,
   // not restricted by the currently selected campus workspace.
   const campusIndependentProfileRequest = /(?:^|\/)api\/v1\/(?:profile|placements)(?:\/|$)/i.test(String(url).split(/[?#]/)[0])
-  if (method === 'GET' && !bypassDedupe && !options.signal) {
+  if (method === 'GET' && !bypassDedupe && !options.signal && options.cache !== 'no-store') {
     const activeCampusId = options.headers?.['X-Campus-Id'] ?? (activeCollegeId && getCampusModeActive(activeCollegeId) ? getCampusSelection(activeCollegeId) : '')
     const key = `${getAccessToken()}:${method}:${url}:${activeCollegeId ?? ''}:${activeCampusId ?? ''}`
     if (pendingGetRequests.has(key)) return pendingGetRequests.get(key)
@@ -926,13 +926,22 @@ export async function changePassword({ currentPassword, newPassword, confirmNewP
   })
 }
 
+const organizationFields = {
+  collegeType: 'collegeType', universityName: 'universityName', collegeEmail: 'officialEmail',
+  collegeMobile: 'mobile', collegePhone: 'officialPhone', collegeWebsite: 'website',
+  collegeAddressLine1: 'address', collegeAddressLine2: 'addressLine2', collegeCity: 'city',
+  collegeDistrict: 'district', collegeState: 'state', collegeCountry: 'country', collegePincode: 'pincode',
+}
+
 const normalizeProfile = (source) => {
   const data = source && typeof source === 'object' ? source : {}
   const academic = data.academic && typeof data.academic === 'object' ? data.academic : {}
   const application = data.application && typeof data.application === 'object' ? data.application : {}
   const lastLoginAt = data.lastLoginAt ?? data.last_login_at ?? data.LastLoginAt ?? data.lastLogin ?? data.last_login ?? ''
   return {
-    id: data.userId ?? data.studentId ?? '', studentId: data.studentId ?? '', facultyId: data.facultyId ?? '', identifier: data.employeeUserId ?? data.studentCode ?? data.studentId ?? '', fullName: data.fullName ?? data.studentName ?? '', collegeName: data.collegeName ?? '', collegeLogo: data.collegeLogo ?? data.collegeLogoUrl ?? data.logoUrl ?? data.logoPath ?? data.LogoPath ?? '', collegeType: data.collegeType ?? '', universityName: data.universityName ?? '', collegeEmail: data.collegeEmail ?? '', collegeMobile: data.collegeMobile ?? '', collegePhone: data.collegePhone ?? '', collegeAddressLine1: data.collegeAddressLine1 ?? '', collegeAddressLine2: data.collegeAddressLine2 ?? '', collegeCity: data.collegeCity ?? '', collegeDistrict: data.collegeDistrict ?? '', collegeState: data.collegeState ?? '', collegeCountry: data.collegeCountry ?? '', collegePincode: data.collegePincode ?? '', collegeWebsite: data.collegeWebsite ?? '', profileImagePath: data.profileImagePath ?? data.profilePhotoPath ?? data.profilePhoto ?? data.photoUrl ?? data.photo ?? '',
+    id: data.userId ?? data.studentId ?? '', studentId: data.studentId ?? '', facultyId: data.facultyId ?? '', identifier: data.employeeUserId ?? data.studentCode ?? data.studentId ?? '', fullName: data.fullName ?? data.studentName ?? '', collegeName: data.collegeName ?? '', collegeLogo: data.collegeLogo ?? data.collegeLogoUrl ?? data.logoUrl ?? data.logoPath ?? data.LogoPath ?? '',
+    ...Object.fromEntries(Object.entries(organizationFields).map(([field, key]) =>
+      [field, data.assignedOrganization?.[key] ?? data[field] ?? ''])), profileImagePath: data.profileImagePath ?? data.profilePhotoPath ?? data.profilePhoto ?? data.photoUrl ?? data.photo ?? '',
     email: data.email ?? '', mobile: data.mobile ?? '', role: Array.isArray(data.roles) ? data.roles.join(', ') : String(data.role ?? ''),
     dateOfBirth: data.dateOfBirth ?? '', gender: data.gender ?? '', department: data.department ?? data.departmentName ?? '', departmentId: data.departmentId ?? '',
     designation: data.designation ?? '', houseNumber: data.houseNumber ?? data.currentHouseNumber ?? '', address: data.address ?? data.currentAddress ?? '', permanentHouseNumber: data.permanentHouseNumber ?? '', permanentAddress: data.permanentAddress ?? '', postalCode: data.postalCode ?? '',
@@ -952,8 +961,8 @@ const profileCompletion = response => [response?.data?.profileCompleted, respons
   .find(value => typeof value === 'boolean')
 
 export const profileApi = {
-  getProfile: async () => {
-    const response = await request(API_ENDPOINTS.profile.get)
+  getProfile: async ({ fresh = false } = {}) => {
+    const response = await request(API_ENDPOINTS.profile.get, fresh ? { cache: 'no-store' } : {})
     if (!response?.data) throw new Error('We couldn’t load your profile right now. Please try again.')
     const profile = normalizeProfile(response.data)
     if (profile.profileImagePath) {
@@ -962,7 +971,10 @@ export const profileApi = {
     }
     return { ...profile, profileImagePath: profile.profileImagePath || cachedStudentPhoto(), profileCompleted: profileCompletion(response) }
   },
-  updateProfile: async (profile, { clearBlankAddresses = false } = {}) => {
+  updateProfile: async (profile, { initialOrganization, clearBlankAddresses = false } = {}) => {
+    const changes = initialOrganization && Object.entries(organizationFields)
+      .filter(([field]) => profile[field] !== initialOrganization[field])
+      .map(([field, key]) => [key, String(profile[field] ?? '').trim()])
     const addressValue = (value) => String(value || '').trim() || (clearBlankAddresses ? '' : null)
     const response = await request(API_ENDPOINTS.profile.update, {
       method: 'PATCH',
@@ -975,19 +987,7 @@ export const profileApi = {
         gender: profile.gender || null,
         departmentId: profile.departmentId ? Number(profile.departmentId) : null,
         designation: String(profile.designation || '').trim() || null,
-        collegeType: String(profile.collegeType || '').trim() || null,
-        universityName: String(profile.universityName || '').trim() || null,
-        collegeEmail: String(profile.collegeEmail || '').trim() || null,
-        collegeMobile: String(profile.collegeMobile || '').trim() || null,
-        collegePhone: String(profile.collegePhone || '').trim() || null,
-        collegeAddressLine1: String(profile.collegeAddressLine1 || '').trim() || null,
-        collegeAddressLine2: String(profile.collegeAddressLine2 || '').trim() || null,
-        collegeCity: String(profile.collegeCity || '').trim() || null,
-        collegeDistrict: String(profile.collegeDistrict || '').trim() || null,
-        collegeState: String(profile.collegeState || '').trim() || null,
-        collegeCountry: String(profile.collegeCountry || '').trim() || null,
-        collegePincode: String(profile.collegePincode || '').trim() || null,
-        collegeWebsite: String(profile.collegeWebsite || '').trim() || null,
+        assignedOrganization: changes?.length ? Object.fromEntries(changes) : undefined,
         houseNumber: addressValue(profile.houseNumber),
         address: addressValue(profile.address),
         permanentHouseNumber: addressValue(profile.permanentHouseNumber),
@@ -2579,7 +2579,7 @@ export const facultyPayrollApi = {
 }
 
 export const facultyMasterApi = {
-  getSemesters: async () => listData(await request(endpoint('/api/semester'))),
+  getSemesters: async params => listData(await request(withQuery(endpoint('/api/semester'), params))),
   getColleges: async () => listData(await request(endpoint('/api/v1/colleges'))),
   getSubjects: async params => listData(await request(withQuery(endpoint('/api/v1/subjects'), params))),
 }
@@ -2689,7 +2689,7 @@ export const roleApi = {
   getCollegePermissions: async (id, collegeId) => {
     const roleId = requiredId(id, 'Role ID')
     const scopeId = requiredId(collegeId, 'College ID')
-    const response = await request(withQuery(endpoint(`/api/v1/admin/roles/${roleId}/permissions`), { collegeId: scopeId }))
+    const response = await request(withQuery(endpoint(`/api/v1/access-governance/roles/${roleId}/permissions`), { collegeId: scopeId }))
     return response?.data ?? response
   },
   saveCollegePermissions: async (id, collegeId, permissions) => {
@@ -2697,7 +2697,10 @@ export const roleApi = {
     const scopeId = requiredId(collegeId, 'College ID')
     const numericScopeId = Number(scopeId)
     if (!Number.isSafeInteger(numericScopeId) || numericScopeId <= 0) throw new Error('College ID must be a positive number.')
-    return jsonRequest(endpoint(`/api/v1/admin/roles/${roleId}/permissions`), 'PUT', { collegeId: numericScopeId, permissions })
+    const permissionMap = Array.isArray(permissions)
+      ? Object.fromEntries(permissions.map(permission => [permission.moduleKey, { view: Boolean(permission.canView), create: Boolean(permission.canCreate), edit: Boolean(permission.canEdit), delete: Boolean(permission.canDelete), export: Boolean(permission.canExport) }]))
+      : permissions
+    return jsonRequest(endpoint(`/api/v1/access-governance/roles/${roleId}/permissions`), 'PUT', { collegeId: numericScopeId, permissions: permissionMap })
   },
   create: async (payload) => (await jsonRequest(API_ENDPOINTS.roles.create, 'POST', rolePayload(payload)))?.data,
   update: async (id, payload) => {

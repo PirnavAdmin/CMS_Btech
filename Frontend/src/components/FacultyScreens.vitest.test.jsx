@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom'
+import NavigationIcon from '../config/NavigationIcon.jsx'
 import { FacultyManagement } from '../pages/faculty/FacultyManagement'
 import facultyService from '../services/facultyService'
 import { academicYearApi, departmentApi } from '../api/apiEndpoints'
@@ -255,4 +256,36 @@ test('allocation options fail visibly without fabricated academic choices', asyn
   expect(within(dialog).queryByText('Section A')).toBeNull()
   expect(within(dialog).getByRole('button', { name: 'Retry options' })).toBeTruthy()
   fireEvent(dialog, new Event('cancel', { cancelable: true })); expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+test('sidebar renders distinct animated icons for Teaching Faculty and Non-Teaching Staff', () => {
+  const { container } = render(
+    <div>
+      <NavigationIcon moduleId="faculty_teaching" />
+      <NavigationIcon moduleId="faculty_non_teaching" />
+    </div>
+  )
+  const teachingIcon = container.querySelector('.faculty-teaching-nav-icon')
+  const staffIcon = container.querySelector('.faculty-nonteaching-nav-icon')
+  expect(teachingIcon).toBeTruthy()
+  expect(teachingIcon.querySelector('.faculty-teaching-cap')).toBeTruthy()
+  expect(teachingIcon.querySelector('.faculty-teaching-book')).toBeTruthy()
+  expect(staffIcon).toBeTruthy()
+  expect(staffIcon.querySelector('.faculty-staff-body')).toBeTruthy()
+  expect(staffIcon.querySelector('.faculty-staff-latch')).toBeTruthy()
+})
+
+test('sidebar routes open Teaching Faculty and Non-Teaching Staff directories without category dropdown', async () => {
+  mount('/faculty?category=Teaching')
+  await screen.findByRole('button', { name: 'View details for Teaching Member' })
+  expect(screen.queryByRole('button', { name: 'View details for Library Staff' })).toBeNull()
+  expect(screen.queryByRole('combobox', { name: 'Employee category' })).toBeNull()
+  expect(facultyService.list).toHaveBeenCalledWith(expect.objectContaining({ employeeCategory: 'Teaching' }))
+  cleanup()
+
+  mount('/faculty?category=Non-Teaching')
+  await screen.findByRole('button', { name: 'View details for Library Staff' })
+  expect(screen.queryByRole('button', { name: 'View details for Teaching Member' })).toBeNull()
+  expect(screen.queryByRole('combobox', { name: 'Employee category' })).toBeNull()
+  expect(facultyService.list).toHaveBeenCalledWith(expect.objectContaining({ employeeCategory: 'Non-Teaching' }))
 })

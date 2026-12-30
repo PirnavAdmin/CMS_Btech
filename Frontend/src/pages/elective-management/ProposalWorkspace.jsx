@@ -86,9 +86,9 @@ function Review({ id, screen, canEdit, drafting, reload }) {
   }
   return <section>
     <h3>{p.title} · {p.stage}</h3>
-    <p>{[p.courseName, p.departmentName, p.branchName, p.academicYearName, p.semesterName].filter(Boolean).join(' / ')}</p>
+    <p>{[p.courseName, p.departmentName, data.branches?.map(b => b.branchName).join(", ") || p.branchName, p.academicYearName, p.semesterName].filter(Boolean).join(' / ')}</p>
     <p>{utc(p.opensAt).toLocaleString()} – {utc(p.closesAt).toLocaleString()}</p>
-    {options.map(o => <p key={o.subjectId}>{o.subjectName} {o.subjectCode} {o.credits != null && '(' + o.credits + ' credits)'} · {o.facultyName} · {o.capacity} seats
+    {options.map(o => <p key={o.subjectId}>{o.subjectName} {o.subjectCode} {o.credits != null && '(' + o.credits + ' credits)'} · {o.facultyName} · {o.capacity} seats {o.minimumIntake > 0 && '(minimum ' + o.minimumIntake + ')'} {Number(o.cancelled) === 1 && 'Cancelled'}
       {sections.filter(q => q.subjectId === o.subjectId).map(q => <span key={q.sectionId}> · {q.sectionName} ({q.capacity})</span>)}
     </p>)}
     {history.map(h => <p key={h.revision}>Revision {h.revision} · {h.stage} {h.note} {h.actorId && 'by #' + h.actorId} {h.recordedAt && utc(h.recordedAt).toLocaleString()}</p>)}

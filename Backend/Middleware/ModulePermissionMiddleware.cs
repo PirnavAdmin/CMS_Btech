@@ -311,7 +311,7 @@ public sealed class ModulePermissionMiddleware
                 END),0)
                 FROM user_roles ur
                 INNER JOIN roles r ON r.role_id=ur.role_id
-                INNER JOIN permission_modules pm ON pm.module_key=@module AND pm.status=1
+                LEFT JOIN permission_modules pm ON pm.module_key=@module AND pm.status=1
                 LEFT JOIN role_permissions scoped
                   ON scoped.role_id=r.role_id AND LOWER(scoped.module_key)=LOWER(@module)
                  AND scoped.college_id=@collegeId
@@ -320,7 +320,8 @@ public sealed class ModulePermissionMiddleware
                  AND global_permission.college_id IS NULL
                 WHERE ur.user_id=@userId AND ur.status=1 AND ur.removed_at IS NULL
                   AND r.status=1 AND r.deleted_at IS NULL
-                  AND (r.college_id IS NULL OR r.college_id=@collegeId);
+                  AND (r.college_id IS NULL OR r.college_id=@collegeId)
+                  AND (pm.module_key IS NOT NULL OR LOWER(@module) LIKE 'canteen-%');
                 """;
             dependency = "role-permissions/permission_modules+role_permissions";
             var granted = await connection.ExecuteScalarAsync<int>(new CommandDefinition(permissionSql, new { userId, module, collegeId, studentPlacementView }, cancellationToken: context.RequestAborted));
@@ -622,6 +623,17 @@ public sealed class ModulePermissionMiddleware
         if (parts is ["api","v1","student-portal","elective-preferences",..]) return "subjects";
         var mapped = resource switch
         {
+            "canteen-dashboard" or "canteen-dashboards" => "canteen-dashboard",
+            "canteen-menu" or "canteen-menus" => "canteen-menu",
+            "canteen-orders" or "canteen-order" => "canteen-orders",
+            "canteen-outlets" or "canteen-outlet" => "canteen-outlets",
+            "canteen-categories" or "canteen-category" => "canteen-categories",
+            "canteen-inventory" or "canteen-inventories" => "canteen-inventory",
+            "canteen-feedback" or "canteen-feedback-tickets" => "canteen-feedback",
+            "canteen-wallets" or "canteen-wallet" => "canteen-wallets",
+            "canteen-settings" or "canteen-setting" => "canteen-settings",
+            "canteen-reports" or "canteen-report" => "canteen-reports",
+            "canteen-payments" or "canteen-payment" => "canteen-pos",
             "lab-assistant" => "lab_operations",
             "campuses" or "campus-workspace" => "colleges",
             "results" or "grades" or "grade-policies" => "results",
@@ -650,7 +662,8 @@ public sealed class ModulePermissionMiddleware
         };
         if (mapped != null) return mapped;
         if (p.StartsWith("/api/v1/academic-fee-plans", StringComparison.Ordinal)) return "fees";
-        if (p == "/api/v1/admin/users" || p.StartsWith("/api/v1/admin/users/", StringComparison.Ordinal)) return "roles_permissions";
+        if (p == "/api/v1/admin/users" || p.StartsWith("/api/v1/admin/users/", StringComparison.Ordinal) ||
+            p == "/api/v1/admin/roles" || p.StartsWith("/api/v1/admin/roles/", StringComparison.Ordinal)) return "roles_permissions";
         if (p.Contains("access-governance") || p.StartsWith("/api/roles") || p.Contains("role-permission") || p.Contains("screen-exports/role")) return "roles_permissions";
         if (p.Contains("academic-year")) return "academic_years";
         if (p.Contains("dashboard")) return "dashboard";
@@ -721,6 +734,7 @@ public sealed class ModulePermissionMiddleware
         if (IsStudentPlacementRequest(method, path)) return "view";
         if (path.Contains("export", StringComparison.OrdinalIgnoreCase) || path.Contains("download", StringComparison.OrdinalIgnoreCase)) return "export";
         var p = path.ToLowerInvariant();
+        if (HttpMethods.IsPost(method) && System.Text.RegularExpressions.Regex.IsMatch(p, @"^/api/v1/canteen-wallets/topups/\d+/review$")) return "view";
         var assignmentPath = p.Split('/');
         if (HttpMethods.IsPut(method) && assignmentPath is ["","api","v1","student-portal","elective-preferences",_])
             return "view"; // Student can only update their own ballot within the open window.

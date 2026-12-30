@@ -8,15 +8,16 @@ public sealed record ProposalSchedule([Range(1,int.MaxValue)] int Revision,
 
 public sealed record ProposalOption([Range(1,long.MaxValue)] long SubjectId,
     [Range(1,long.MaxValue)] long FacultyId,[Range(1,10000)] int Capacity,
-    [MaxLength(100)] SectionSeats[]? Sections=null);
+    [MaxLength(100)] SectionSeats[]? Sections=null,[Range(0,10000)] int MinimumIntake=0);
 
 public sealed record ProposalDraft([Range(1,long.MaxValue)] long DepartmentId,
     [Range(1,long.MaxValue)] long AcademicYearId,[Range(1,long.MaxValue)] long BranchId,
     [Range(1,long.MaxValue)] long SemesterId,[Required,MaxLength(150)] string Title,
     DateTimeOffset OpensAt,DateTimeOffset ClosesAt,
-    [Required,MinLength(1),MaxLength(50)] ProposalOption[] Options,int Revision=0);
+    [Required,MinLength(1),MaxLength(50)] ProposalOption[] Options,int Revision=0,[MaxLength(100)] long[]? BranchIds=null);
 
-public sealed record ProposalStep([Range(1,int.MaxValue)] int Revision,[MaxLength(1000)] string? Note=null);
+public sealed record ProposalStep([Range(1,int.MaxValue)] int Revision,[MaxLength(1000)] string? Note=null,
+    bool ApproveLowIntake=false,[MaxLength(50)] long[]? CancelSubjectIds=null);
 public sealed record PreferenceInput([Required,MinLength(1),MaxLength(50)] long[] SubjectIds);
 
 public enum ProposalRole { Head, Admin, Student }

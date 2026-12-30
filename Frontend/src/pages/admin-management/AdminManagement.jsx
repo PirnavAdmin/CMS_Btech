@@ -5987,8 +5987,8 @@ function RolesAndDesignationsWorkspace() {
     setIsSavingPerms(true)
     try {
       if (!isExistingNumeric) throw new Error('Reload roles before assigning permissions to an unsaved role.')
-      if (isSuperAdmin) {
-        if (!isCollegeAdminRole(editingPermissionsRole) || !selectedOrganization?.active || organizationLoadError || !permissionCollegeId) {
+      if (isSuperAdmin || isCollegeAdmin) {
+        if ((isSuperAdmin && (!isCollegeAdminRole(editingPermissionsRole) || !selectedOrganization?.active || organizationLoadError)) || !permissionCollegeId) {
           throw new Error('Select an active organization before saving permissions.')
         }
         const matrixKeys = new Set([...SYSTEM_MODULES, ...visibleMatrixModules].map(modulePermissionKey))

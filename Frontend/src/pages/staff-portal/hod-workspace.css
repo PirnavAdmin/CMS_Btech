@@ -162,7 +162,7 @@
 .hod-elective-toolbar>span{color:var(--text-muted);font-size:10px;font-weight:700}
 .hod-elective-options-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:9px;padding-top:5px}
 .hod-elective-options-heading>div{display:grid;gap:3px}.hod-elective-options-heading b{color:var(--text-primary);font-size:11px}.hod-elective-options-heading small{color:var(--text-muted);font-size:9px;font-weight:500}
-.hod-elective-option-row{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1.5fr) minmax(110px,.7fr) auto;align-items:end;gap:8px;padding:10px;border:1px solid var(--border);border-radius:9px;background:var(--surface-soft)}
+.hod-elective-option-row{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1.5fr) repeat(2,minmax(90px,.7fr)) auto;align-items:end;gap:8px;padding:10px;border:1px solid var(--border);border-radius:9px;background:var(--surface-soft)}
 .hod-elective-option-row>.hod-secondary{min-height:36px}
 .hod-elective-monitor-panel{display:grid;gap:10px;min-width:0;padding:11px;border:1px solid var(--border);border-radius:9px;background:var(--surface-soft)}
 @media(max-width:900px){.hod-elective-option-row{grid-template-columns:repeat(2,minmax(0,1fr))}.hod-elective-option-row>.hod-secondary{justify-self:start}}
@@ -1525,3 +1525,16 @@
 #root .staff-portal-shell--hod .hod-teaching-mirror .fsa-page {
   padding: 0;
 }
+
+.hod-subject-dialog{width:min(560px,94vw);box-sizing:border-box;border:1px solid var(--border);border-radius:16px;padding:24px;background:var(--surface);color:var(--text-primary);box-shadow:0 16px 55px #10203533}
+.hod-subject-dialog::backdrop{background:#101b3666}
+.hod-subject-dialog h2{font-size:20px;margin:12px 0 0}
+.hod-subject-dialog p{font-size:13px;line-height:1.5;margin:10px 0 18px}
+.hod-subject-dialog .hod-elective-form-grid{grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:16px}
+.hod-subject-dialog .hod-elective-form-grid label{font-size:12px}
+.hod-subject-dialog .hod-elective-actions{justify-content:flex-end}
+.hod-elective-workflow .hod-group-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+
+.hod-shared-branches {grid-column:1/-1; min-width:0; border:1px solid currentColor; border-radius:10px; padding:12px}
+.hod-shared-branches label {display:inline-flex; gap:8px; align-items:center; margin-right:16px}
+.hod-shared-branches input[type=checkbox] {width:auto; min-height:0}

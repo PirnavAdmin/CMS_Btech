@@ -303,7 +303,7 @@ namespace BTech.Services
                             CollegeId = college.CollegeId, CollegeName = college.CollegeName,
                             CollegeCode = college.CollegeCode, CollegeType = college.CollegeType,
                             UniversityName = college.UniversityName, OfficialEmail = college.Email,
-                            OfficialPhone = college.Phone ?? college.Mobile, Address = college.AddressLine1,
+                            Mobile = college.Mobile, OfficialPhone = college.Phone ?? college.Mobile, Address = college.AddressLine1,
                             AddressLine2 = college.AddressLine2, City = college.City, District = college.District,
                             State = college.State, Country = college.Country, Pincode = college.Pincode,
                             Website = college.Website
@@ -554,6 +554,7 @@ namespace BTech.Services
                     assignedCollege.CollegeType = org.CollegeType ?? assignedCollege.CollegeType;
                     assignedCollege.UniversityName = org.UniversityName ?? assignedCollege.UniversityName;
                     assignedCollege.Email = org.OfficialEmail ?? assignedCollege.Email;
+                    assignedCollege.Mobile = org.Mobile ?? assignedCollege.Mobile;
                     assignedCollege.Phone = org.OfficialPhone ?? assignedCollege.Phone;
                     assignedCollege.AddressLine1 = org.Address ?? assignedCollege.AddressLine1;
                     assignedCollege.AddressLine2 = org.AddressLine2 ?? assignedCollege.AddressLine2;

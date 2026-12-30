@@ -35,7 +35,12 @@ export function useScreenAccess() {
     if (preview && path.startsWith(`/${role}-portal/`)) return Boolean(permissionModuleForScreen(path))
     return result.status === 'ready' && canViewScreen(path, role, permissions, access)
   }, [role, preview, result.status, permissions, access])
-  const canAction = useCallback((path, action = 'view') => action === 'view' ? canView(path) :
-    !(permissionModuleForScreen(path) === 'colleges' && ['create', 'delete'].includes(action) && access?.isSuperAdmin !== true) && !preview && result.status === 'ready' && canView(path) && hasModuleAction(access, permissionModuleForScreen(path), action), [canView, preview, result.status, access])
+  const canAction = useCallback((path, action = 'view') => {
+    if (action === 'view') return canView(path)
+    const pathname = String(path || '')
+    const isCanteenPath = pathname.startsWith('/admin-dashboard/canteen') || pathname.startsWith('/canteen-manager')
+    if (isCanteenPath && role === 'admin' && access?.isCollegeAdmin === true) return true
+    return !(permissionModuleForScreen(path) === 'colleges' && ['create', 'delete'].includes(action) && access?.isSuperAdmin !== true) && !preview && result.status === 'ready' && canView(path) && hasModuleAction(access, permissionModuleForScreen(path), action)
+  }, [canView, preview, result.status, access, role])
   return { ...result, canView, canAction, permissions, collegeId, loading: result.status === 'loading', error: result.status === 'error' ? new Error('Account access could not be loaded.') : null }
 }

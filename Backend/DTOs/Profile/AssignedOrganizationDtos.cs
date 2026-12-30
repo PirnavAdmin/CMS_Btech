@@ -9,6 +9,7 @@ public class AssignedOrganizationUpdateDto
     [StringLength(50)] public string? CollegeType { get; set; }
     [StringLength(200)] public string? UniversityName { get; set; }
     [EmailAddress, StringLength(150)] public string? OfficialEmail { get; set; }
+    [Phone, StringLength(20)] public string? Mobile { get; set; }
     [Phone, StringLength(20)] public string? OfficialPhone { get; set; }
     [StringLength(255)] public string? Address { get; set; }
     [StringLength(255)] public string? AddressLine2 { get; set; }
@@ -28,6 +29,7 @@ public sealed class AssignedOrganizationResponseDto
     public string? CollegeType { get; set; }
     public string? UniversityName { get; set; }
     public string? OfficialEmail { get; set; }
+    public string? Mobile { get; set; }
     public string? OfficialPhone { get; set; }
     public string? Address { get; set; }
     public string? AddressLine2 { get; set; }

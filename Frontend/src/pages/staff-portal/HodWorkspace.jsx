@@ -23,7 +23,7 @@ const FACULTY_OPTIONS = [
   { screen: 'hod-communications', title: 'My Announcements', detail: 'Publish announcements to faculty, students or both.', icon: BellRing, iconModule: 'announcements' },
 ]
 const ELECTIVE_OPTIONS = [
-  { screen: 'hod-elective-proposal', title: 'Elective Proposal', detail: 'Prepare the proposal from the configured curriculum.', icon: NotebookTabs, iconModule: 'electives' },
+  { screen: 'hod-elective-proposal', title: 'Elective Groups & Subjects', detail: 'Create elective groups, add subjects and prepare the proposal.', icon: NotebookTabs, iconModule: 'electives' },
   { screen: 'hod-elective-capacity', title: 'Faculty & Capacity', detail: 'Assign faculty and set section capacity.', icon: Users, iconModule: 'faculty_directory' },
   { screen: 'hod-elective-submit', title: 'Submit to Admin', detail: 'Submit the completed proposal for approval.', icon: Send, iconModule: 'administration' },
   { screen: 'hod-elective-principal-review', title: 'Admin Review', detail: 'Track approval or returned changes.', icon: ShieldCheck, iconModule: 'administration' },
@@ -71,7 +71,7 @@ export default function HodWorkspace({ screen = 'dashboard', identity = {} }) {
                 : screen === 'hod-payslips'
                   ? <HodMyPayslips />
       : screen === 'hod-electives' && electiveDepartment
-        ? <HodElectives departmentId={electiveDepartment} screen={ELECTIVE_OPTIONS.some(option => option.screen === contentScreen) ? contentScreen : ELECTIVE_OPTIONS[0].screen} onOpen={setModuleOption} />
+        ? <HodElectives key={electiveDepartment} departmentId={electiveDepartment} screen={ELECTIVE_OPTIONS.some(option => option.screen === contentScreen) ? contentScreen : ELECTIVE_OPTIONS[0].screen} onOpen={setModuleOption} />
       : ELECTIVE_OPTIONS.some(option => option.screen === contentScreen)
         ? <ProposalWorkspace key={`${getUserCollegeId()}-${contentScreen}`} screen={contentScreen} academicYearId={hodScope(identity).academicYearId} />
       : contentScreen === 'hod-communications'

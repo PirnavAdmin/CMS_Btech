@@ -40,7 +40,7 @@ const mergeSemesterRecords = (...collections) => {
 }
 
 const emptySubject = () => ({ key: crypto.randomUUID(), subjectId: '', faculty: '', instructions: '', maximumMarks: 100, passingMarks: 40, examDate: '', startTime: '', endTime: '', duration: '' })
-const emptyRoomForm = () => ({ scheduleId: '', buildingId: '', classroomId: '', students: '', invigilatorFacultyId: '' })
+const emptyRoomForm = () => ({ scheduleId: '', buildingId: '', classroomId: '', students: '', invigilatorFacultyId: '', seatStartNumber: '', seatEndNumber: '' })
 function courseDurationYears(course) {
   const years = Number(course?.durationYears ?? course?.durationValue)
   return Number.isSafeInteger(years) && years > 0 ? years : 0
@@ -1128,13 +1128,20 @@ export default function UnifiedExamManagement({
       const studentCount = Number(roomForm.students)
       if (!Number.isInteger(studentCount) || studentCount < 1) throw new Error('Enter a whole number of students for this room.')
       if (studentCount > room.capacity) throw new Error('The selected room capacity is insufficient.')
+      const hasSeatStart = String(roomForm.seatStartNumber || '').trim() !== ''
+      const hasSeatEnd = String(roomForm.seatEndNumber || '').trim() !== ''
+      if (hasSeatStart !== hasSeatEnd) throw new Error('Enter both the first and last seat number, or leave both empty.')
+      const seatStartNumber = hasSeatStart ? Number(roomForm.seatStartNumber) : null
+      const seatEndNumber = hasSeatEnd ? Number(roomForm.seatEndNumber) : null
+      if (hasSeatStart && (!Number.isInteger(seatStartNumber) || !Number.isInteger(seatEndNumber) || seatStartNumber < 1 || seatEndNumber < seatStartNumber)) throw new Error('Seat numbers must be positive whole numbers, with the last seat at or after the first.')
+      if (hasSeatStart && seatEndNumber - seatStartNumber + 1 !== studentCount) throw new Error('The seat range must contain the same number of seats as the student count.')
       if (demoMode) {
         const next = {
           examHallAllocationId: editingAllocation?.examHallAllocationId || `demo-allocation-${Date.now()}`,
           examScheduleId: roomForm.scheduleId, scheduleId: roomForm.scheduleId, examId: roomExam.examId,
           classroomId: room.classroomId, roomName: room.roomName, classroomName: room.roomName,
           buildingName: room.buildingBlock, roomNumber: room.roomNumber, classroomCapacity: room.capacity,
-          allocatedStudents: studentCount, invigilatorFacultyId: roomForm.invigilatorFacultyId || null,
+          allocatedStudents: studentCount, invigilatorFacultyId: roomForm.invigilatorFacultyId || null, seatStartNumber, seatEndNumber,
           invigilatorName: faculty.find(person => String(person.facultyId ?? person.id) === String(roomForm.invigilatorFacultyId))?.fullName || '',
           status: 'Active', examDate: schedule.examDate, startTime: schedule.startTime, endTime: schedule.endTime,
           subjectName: schedule.subjectName,
@@ -1144,7 +1151,7 @@ export default function UnifiedExamManagement({
           : [...allocations, next]
         setAllocations(updated)
         setRoomAllocationList({ examId: roomExam.examId, revision: allocationRevision, rows: updated.filter(item => String(item.examId) === String(roomExam.examId)) })
-        setEditingAllocation(null); setRoomForm(value => ({ ...value, classroomId: '', students: '', invigilatorFacultyId: '' }))
+        setEditingAllocation(null); setRoomForm(value => ({ ...value, classroomId: '', students: '', invigilatorFacultyId: '', seatStartNumber: '', seatEndNumber: '' }))
         setRoomNotice(editingAllocation ? 'Demonstration room allocation updated locally.' : 'Demonstration room allocated locally.')
         return
       }
@@ -1160,12 +1167,12 @@ export default function UnifiedExamManagement({
         throw new Error('The selected invigilator is not in the available faculty directory.')
       }
       if (selectedInvigilatorConflict) throw new Error(invigilatorConflictMessage)
-      const body = { examScheduleId: Number(roomForm.scheduleId), classroomId: Number(roomForm.classroomId), allocatedStudents: studentCount, invigilatorFacultyId: roomForm.invigilatorFacultyId ? Number(roomForm.invigilatorFacultyId) : null, status: true }
+      const body = { examScheduleId: Number(roomForm.scheduleId), classroomId: Number(roomForm.classroomId), allocatedStudents: studentCount, invigilatorFacultyId: roomForm.invigilatorFacultyId ? Number(roomForm.invigilatorFacultyId) : null, seatStartNumber, seatEndNumber, status: true }
       const url = editingAllocation ? `exam-schedules/hall-allocations/${editingAllocation.examHallAllocationId}` : 'exam-schedules/hall-allocations'
       await call(url, { method: editingAllocation ? 'PUT' : 'POST', body })
       const wasEditing = Boolean(editingAllocation)
       setEditingAllocation(null)
-      setRoomForm(value => ({ ...value, classroomId: '', students: '', invigilatorFacultyId: '' }))
+      setRoomForm(value => ({ ...value, classroomId: '', students: '', invigilatorFacultyId: '', seatStartNumber: '', seatEndNumber: '' }))
       setRoomError('')
       setRoomNotice(wasEditing ? 'Room allocation updated.' : 'Room allocated successfully.')
       setNotice(wasEditing ? 'Room allocation updated.' : 'Room allocated.')
@@ -1214,7 +1221,7 @@ export default function UnifiedExamManagement({
     const facultyName = person => person.fullName || person.facultyName || person.faculty_name || person.name || `${person.firstName || ''} ${person.lastName || ''}`.trim()
     const matchingFaculty = savedInvigilatorName ? faculty.find(person => facultyName(person).trim().toLowerCase() === String(savedInvigilatorName).trim().toLowerCase()) : null
     const invigilatorId = allocation.invigilatorFacultyId ?? allocation.invigilatorId ?? allocation.facultyId ?? allocation.invigilatorFaculty?.facultyId ?? allocation.invigilatorFaculty?.id ?? (typeof allocation.invigilator === 'object' ? facultyId(allocation.invigilator) : allocation.invigilator) ?? facultyId(matchingFaculty || {})
-    setRoomForm({ scheduleId: String(allocation.examScheduleId ?? allocation.scheduleId), buildingId: String(allocation.buildingName ?? classroom?.buildingBlock ?? classroom?.building ?? '').trim(), classroomId: String(allocation.classroomId ?? allocation.roomId), students: String(allocation.allocatedStudents ?? ''), invigilatorFacultyId: invigilatorId != null && invigilatorId !== '' ? String(invigilatorId) : '' })
+    setRoomForm({ scheduleId: String(allocation.examScheduleId ?? allocation.scheduleId), buildingId: String(allocation.buildingName ?? classroom?.buildingBlock ?? classroom?.building ?? '').trim(), classroomId: String(allocation.classroomId ?? allocation.roomId), students: String(allocation.allocatedStudents ?? ''), invigilatorFacultyId: invigilatorId != null && invigilatorId !== '' ? String(invigilatorId) : '', seatStartNumber: allocation.seatStartNumber == null ? '' : String(allocation.seatStartNumber), seatEndNumber: allocation.seatEndNumber == null ? '' : String(allocation.seatEndNumber) })
     setRoomError(''); setRoomNotice('')
   }
 
@@ -1370,7 +1377,7 @@ export default function UnifiedExamManagement({
             <option value="">{scheduleRecords.length ? 'Select scheduled subject' : 'No scheduled subjects available'}</option>
             {scheduleRecords.map(row => <option key={row.scheduleId} value={row.scheduleId}>{row.examName} · {row.subjectName || row.subjectCode || 'Subject'} · {formatWorkspaceDate(row.examDate)}</option>)}
           </select></label>
-          {selectedSeatingSchedule && <p>{selectedSeatingSchedule.sectionName || `Section ${selectedSeatingSchedule.sectionId || 'not linked'}`} · {formatWorkspaceDate(selectedSeatingSchedule.examDate)} · {selectedSeatingSchedule.startTime || 'Time unavailable'}</p>}
+          {selectedSeatingSchedule && <><p>{selectedSeatingSchedule.sectionName || `Section ${selectedSeatingSchedule.sectionId || 'not linked'}`} · {formatWorkspaceDate(selectedSeatingSchedule.examDate)} · {selectedSeatingSchedule.startTime || 'Time unavailable'}</p><button type="button" className="uem-primary" disabled={!canEdit} onClick={() => { const exam = exams.find(item => String(item.examId ?? item.id) === String(selectedSeatingSchedule.examId)); if (!exam) return; setRoomExam(exam); setEditingAllocation(null); setRoomError(''); setRoomNotice(''); setRoomForm({ ...emptyRoomForm(), scheduleId: String(selectedSeatingSchedule.scheduleId ?? selectedSeatingSchedule.examScheduleId) }) }}>Create / manage seating allocation</button></>}
         </div>
         {loadError || schedulesDataUnavailable || allocationDataUnavailable ? <div className="uem-operations-state" role="alert">
           <FiAlertCircle aria-hidden="true" /><div><strong>Seating validation unavailable</strong><p>Examination, schedule, or allocation data could not be loaded; no seat counts are inferred.</p></div>
@@ -1388,7 +1395,7 @@ export default function UnifiedExamManagement({
                     </dl>
                     {!activeRoster.rows.length && <p className="uem-note" role="status">No students are currently assigned to this section; a seating allocation cannot be created.</p>}
                     <div className="uem-table-wrap uem-operations-table-wrap"><table>
-                      <thead><tr><th>Hall</th><th>Capacity</th><th>Students allocated</th><th>Capacity check</th></tr></thead>
+                      <thead><tr><th>Hall</th><th>Capacity</th><th>Students allocated</th><th>Seat range</th><th>Capacity check</th></tr></thead>
                       <tbody>{allocatedForRosterSchedule.map(row => {
                         const hall = lookups.classrooms.find(item => String(item.classroomId ?? item.id) === String(row.classroomId ?? row.roomId))
                         const rawCapacity = row.classroomCapacity ?? row.roomCapacity ?? row.capacity ?? hall?.capacity ?? hall?.roomCapacity
@@ -1400,12 +1407,12 @@ export default function UnifiedExamManagement({
                         const label = !hasCapacity ? 'Capacity unavailable' : !hasStudentCount ? 'Count unavailable' : students > capacity ? 'Over capacity' : 'Within capacity'
                         return <tr key={roomAllocationRecordId(row) ?? `${row.examScheduleId}:${row.classroomId}`}>
                           <td>{row.classroomName || row.roomName || hall?.roomName || hall?.classroomName || hall?.name || 'Hall details unavailable'}</td>
-                          <td>{hasCapacity ? capacity : 'Unavailable'}</td><td>{students ?? 'Unavailable'}</td>
+                          <td>{hasCapacity ? capacity : 'Unavailable'}</td><td>{students ?? 'Unavailable'}</td><td>{row.seatStartNumber == null || row.seatEndNumber == null ? 'Not set' : `${row.seatStartNumber}-${row.seatEndNumber}`}</td>
                           <td><span className={`uem-status ${label === 'Over capacity' ? 'uem-status--draft' : ''}`}>{label}</span></td>
                         </tr>
-                      })}{!allocatedForRosterSchedule.length && <tr><td colSpan="4" className="uem-empty">No saved hall allocation for this scheduled subject.</td></tr>}</tbody>
+                      })}{!allocatedForRosterSchedule.length && <tr><td colSpan="5" className="uem-empty">No saved hall allocation for this scheduled subject.</td></tr>}</tbody>
                     </table></div>
-                    <p className="uem-note">The existing allocation API stores student counts by hall, not student-to-seat assignments. Individual seat maps cannot be created or shown from the available data.</p>
+                    <p className="uem-note">Numbered seat ranges can be saved with each hall allocation. The current API does not store a named student-to-seat map.</p>
                   </div>}
       </section>}
     {showExamForm && <ViewDialog title={editingExam ? 'Edit Examination' : 'Create Examination'} subtitle="Enter examination information and schedule its subjects." onClose={() => { if (!saving && !confirmCreate) setShowExamForm(false) }} showExport={false} busy={saving} maxWidth="860px" className="uem-exam-dialog" footerContent={<><button type="button" className="erp-btn erp-btn--secondary" onClick={() => { setConfirmCreate(false); setShowExamForm(false) }} disabled={saving}>Cancel</button><button type="button" className="erp-btn erp-btn--secondary" disabled={saving || !(editingExam ? canEdit : canCreate)} onClick={event => saveExam(event, false)}>Save as Draft</button><button type="submit" form="uem-exam-form" className="erp-btn erp-btn--primary" disabled={saving || !(editingExam ? canEdit : canCreate)}>{editingExam ? 'Save Changes' : 'Create Examination'}</button></>}>
@@ -1525,6 +1532,8 @@ export default function UnifiedExamManagement({
           <label>Room Capacity<input readOnly value={roomAvailability.find(room => String(room.classroomId) === String(roomForm.classroomId))?.capacity ?? ''}/></label>
           <label>Number of Students<input required type="number" min="1" max={roomAvailability.find(room => String(room.classroomId) === String(roomForm.classroomId))?.capacity || undefined} value={roomForm.students} onChange={e => setRoomForm(value => ({ ...value, students: e.target.value }))}/></label>
           <label>Invigilator<select value={roomForm.invigilatorFacultyId} onChange={e => setRoomForm(value => ({ ...value, invigilatorFacultyId: e.target.value }))}><option value="">Select invigilator</option>{faculty.map(person => <option key={person.facultyId ?? person.id} value={person.facultyId ?? person.id}>{person.fullName || person.facultyName || person.name}{person.employeeId || person.facultyCode ? ` · ${person.employeeId || person.facultyCode}` : ''}</option>)}</select></label>
+          <label>First seat number<input type="number" min="1" step="1" value={roomForm.seatStartNumber} onChange={e => setRoomForm(value => ({ ...value, seatStartNumber: e.target.value }))} placeholder="Optional" /></label>
+          <label>Last seat number<input type="number" min={roomForm.seatStartNumber || 1} step="1" value={roomForm.seatEndNumber} onChange={e => setRoomForm(value => ({ ...value, seatEndNumber: e.target.value }))} placeholder="Optional" /><small>Both seat numbers must be entered; the range must match the student count.</small></label>
         </form>
         {selectedRoomSchedule && <div className="uem-room-status-list"><p>Allocated students for this subject: {allocatedStudentCount ?? 'unavailable'}. Room capacity and section roster counts are checked before submission.</p><p><strong>Occupied or unavailable:</strong> {occupiedRooms.length ? occupiedRooms.map(room => `${room.roomName} (${room.conflictExamName ? `${room.conflictExamName}, ${room.conflictStartTime}–${room.conflictEndTime}` : room.unavailableReason || room.roomStatus})`).join(' · ') : 'None for this session.'}</p></div>}
         <section className="uem-allocation-list"><h3>Allocated Rooms</h3><div className="uem-table-wrap uem-room-table-wrap"><table><thead><tr><th>Subject</th><th>Exam Date</th><th>Time</th><th>Building</th><th>Room / Hall</th><th>Capacity</th><th>Students</th><th>Invigilator</th><th>Actions</th></tr></thead><tbody>{roomAllocations.map(allocation => <tr key={allocation.examHallAllocationId}><td data-label="Subject">{allocation.subjectName || allocation.subject?.subjectName || allocation.subject?.name || '—'}</td><td data-label="Exam Date">{dateOnly(allocation.examDate)}</td><td data-label="Time">{allocation.startTime}–{allocation.endTime}</td><td data-label="Building">{allocation.buildingName || allocation.buildingBlock || '—'}</td><td data-label="Room / Hall">{allocation.roomNumber ? `${allocation.roomNumber} · ` : ''}{allocation.classroomName || allocation.roomName || '—'}</td><td data-label="Capacity">{allocation.classroomCapacity ?? '—'}</td><td data-label="Students">{allocation.allocatedStudents ?? '—'}</td><td data-label="Invigilator">{allocation.invigilatorName || '—'}</td><td data-label="Actions"><div className="uem-row-actions"><button type="button" aria-label={`Edit ${allocationRoomName(allocation)} allocation`} onClick={() => editAllocation(allocation)} disabled={!canEdit}>Edit</button><button type="button" aria-label={`Remove ${allocationRoomName(allocation)} allocation`} onClick={() => removeAllocation(allocation)} disabled={!canEdit}>Remove</button></div></td></tr>)}{!roomAllocations.length && <tr><td colSpan="9" className="uem-empty">No rooms allocated for this examination yet.</td></tr>}</tbody></table></div></section>

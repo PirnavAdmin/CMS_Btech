@@ -248,6 +248,12 @@ export const LAB_ASSISTANT_PORTAL_MODULES = [
 
 export const modulePermissionKey = (module) => module.permissionKey || module.id
 
+const canteenModule = (id, name, description) => ({ id, name, description, category: 'Canteen Portal', permissionKey: id })
+export const CANTEEN_MANAGER_PORTAL_MODULES = ['my_profile','canteen-dashboard','canteen-menu','canteen-orders','canteen-inventory','canteen-outlets','canteen-categories','canteen-reports','canteen-feedback','canteen-wallets','canteen-settings'].map(key => canteenModule(key, key.replace('canteen-', '').replace('-', ' '), 'Canteen access'))
+export const CANTEEN_CASHIER_PORTAL_MODULES = ['my_profile','canteen-dashboard','canteen-orders','canteen-menu','canteen-wallets','canteen-reports'].map(key => canteenModule(key, key.replace('canteen-', '').replace('-', ' '), 'Canteen access'))
+export const CANTEEN_CHEF_PORTAL_MODULES = ['my_profile','canteen-dashboard','canteen-orders','canteen-menu','canteen-inventory'].map(key => canteenModule(key, key.replace('canteen-', '').replace('-', ' '), 'Canteen access'))
+export const CANTEEN_STAFF_PORTAL_MODULES = CANTEEN_CHEF_PORTAL_MODULES
+
 const hodPortalKeys = ['dashboard', 'notifications', 'materials', 'examinations', 'my_profile', 'meetings_events']
 export function newHodPermissions() {
   const grants = {}
@@ -267,6 +273,10 @@ const normalizeRoleCode = (role) => String(role?.code || role?.roleCode || '').t
 export const resolvePortalScopeKey = (role) => {
   const code = normalizeRoleCode(role)
   const name = String(role?.name || role?.roleName || '').trim().toUpperCase()
+  if (code === 'CANTEEN_MANAGER' || /CANTEEN\s+MANAGER/i.test(name)) return 'canteen-manager'
+  if (code === 'CASHIER' || code === 'CANTEEN_CASHIER' || /CANTEEN\s+CASHIER/i.test(name)) return 'canteen-cashier'
+  if (code === 'CANTEEN_CHEF' || /CANTEEN\s+CHEF/i.test(name)) return 'canteen-chef'
+  if (code === 'CANTEEN_STAFF' || /CANTEEN\s+STAFF/i.test(name)) return 'canteen-staff'
   if (isLabAssistantIdentity(code, name)) {
     return 'lab-assistant'
   }
@@ -297,6 +307,10 @@ export const getRoleEligibleModules = (role, catalog) => {
   if (scope === 'librarian') return LIBRARIAN_PORTAL_MODULES
   if (scope === 'lab-assistant') return LAB_ASSISTANT_PORTAL_MODULES
   if (scope === 'accountant') return ACCOUNTANT_PORTAL_MODULES
+  if (scope === 'canteen-manager') return CANTEEN_MANAGER_PORTAL_MODULES
+  if (scope === 'canteen-cashier') return CANTEEN_CASHIER_PORTAL_MODULES
+  if (scope === 'canteen-chef') return CANTEEN_CHEF_PORTAL_MODULES
+  if (scope === 'canteen-staff') return CANTEEN_STAFF_PORTAL_MODULES
   return catalog
 }
 
