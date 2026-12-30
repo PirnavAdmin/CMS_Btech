@@ -453,7 +453,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
             <input
               type="search"
               aria-label="Search modules"
-              placeholder="Search modules..."
+              placeholder="e.g. Search financial modules"
               value={query}
               onChange={e => setQuery(e.target.value)}
             />

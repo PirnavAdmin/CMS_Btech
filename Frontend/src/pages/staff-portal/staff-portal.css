@@ -3258,3 +3258,13 @@ a.staff-sidebar-user__profile:hover { transform: translateY(-1px); border-color:
   object-fit: contain;
   filter: drop-shadow(0 2px 2px rgba(28, 43, 64, .2));
 }
+
+#root .staff-portal-shell :is(input, textarea)::placeholder {
+  color: var(--text-muted, #8b8589);
+  opacity: 1;
+  font-weight: 400;
+}
+
+#root .staff-portal-shell select:invalid {
+  color: var(--text-muted, #8b8589);
+}

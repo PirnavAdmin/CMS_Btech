@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Download, Eye, Printer } from 'lucide-react'
 import { accountantApi as api } from './accountantApi.js'
+import PaginatedTableRows from './PaginatedTableRows.jsx'
 
 const currency = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' })
 const actions = { create: 'New salary', edit: 'Edit draft', process: 'Process', hold: 'Hold',
@@ -160,14 +161,14 @@ export default function AccountantPayroll({ collegeId, rights, initialPayslips =
       {!payslips && rights.salaryCreate && <button disabled={!month || busy || loading} onClick={() => open('create')}>New salary</button>}
       {rights.payrollExport && <button disabled={!month || busy} onClick={download}>Export released payslips</button>}
       <button disabled={busy || loading} onClick={() => { setError(''); reload() }}>Refresh</button>
-      <input type="search" aria-label="Search payroll" placeholder="Employee, department or status" value={query} onChange={e => setQuery(e.target.value)} />
+      <input type="search" aria-label="Search payroll" placeholder="e.g. Bhavana or employee ID" value={query} onChange={e => setQuery(e.target.value)} />
     </div>
     {!dialog && message}
     {notice && <p role="status" className="acct-toast">{notice}</p>}
     {loading ? <p role="status">Loading payroll…</p> : <>
       <div className="acct-summary-strip">{[['Gross', 'grossSalary'], ['Deductions', 'deductions'], ['Net', 'netSalary']].map(([label,key]) =>
         <span key={key}>{label}<strong>{currency.format(filtered.reduce((sum, r) => sum + Number(r[key]), 0))}</strong></span>)}</div>
-      <div className="acct-table-wrap"><table className="acct-table"><thead><tr>
+      <PaginatedTableRows rows={filtered} recordLabel="payroll records"><div className="acct-table-wrap"><table className="acct-table"><thead><tr>
         {(view === 'deductions' ? ['Employee','Payday','Gross salary','Deductions','Net salary','Status','Actions'] : ['Employee','Payday','Gross','Deductions','Net','Status','Actions']).map(label => <th key={label}>{label}</th>)}
       </tr></thead><tbody>{filtered.map(r => <tr key={r.payrollId}>
         <td>{r.fullName}<small>{r.employeeId} · {r.department}</small></td><td>{r.payDate}</td>
@@ -182,7 +183,7 @@ export default function AccountantPayroll({ collegeId, rights, initialPayslips =
           </> : Object.keys(actions).filter(key => key !== 'create' && key !== 'detail' && allowed(key,r,rights))
             .map(key => <button className="acct-inline-button" key={key} disabled={busy} onClick={() => open(key,r)}>{actions[key]}</button>)}
         </div></td>
-      </tr>)}</tbody></table></div>
+      </tr>)}</tbody></table></div></PaginatedTableRows>
       {!filtered.length && !error && <p className="acct-empty">No matching payroll records.</p>}
     </>}
     {dialog && <div className="acct-modal-scrim"><section className="acct-modal" role="dialog" aria-modal="true" aria-label={actions[action]}>
@@ -193,12 +194,12 @@ export default function AccountantPayroll({ collegeId, rights, initialPayslips =
         {action === 'create' && <label className="acct-field">Employee<select name="facultyId" required defaultValue="">
           <option value="">Select employee</option>{employees.map(e => <option key={e.facultyId} value={e.facultyId}>{e.fullName} · {e.employeeId} · {e.designation}</option>)}</select></label>}
         {['create','edit'].includes(action) && <>
-          <label className="acct-field">Gross salary<input name="grossSalary" type="number" required min="0" step="0.01" max="9999999999.99" defaultValue={row?.grossSalary} /></label>
+          <label className="acct-field">Gross salary<input name="grossSalary" type="number" required min="0" step="0.01" max="9999999999.99" defaultValue={row?.grossSalary} placeholder="e.g. 45000" /></label>
           <label className="acct-field">Deductions<input name="deductions" type="number" required min="0" step="0.01" max="9999999999.99" defaultValue={row?.deductions ?? 0} /></label>
           <label className="acct-field">Payday<input name="payDate" type="date" min={month + '-01'} required defaultValue={row?.payDate} /></label>
         </>}
-        {action === 'hold' && <label className="acct-field">Hold reason<textarea name="input" required maxLength={1000} /></label>}
-        {action === 'pay' && <label className="acct-field">Payment reference<input name="input" required maxLength={120} />
+        {action === 'hold' && <label className="acct-field">Hold reason<textarea name="input" required maxLength={1000} placeholder="e.g. Awaiting verified bank details" /></label>}
+        {action === 'pay' && <label className="acct-field">Payment reference<input name="input" required maxLength={120} placeholder="e.g. UTR20261229001" />
           <small>Confirm only after the payment has been made. This records the reference and marks the salary paid.</small></label>}
         {message}
         <div className="acct-modal-actions"><button type="button" disabled={busy} onClick={() => { setDialog(null); setError('') }}>Close</button>
