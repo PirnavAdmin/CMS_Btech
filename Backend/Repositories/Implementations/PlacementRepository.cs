@@ -158,6 +158,9 @@ public sealed class PlacementSession
                        d.drive_name AS DriveName, d.job_location AS Location, d.drive_start_at AS DriveDate,
                        d.application_close_at AS ApplicationDeadline, d.selection_rounds AS SelectionRounds,
                        d.drive_status AS Status,
+                       CASE WHEN d.drive_status='COMPLETED'
+                              OR COALESCE(d.drive_end_at,d.drive_start_at) < UTC_TIMESTAMP()
+                            THEN 1 ELSE 0 END AS IsPast,
                        CASE WHEN d.currency_code = 'INR'
                             THEN ROUND(COALESCE(d.ctc_max, d.ctc_min) / 100000.0, 2) END AS PackageLpa,
                        CASE
@@ -187,21 +190,24 @@ public sealed class PlacementSession
                                                        AND r.drive_id = d.drive_id
                                                        AND r.status = 1 AND r.deleted_at IS NULL
                 WHERE d.college_id = @CollegeId AND d.deleted_at IS NULL
-                  AND d.drive_status IN ('PUBLISHED','REGISTRATION_OPEN','REGISTRATION_CLOSED','ONGOING')
-                  AND COALESCE(d.drive_end_at, d.drive_start_at) >= UTC_TIMESTAMP()
+                  AND d.drive_status IN ('PUBLISHED','REGISTRATION_OPEN','REGISTRATION_CLOSED','ONGOING','COMPLETED')
             )
-            SELECT DriveId, CompanyName, JobTitle, Location, DriveDate, PackageLpa, Eligible,
-                   CASE WHEN Eligible = 1 AND RegistrationOpen = 1 AND AlreadyApplied = 0 THEN 1 ELSE 0 END AS CanApply,
+            SELECT DriveId, CompanyName, DriveName, JobTitle, Location, DriveDate, PackageLpa, Eligible,
+                   ApplicationDeadline, SelectionRounds, Status, IsPast,
+                   CASE WHEN IsPast = 0 AND Eligible = 1 AND RegistrationOpen = 1 AND AlreadyApplied = 0 THEN 1 ELSE 0 END AS CanApply,
                    CASE WHEN AlreadyApplied = 1 THEN 'Already applied'
+                        WHEN IsPast = 1 THEN 'Drive ended'
+                        WHEN Status = 'PUBLISHED' THEN 'Published'
                         WHEN RegistrationOpen = 0 THEN 'Applications closed'
                         WHEN Eligible IS NULL THEN 'Eligibility pending'
                         WHEN Eligible = 0 THEN 'Not eligible' END AS ApplyLabel
             FROM drive_options
-            ORDER BY DriveDate, DriveId
+            ORDER BY IsPast, CASE WHEN IsPast = 0 THEN DriveDate END, DriveDate DESC, DriveId
             """, new { student.CollegeId, student.StudentId, student.CourseId, student.BranchId, alreadyPlaced });
 
-    internal Task<List<StudentPlacementApplication>> StudentApplicationsAsync(PlacementStudent student)
-        => Rows<StudentPlacementApplication>("""
+    internal async Task<List<StudentPlacementApplication>> StudentApplicationsAsync(PlacementStudent student)
+    {
+        var applications = await Rows<StudentPlacementApplication>("""
             SELECT a.application_id AS ApplicationId, d.drive_id AS DriveId,
                    d.company_id AS CompanyId, co.company_name AS CompanyName, d.job_title AS JobTitle,
                    a.application_status AS ApplicationStatus, a.applied_at AS AppliedAt
@@ -212,6 +218,33 @@ public sealed class PlacementSession
             WHERE a.student_id = @StudentId AND a.deleted_at IS NULL
             ORDER BY a.applied_at DESC, a.application_id DESC
             """, new { student.StudentId, student.CollegeId });
+        if (applications.Count == 0) return applications;
+
+        // Reuse the authenticated student's scoped application IDs for both batch reads.
+        var byId = applications.ToDictionary(row => row.ApplicationId);
+        var args = new { Ids = byId.Keys.ToArray() };
+        var interviews = await Rows<StudentInterviewSummary>("""
+            SELECT application_id AS ApplicationId, interview_id AS InterviewId, round_name AS RoundName,
+                   scheduled_at AS ScheduledAt, interview_mode AS InterviewMode, interview_status AS InterviewStatus,
+                   venue AS Venue, CASE WHEN interview_status='SCHEDULED' THEN meeting_url END AS MeetingUrl
+            FROM placement_interviews
+            WHERE application_id IN @Ids AND deleted_at IS NULL
+            ORDER BY scheduled_at, interview_id
+            """, args);
+        foreach (var interview in interviews) byId[interview.ApplicationId].Interviews.Add(interview);
+
+        var offers = await Rows<StudentOfferSummary>("""
+            SELECT application_id AS ApplicationId, selection_status AS SelectionStatus, offer_status AS OfferStatus,
+                   offered_job_title AS OfferedJobTitle, offered_ctc AS OfferedCtc, currency_code AS CurrencyCode,
+                   job_location AS JobLocation, expected_joining_date AS ExpectedJoiningDate
+            FROM placement_selections
+            WHERE application_id IN @Ids AND deleted_at IS NULL AND selection_status='SELECTED'
+              AND offer_issued_at IS NOT NULL AND offer_status IN ('ISSUED','ACCEPTED','DECLINED','EXPIRED','REVOKED')
+            ORDER BY selection_id
+            """, args);
+        foreach (var offer in offers) byId[offer.ApplicationId].Selection = offer;
+        return applications;
+    }
 
     public async Task ValidateCompanyYear(SavePlacementDriveRequest r,long collegeId)
     {

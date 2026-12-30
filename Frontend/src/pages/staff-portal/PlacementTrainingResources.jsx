@@ -31,7 +31,7 @@ const formatDate = value => {
 const blankForm = () => ({ title: '', companyId: '', driveId: '', jobRole: '', type: 'PREVIOUS_QUESTION_PAPER', description: '', visibility: 'ALL_STUDENTS', link: '', file: null })
 
 export default function PlacementTrainingResources() {
-  const { selectedCollegeId: collegeId, selectedAcademicYearId: academicYearId } = useAcademic()
+  const { selectedCollegeId: collegeId } = useAcademic()
   const { canAction } = useScreenAccess()
   const canCreate = canAction('/placement', 'create')
   const canEdit = canAction('/placement', 'edit')
@@ -56,19 +56,19 @@ export default function PlacementTrainingResources() {
     try {
       const [companyResult, driveResult, resourceResult] = await Promise.allSettled([
         placementApi.call('placements/companies', { query: { collegeId } }),
-        placementApi.call('placements/drives', { query: { collegeId, academicYearId: academicYearId || undefined, pageSize: 200 } }),
+        placementApi.list('placements/drives', { collegeId }),
         placementTrainingResourcesApi.list({ companyId: companyFilter || undefined, type: typeFilter || undefined, status: statusFilter || undefined, search: search.trim() || undefined }),
       ])
       setCompanies(companyResult.status === 'fulfilled'
         ? rowsFrom(companyResult.value).map(row => ({ ...row, id: row.companyId ?? row.id, name: row.companyName || row.name })) : [])
       setDrives(driveResult.status === 'fulfilled'
-        ? rowsFrom(driveResult.value).map(row => ({ ...row, id: row.driveId ?? row.id, companyName: row.companyName || row.company })) : [])
+        ? driveResult.value.filter(row => String(row.collegeId) === String(collegeId)).map(row => ({ ...row, id: row.driveId ?? row.id, companyName: row.companyName || row.company })) : [])
       if (resourceResult.status === 'rejected') throw resourceResult.reason
       setResources(Array.isArray(resourceResult.value) ? resourceResult.value : [])
     } catch (reason) {
       setError(reason?.message || 'Training resources could not be loaded.')
     } finally { setLoading(false) }
-  }, [collegeId, academicYearId, companyFilter, typeFilter, statusFilter, search])
+  }, [collegeId, companyFilter, typeFilter, statusFilter, search])
 
   useEffect(() => { load() }, [load])
   useEffect(() => { if (!notice) return undefined; const timer = window.setTimeout(() => setNotice(''), 3500); return () => window.clearTimeout(timer) }, [notice])

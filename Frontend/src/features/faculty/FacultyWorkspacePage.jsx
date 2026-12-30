@@ -267,7 +267,9 @@ function StudentDetails({ student, tab }) {
   if (tab === 'Academic') return <DetailPairs rows={[["Course", student.courseName], ["Branch", student.branchName], ["Semester", student.semesterName], ["Section", student.sectionName], ["Academic year ID", student.academicYearId]]} />
   return <DetailPairs rows={[["Email", student.email], ["Phone", student.phone], ["Enrollment status", student.status]]} />
 }
-function SubjectsScreen({ data }) {
+function SubjectsScreen({ data, portalLinks }) {
+  const attendancePath = portalLinks?.attendance || '/faculty-portal/attendance'
+  const marksPath = portalLinks?.marks || '/faculty-portal/marks'
   const [view, setView] = useState('Cards')
   const [selected, setSelected] = useState(null)
   const [tab, setTab] = useState('Overview')
@@ -291,13 +293,14 @@ function SubjectsScreen({ data }) {
     </section>
     {subject && <PortalDialog title={subject.name} onClose={() => setSelected(null)}><Tabs items={['Overview', 'Sections', 'Students']} value={tab} onChange={setTab} />
       {tab === 'Overview' && <DetailPairs rows={[['Course code', subject.code], ['Credits', subject.credits], ['Course type', subject.type], ['Semester', subject.semesterName], ['Description', subject.description]]} />}
-      {tab === 'Sections' && <FeatureTable columns={[{ key: 'sectionName', label: 'Section' }, { key: 'classroomName', label: 'Room' }, { key: 'studentCount', label: 'Students' }, { key: 'periodsPerWeek', label: 'Periods/week' }, { key: 'actions', label: 'Teaching tools', render: row => <div className="fw-inline-actions"><Link className="fw-button fw-button-small" to={`/faculty-portal/attendance?assignment=${row.id}`}>Attendance</Link><Link className="fw-button fw-button-small" to={`/faculty-portal/marks?assignment=${row.id}`}>Marks</Link></div> }]} rows={allocations} />}
+      {tab === 'Sections' && <FeatureTable columns={[{ key: 'sectionName', label: 'Section' }, { key: 'classroomName', label: 'Room' }, { key: 'studentCount', label: 'Students' }, { key: 'periodsPerWeek', label: 'Periods/week' }, { key: 'actions', label: 'Teaching tools', render: row => <div className="fw-inline-actions"><Link className="fw-button fw-button-small" to={`${attendancePath}?assignment=${row.id}`}>Attendance</Link><Link className="fw-button fw-button-small" to={`${marksPath}?assignment=${row.id}`}>Marks</Link></div> }]} rows={allocations} />}
       {tab === 'Students' && <FeatureTable columns={[{ key: 'rollNumber', label: 'Roll number' }, { key: 'name', label: 'Student' }, { key: 'sectionName', label: 'Section' }]} rows={data.students.filter(student => subject.sections.includes(student.sectionId))} empty="No students are assigned to this subject's sections." />}
     </PortalDialog>}
   </>
 }
 
-function TimetableScreen({ data }) {
+function TimetableScreen({ data, portalLinks }) {
+  const attendancePath = portalLinks?.attendance || '/faculty-portal/attendance'
   const [mode, setMode] = useState('Week')
   const [day, setDay] = useState(new Intl.DateTimeFormat('en-US', { weekday: 'long' }).format(new Date()))
   const [search, setSearch] = useState('')
@@ -372,7 +375,7 @@ function TimetableScreen({ data }) {
                   <td><span className="fw-schedule-metadata"><FiUsers aria-hidden="true" /><span>{row.sectionName}</span></span></td>
                   <td><span className="fw-schedule-metadata"><FiMapPin aria-hidden="true" /><span>{row.room || 'Room to be confirmed'}</span></span></td>
                   <td><span className="fw-schedule-type">{row.type}</span></td>
-                  <td><Link className="fw-schedule-attendance" to="/faculty-portal/attendance" aria-label={`Mark attendance for ${row.subjectName}`}><FiCheckCircle aria-hidden="true" /><span>Attendance</span><FiArrowRight aria-hidden="true" /></Link></td>
+                  <td><Link className="fw-schedule-attendance" to={attendancePath} aria-label={`Mark attendance for ${row.subjectName}`}><FiCheckCircle aria-hidden="true" /><span>Attendance</span><FiArrowRight aria-hidden="true" /></Link></td>
                 </tr>
               })}
             </tbody>
@@ -1157,6 +1160,13 @@ function UnavailableScreen({ screen }) {
   return <section className="fw-card"><FacultyEmptyState icon={FiAlertCircle} title={title} description={description} actionLabel="Return to dashboard" actionLink="/faculty-portal/dashboard" /></section>
 }
 
+export function FacultyEmbeddedScreen({ screen, portalLinks }) {
+  if (screen === 'payslips') return <main className="portal-page fw-page"><FacultyPayslips /></main>
+  if (screen === 'announcements') return <main className="portal-page fw-page"><FacultyAnnouncementsPage /></main>
+  if (screen === 'syllabus') return <main className="portal-page fw-page"><SyllabusPortalView role="faculty" /></main>
+  if (screen === 'assignments') return <main className="portal-page fw-page fw-assignment-page-shell"><FacultyAssignmentsScreen /></main>
+  return <FacultyCurrentWorkspacePage forcedScreen={screen} embedded portalLinks={portalLinks} />
+}
 export default function FacultyWorkspacePage() {
   const { screen = 'dashboard' } = useParams()
   if (screen === 'payslips') return <FacultyPortalLayout title="Payslips"><main className="portal-page fw-page"><FacultyPayslips /></main></FacultyPortalLayout>
@@ -1167,8 +1177,9 @@ export default function FacultyWorkspacePage() {
   if (restoredFacultyScreens.includes(screen)) return <FacultyRestoredScreen key={screen} screen={screen} />
   return <FacultyCurrentWorkspacePage />
 }
-function FacultyCurrentWorkspacePage() {
-  const { screen = 'dashboard' } = useParams()
+function FacultyCurrentWorkspacePage({ forcedScreen, embedded = false, portalLinks } = {}) {
+  const params = useParams()
+  const screen = forcedScreen || params.screen || 'dashboard'
   const liveService = useLiveFacultyService()
   const [searchParams, setSearchParams] = useSearchParams()
   const [loadResult, setLoadResult] = useState({ key: '', data: null, error: '' })
@@ -1210,13 +1221,13 @@ function FacultyCurrentWorkspacePage() {
   const title = titleFor(screen)
   if (['403', '404', 'session-expired'].includes(screen)) return <FacultyPortalLayout title={title}><main className="portal-page fw-page"><UnavailableScreen screen={screen} /></main></FacultyPortalLayout>
   if (!routes.some(route => route.screen === screen) || screen === 'dashboard') return <FacultyPortalLayout title="Page not found"><main className="portal-page fw-page"><UnavailableScreen screen="404" /></main></FacultyPortalLayout>
-  return <FacultyPortalLayout title={title}><main className={`portal-page fw-page${screen === 'subjects' ? ' fw-subjects-page' : ''}${screen === 'my-attendance' ? ' fw-my-attendance-page' : ''}${screen === 'meetings' ? ' fw-meetings-screen' : ''}`}>
+  const content = <main className={`portal-page fw-page${screen === 'subjects' ? ' fw-subjects-page' : ''}${screen === 'my-attendance' ? ' fw-my-attendance-page' : ''}${screen === 'meetings' ? ' fw-meetings-screen' : ''}`}>
     {loading && !data ? <section className="fw-card" aria-busy="true"><FacultyCardSkeleton count={4} height="110px" /></section> : error && !data ? <section className="fw-error-card" role="alert"><FiAlertCircle /><div><h2>Could not load {title.toLowerCase()}</h2><p>{error}</p><button className="fw-button fw-button-primary" onClick={reload}>Retry</button></div></section> : <>
       {error && <p className="fw-inline-error" role="alert">{error}</p>}
       {notice && <p className="fw-inline-success" role="status"><FiCheckCircle />{notice}</p>}
       {screen === 'students' && <StudentsScreen data={data} searchParams={searchParams} setSearchParams={setSearchParams} />}
-      {screen === 'subjects' && <SubjectsScreen data={data} />}
-      {screen === 'timetable' && <TimetableScreen data={data} />}
+      {screen === 'subjects' && <SubjectsScreen data={data} portalLinks={portalLinks} />}
+      {screen === 'timetable' && <TimetableScreen data={data} portalLinks={portalLinks} />}
       {screen === 'attendance' && <AttendanceScreen data={data} action={runAction} />}
       {screen === 'my-attendance' && <MyAttendanceScreen data={data} />}
       {screen === 'marks' && <MarksScreen data={data} action={runAction} />}
@@ -1229,5 +1240,6 @@ function FacultyCurrentWorkspacePage() {
       {screen === 'meetings' && <MeetingsScreen data={data} action={runAction} service={liveService} />}
       {screen === 'notifications' && <NotificationsScreen data={data} action={runAction} reload={reload} service={liveService} />}
     </>}
-  </main></FacultyPortalLayout>
+  </main>
+  return embedded ? content : <FacultyPortalLayout title={title}>{content}</FacultyPortalLayout>
 }

@@ -1,6 +1,13 @@
 import { isLabAssistantIdentity } from '../../auth/labAssistantRole.js'
 
 const PORTAL_CATALOG_META = {
+  placement: {
+    id: 'placement',
+    name: 'Placement',
+    category: 'Student Portal — Finance & Campus Services',
+    description: 'View published drives, apply when eligible, track personal applications and access training resources.',
+    viewOnly: true,
+  },
   dashboard: {
     id: 'dashboard',
     name: 'Dashboard',
@@ -151,6 +158,7 @@ export const STUDENT_PORTAL_MODULES = buildPortalList([
   { id: 'results', category: 'Student Portal — Academics', name: 'Grades & Results' },
   { id: 'fees', category: 'Student Portal — Finance & Campus Services', name: 'Fee Management' },
   { id: 'library', category: 'Student Portal — Finance & Campus Services', name: 'Library' },
+  { id: 'placement' },
 ])
 
 export const FACULTY_PORTAL_MODULES = buildPortalList([
@@ -354,7 +362,7 @@ export const buildPortalPresetPermissions = (presetName, visibleModules, fullCat
 
   if (presetName === 'full') {
     scopeModules.forEach((mod) => {
-      emptyAll[modulePermissionKey(mod)] = { view: true, create: true, edit: true, delete: true, export: true }
+      emptyAll[modulePermissionKey(mod)] = { view: true, create: !mod.viewOnly, edit: !mod.viewOnly, delete: !mod.viewOnly, export: !mod.viewOnly }
     })
     return emptyAll
   }
@@ -362,7 +370,7 @@ export const buildPortalPresetPermissions = (presetName, visibleModules, fullCat
   if (presetName === 'read') {
     scopeModules.forEach((mod) => {
       const key = modulePermissionKey(mod)
-      emptyAll[key] = { view: true, create: false, edit: false, delete: false, export: key !== 'lab_operations' }
+      emptyAll[key] = { view: true, create: false, edit: false, delete: false, export: !mod.viewOnly && key !== 'lab_operations' }
     })
     return emptyAll
   }

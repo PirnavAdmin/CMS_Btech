@@ -221,10 +221,12 @@ public sealed class TeachingFacultyService(ITeachingFacultyRepository repository
         var path = HttpContext.Request.Path;
         if (path.StartsWithSegments("/api/v1/student-attendance/me", out var action))
             return action.Value?.Trim('/').ToLowerInvariant() is "identity" or "allocations" or "students";
+        if (path.StartsWithSegments("/api/v1/faculty-attendance/me", out var selfAction))
+            return selfAction.Value?.Trim('/').ToLowerInvariant() is "identity";
         if (!path.StartsWithSegments("/api/v1/teaching-faculty/me", out var rest)) return false;
         return rest.Value?.Trim('/').Split('/')[0].ToLowerInvariant() is
             "identity" or "allocations" or "students" or "timetable" or "materials" or "assignments"
-            or "meetings" or "events" or "exams" or "exam-schedules";
+            or "meetings" or "events" or "exams" or "exam-schedules" or "attendance" or "leave";
     }
 
     private TeachingFacultyScope? GetScope()

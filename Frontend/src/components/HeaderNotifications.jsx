@@ -157,12 +157,18 @@ export default function HeaderNotifications({ platformMode = false, platformUser
     setLoading(false)
     platformReadIds.current = new Set()
     void loadNotifications()
-    const timer = platformMode && (showDemoAlerts || renewalPath) ? window.setInterval(() => {
+    const shouldPoll = !platformMode || showDemoAlerts || renewalPath
+    const timer = shouldPoll ? window.setInterval(() => {
       if (!document.hidden) void loadNotifications()
     }, PLATFORM_POLL_MS) : null
+    const refreshOnReturn = () => {
+      if (!document.hidden) void loadNotifications()
+    }
+    document.addEventListener('visibilitychange', refreshOnReturn)
     return () => {
       currentLoad.current = null
       if (timer !== null) window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', refreshOnReturn)
     }
   }, [historyKey, loadNotifications, platformMode, renewalPath, showDemoAlerts])
 
