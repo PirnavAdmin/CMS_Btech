@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import PaginatedTableRows from './PaginatedTableRows.jsx'
 import {
   academicYearApi,
   branchApi,
-  courseStructureApi,
   electiveProposalApi,
+  facultyMasterApi,
   facultyApi,
   subjectApi,
 } from '../../api/apiEndpoints.js'
@@ -44,7 +45,7 @@ const steps = [
 
 export default function HodElectives({ departmentId, screen = 'hod-elective-proposal', onOpen = () => {} }) {
   const scopeId = Number(departmentId) || 0
-  const [catalog, setCatalog] = useState({ years: [], branches: [], structures: [], subjects: [], faculty: [] })
+  const [catalog, setCatalog] = useState({ years: [], branches: [], semesters: [], subjects: [], faculty: [] })
   const [catalogError, setCatalogError] = useState('')
   const [proposals, setProposals] = useState([])
   const [selectedId, setSelectedId] = useState('')
@@ -62,11 +63,14 @@ export default function HodElectives({ departmentId, screen = 'hod-elective-prop
   const currentStage = field(proposal, 'stage', 'Stage') || 'Draft'
   const revision = Number(field(proposal, 'revision', 'Revision') || 0)
   const stepIndex = Math.max(0, steps.findIndex(([key]) => key === screen))
-  const semesterOptions = useMemo(() => catalog.structures.filter(row => {
+  const semesterOptions = useMemo(() => catalog.semesters.filter(row => {
     const branch = field(row, 'branchId', 'BranchId')
     const year = field(row, 'academicYearId', 'AcademicYearId')
-    return (!branch || String(branch) === String(draft.branchId)) && (!year || String(year) === String(draft.academicYearId))
-  }), [catalog.structures, draft.branchId, draft.academicYearId])
+    const status = field(row, 'status', 'Status')
+    return (!branch || String(branch) === String(draft.branchId)) &&
+      (!year || String(year) === String(draft.academicYearId)) &&
+      (status === undefined || Number(status) === 1 || String(status).toLowerCase() === 'active')
+  }), [catalog.semesters, draft.branchId, draft.academicYearId])
   const electiveSubjects = useMemo(() => catalog.subjects.filter(row => {
     const electiveType = String(field(row, 'electiveType', 'ElectiveType', 'elective', 'Elective') || '').toLowerCase()
     if (electiveType && !electiveType.includes('elective')) return false
@@ -87,20 +91,20 @@ export default function HodElectives({ departmentId, screen = 'hod-elective-prop
 
   const loadCatalog = useCallback(async () => {
     const calls = await Promise.allSettled([
-      academicYearApi.getAll(), branchApi.getAll(), courseStructureApi.getAll(),
+      academicYearApi.getAll(), branchApi.getAll(), facultyMasterApi.getSemesters(),
       subjectApi.list({}), facultyApi.getAll({ departmentId: scopeId }),
     ])
     const values = calls.map(result => result.status === 'fulfilled' ? rows(result.value) : [])
-    setCatalog({ years: values[0], branches: values[1], structures: values[2], subjects: values[3], faculty: values[4] })
+    setCatalog({ years: values[0], branches: values[1], semesters: values[2], subjects: values[3], faculty: values[4] })
     const failed = calls.filter(result => result.status === 'rejected')
-    setCatalogError(failed.length ? 'Konni lookup APIs load kaaledu. Page refresh chesi, access/lookup endpoint permissions check cheyyandi.' : '')
+    setCatalogError(failed.length ? 'Some lookup APIs could not be loaded. Refresh the page and check access to the lookup endpoints.' : '')
   }, [scopeId])
 
   const load = useCallback(async preferredId => {
     setLoading(true)
     setError('')
     try {
-      if (!scopeId) throw new Error('HOD department mapping dorakaledu. Admin tho department mapping confirm cheyyandi.')
+      if (!scopeId) throw new Error('HOD department mapping was not found. Ask an administrator to confirm the department mapping.')
       const result = rows(await electiveProposalApi.list({ departmentId: scopeId, page: 1, size: 100 }))
       setProposals(result)
       const nextId = preferredId === null ? '' : preferredId || selectedId || idOf(result[0]) || ''
@@ -123,7 +127,7 @@ export default function HodElectives({ departmentId, screen = 'hod-elective-prop
       } else {
         setSelectedId(''); setDetail(null); setDraft(emptyDraft(scopeId)); setMonitor(null)
       }
-    } catch (reason) { setError(reason?.backendMessage || reason?.message || 'Elective proposals load cheyyalekapoyam.') }
+    } catch (reason) { setError(reason?.backendMessage || reason?.message || 'Elective proposals could not be loaded.') }
     finally { setLoading(false) }
   }, [scopeId, selectedId])
 
@@ -131,7 +135,7 @@ export default function HodElectives({ departmentId, screen = 'hod-elective-prop
   useEffect(() => {
     if (!selectedId || !['hod-elective-preferences', 'hod-elective-allocation', 'hod-elective-results'].includes(screen)) return
     electiveProposalApi.monitor(selectedId, { page: 1, size: 100, waitlistOnly: false })
-      .then(setMonitor).catch(reason => setError(reason?.backendMessage || reason?.message || 'Preference monitor load kaaledu.'))
+      .then(setMonitor).catch(reason => setError(reason?.backendMessage || reason?.message || 'The preference monitor could not be loaded.'))
   }, [selectedId, screen])
 
   const run = async (action, success) => {
@@ -145,7 +149,7 @@ export default function HodElectives({ departmentId, screen = 'hod-elective-prop
       if (['hod-elective-preferences', 'hod-elective-allocation', 'hod-elective-results'].includes(screen) && savedId) {
         setMonitor(await electiveProposalApi.monitor(savedId, { page: 1, size: 100, waitlistOnly: false }))
       }
-    } catch (reason) { setError(reason?.backendMessage || reason?.message || 'Elective API action complete kaaledu.') }
+    } catch (reason) { setError(reason?.backendMessage || reason?.message || 'The elective action could not be completed.') }
     finally { setBusy(false) }
   }
 
@@ -155,10 +159,10 @@ export default function HodElectives({ departmentId, screen = 'hod-elective-prop
   }))
   const saveProposal = (submitAfterSave = false) => {
     if (!draft.academicYearId || !draft.branchId || !draft.semesterId || !draft.title.trim() || !draft.opensAt || !draft.closesAt) {
-      setError('Academic year, branch, semester, title mariyu preference dates anni select/fill cheyyandi.'); return
+      setError('Select an academic year, branch, and semester, then enter a title and preference dates.'); return
     }
     if (!draft.options.length || draft.options.some(item => !item.subjectId || !item.facultyId || Number(item.capacity) < 1)) {
-      setError('Prathi elective option ki subject, department faculty mariyu positive capacity select cheyyandi.'); return
+      setError('Select a subject and department faculty, and enter a capacity greater than zero for each elective option.'); return
     }
     const body = {
       departmentId: scopeId, academicYearId: Number(draft.academicYearId), branchId: Number(draft.branchId),
@@ -173,16 +177,16 @@ export default function HodElectives({ departmentId, screen = 'hod-elective-prop
         return electiveProposalApi.submit(selectedId, { revision: savedRevision, note: note.trim() || null })
       }
       return result
-    }, submitAfterSave ? 'Proposal save chesi review kosam submit chesam.' : selectedId ? 'Proposal changes backend lo save ayyayi.' : 'Proposal backend lo create ayyindi.')
+    }, submitAfterSave ? 'The proposal was saved and submitted for review.' : selectedId ? 'Proposal changes were saved.' : 'The proposal was created.')
   }
-  const step = action => run(() => electiveProposalApi[action](selectedId, { revision, note: note.trim() || null }), `${action} action backend lo complete ayyindi.`)
+  const step = action => run(() => electiveProposalApi[action](selectedId, { revision, note: note.trim() || null }), `${action} action completed.`)
   const canEdit = ['Draft', 'Returned'].includes(currentStage)
   const title = steps[stepIndex]?.[1] || 'Elective workflow'
   const monitorData = record(monitor)
   const isProposalSetup = screen === 'hod-elective-proposal' || screen === 'hod-elective-capacity'
 
   return <section className="hod-card hod-elective-workflow">
-    <header className="hod-elective-flow-head"><div><span>Live elective proposal workflow · Step {stepIndex + 1} of {steps.length}</span><h2>{title}</h2><p>Proposal, review, preference monitoring, allocation mariyu finalization backend APIs tho sync avutayi.</p></div><span className="hod-status">{currentStage}</span></header>
+    <header className="hod-elective-flow-head"><div><span>Live elective proposal workflow · Step {stepIndex + 1} of {steps.length}</span><h2>{title}</h2><p>Proposal, review, preference monitoring, allocation, and finalization sync with the backend APIs.</p></div><span className="hod-status">{currentStage}</span></header>
     <nav className="hod-elective-flow-nav" aria-label="Elective workflow steps">{steps.map(([key, label], index) => <button key={key} type="button" className={key === screen ? 'is-active' : ''} onClick={() => onOpen(key)}>{index + 1}. {label}</button>)}</nav>
     {error && <p className="hod-form-error" role="alert">{error}</p>}{catalogError && <p className="hod-form-error" role="status">{catalogError}</p>}{message && <p className="hod-form-success" role="status">{message}</p>}
     <div className="hod-elective-toolbar"><label>Backend proposal<select value={selectedId} disabled={loading || busy} onChange={event => { setMonitor(null); void load(event.target.value || null) }}><option value="">New proposal</option>{proposals.map(item => <option key={idOf(item)} value={idOf(item)}>#{idOf(item)} · {item.title || item.Title || 'Elective proposal'} · {item.stage || item.Stage}</option>)}</select></label>{selectedId && <span>Proposal #{selectedId} · Revision {revision}</span>}</div>
@@ -193,7 +197,7 @@ export default function HodElectives({ departmentId, screen = 'hod-elective-prop
         <label>Academic year<select value={draft.academicYearId} disabled={!canEdit || busy} onChange={event => updateDraft('academicYearId', event.target.value)}><option value="">Choose academic year</option>{catalog.years.map(row => { const id = field(row, 'academicYearId', 'id', 'Id'); return <option key={id} value={id}>{field(row, 'academicYearName', 'name', 'Name') || id}</option> })}</select></label>
         <label>Department<input value={scopeId ? `${field(proposal, 'departmentName', 'DepartmentName') || 'Mapped HOD department'} · ${scopeId}` : ''} readOnly /></label>
         <label>Branch<select value={draft.branchId} disabled={!canEdit || busy} onChange={event => { updateDraft('branchId', event.target.value); updateDraft('semesterId', ''); updateDraft('options', []) }}><option value="">Choose department branch</option>{departmentBranches.map(row => { const id = field(row, 'branchId', 'BranchId', 'id', 'Id'); return <option key={id} value={id}>{field(row, 'branchName', 'name', 'Name') || id}</option> })}</select></label>
-        <label>Semester<select value={draft.semesterId} disabled={!canEdit || busy || !draft.branchId} onChange={event => { updateDraft('semesterId', event.target.value); updateDraft('options', []) }}><option value="">Choose semester</option>{semesterOptions.map(row => { const id = field(row, 'semesterId', 'SemesterId', 'id', 'Id'); return <option key={id} value={id}>{field(row, 'semesterName', 'name', 'Name') || `Semester ${field(row, 'semesterNumber', 'SemesterNumber') || id}`}</option> })}</select></label>
+        <label>Semester<select value={draft.semesterId} disabled={!canEdit || busy || !draft.branchId} onChange={event => { updateDraft('semesterId', event.target.value); updateDraft('options', []) }}><option value="">{draft.branchId && !semesterOptions.length ? 'No semesters available for this selection' : 'Choose semester'}</option>{semesterOptions.map(row => { const id = field(row, 'semesterId', 'SemesterId'); return <option key={id} value={id}>{field(row, 'semesterName', 'SemesterName', 'name', 'Name') || `Semester ${field(row, 'semesterNumber', 'SemesterNumber') || id}`}</option> })}</select></label>
         <label>Proposal title<input maxLength="150" value={draft.title} disabled={!canEdit || busy} onChange={event => updateDraft('title', event.target.value)} /></label>
         <label>Preference opens<input type="datetime-local" value={draft.opensAt} disabled={!canEdit || busy} onChange={event => updateDraft('opensAt', event.target.value)} /></label>
         <label>Preference closes<input type="datetime-local" value={draft.closesAt} disabled={!canEdit || busy} onChange={event => updateDraft('closesAt', event.target.value)} /></label>
@@ -209,7 +213,7 @@ export default function HodElectives({ departmentId, screen = 'hod-elective-prop
         <button className="hod-secondary" type="button" disabled={!canEdit || busy} onClick={() => updateDraft('options', draft.options.filter((_, rowIndex) => rowIndex !== index))}>Remove</button>
       </div>)}
       {!draft.options.length && <p className="hod-empty">Add at least one elective option to prepare the proposal.</p>}
-      {selectedId && !canEdit && <p className="hod-form-error">{currentStage} stage lo proposal fields lock ayyayi. Dates reschedule cheyyadaniki workflow action use cheyyandi.</p>}
+      {selectedId && !canEdit && <p className="hod-form-error">Proposal fields are locked at the {currentStage} stage. Use the workflow action to reschedule dates.</p>}
       <div className="hod-elective-actions"><button className="hod-primary" type="button" disabled={busy || loading || !canEdit} onClick={() => saveProposal(false)}>{busy ? 'Saving…' : 'Save proposal'}</button>{selectedId && <button className="hod-secondary" type="button" disabled={busy || !canEdit} onClick={() => saveProposal(true)}>Save & submit for review</button>}</div>
       </>}
     </> : <>
@@ -218,15 +222,15 @@ export default function HodElectives({ departmentId, screen = 'hod-elective-prop
         ['Branch', field(proposal, 'branchName', 'BranchName', 'branchId', 'BranchId') || '—'], ['Semester', field(proposal, 'semesterName', 'SemesterName', 'semesterId', 'SemesterId') || '—'],
         ['Preference opens', field(proposal, 'opensAt', 'OpensAt') || '—'], ['Preference closes', field(proposal, 'closesAt', 'ClosesAt') || '—'],
       ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</div>
-      {proposalOptions.length > 0 && <div className="hod-elective-table-wrap"><table className="hod-table"><thead><tr><th>Subject</th><th>Faculty</th><th>Capacity</th></tr></thead><tbody>{proposalOptions.map((item, index) => <tr key={`${item.subjectId}-${index}`}><td>{item.subjectName || subjectMap.get(String(item.subjectId))?.subjectName || item.subjectId}</td><td>{item.facultyName || facultyName(facultyMap.get(String(item.facultyId))) || item.facultyId}</td><td>{item.capacity}</td></tr>)}</tbody></table></div>}
-      {screen === 'hod-elective-principal-review' && <div className="hod-elective-review-state"><span className="hod-record-icon">✓</span><div><b>Backend review status: {currentStage}</b><p>Approve, return mariyu reject actions College Admin role ki restricted. HOD ikkada live review status matrame chustaru.</p></div></div>}
+      {proposalOptions.length > 0 && <PaginatedTableRows><div className="hod-elective-table-wrap"><table className="hod-table"><thead><tr><th>Subject</th><th>Faculty</th><th>Capacity</th></tr></thead><tbody>{proposalOptions.map((item, index) => <tr key={`${item.subjectId}-${index}`}><td>{item.subjectName || subjectMap.get(String(item.subjectId))?.subjectName || item.subjectId}</td><td>{item.facultyName || facultyName(facultyMap.get(String(item.facultyId))) || item.facultyId}</td><td>{item.capacity}</td></tr>)}</tbody></table></div></PaginatedTableRows>}
+      {screen === 'hod-elective-principal-review' && <div className="hod-elective-review-state"><span className="hod-record-icon">✓</span><div><b>Backend review status: {currentStage}</b><p>Approve, return, and reject actions are restricted to the College Admin role. HODs can view the live review status here.</p></div></div>}
       {screen === 'hod-elective-publish' && <ActionRow note={note} setNote={setNote} busy={busy}>
         <button className="hod-primary" type="button" disabled={busy || currentStage !== 'Approved'} onClick={() => step('publish')}>Publish to students</button>
         <label className="hod-elective-policy">New opens at<input type="datetime-local" value={draft.opensAt} onChange={event => updateDraft('opensAt', event.target.value)} disabled={busy} /></label>
         <label className="hod-elective-policy">New closes at<input type="datetime-local" value={draft.closesAt} onChange={event => updateDraft('closesAt', event.target.value)} disabled={busy} /></label>
-        <button className="hod-secondary" type="button" disabled={busy || !note.trim() || !draft.opensAt || !draft.closesAt || !['Draft', 'Pending', 'Returned', 'Approved', 'Open'].includes(currentStage)} onClick={() => run(() => electiveProposalApi.reschedule(selectedId, { revision, opensAt: isoDate(draft.opensAt), closesAt: isoDate(draft.closesAt), note: note.trim() }), 'Preference window reschedule ayyindi.')}>Reschedule preference window</button>
+        <button className="hod-secondary" type="button" disabled={busy || !note.trim() || !draft.opensAt || !draft.closesAt || !['Draft', 'Pending', 'Returned', 'Approved', 'Open'].includes(currentStage)} onClick={() => run(() => electiveProposalApi.reschedule(selectedId, { revision, opensAt: isoDate(draft.opensAt), closesAt: isoDate(draft.closesAt), note: note.trim() }), 'The preference window was rescheduled.')}>Reschedule preference window</button>
       </ActionRow>}
-      {['hod-elective-preferences', 'hod-elective-allocation', 'hod-elective-results'].includes(screen) && <MonitorPanel monitor={monitorData} loading={busy} onRefresh={() => void run(() => electiveProposalApi.monitor(selectedId, { page: 1, size: 100, waitlistOnly: false }), 'Live preference monitor refresh ayyindi.')} />}
+      {['hod-elective-preferences', 'hod-elective-allocation', 'hod-elective-results'].includes(screen) && <MonitorPanel monitor={monitorData} loading={busy} onRefresh={() => void run(() => electiveProposalApi.monitor(selectedId, { page: 1, size: 100, waitlistOnly: false }), 'The live preference monitor was refreshed.')} />}
       {screen === 'hod-elective-allocation' && <div className="hod-elective-actions"><button className="hod-secondary" type="button" disabled={busy || !['Preview', 'Final'].includes(currentStage)} onClick={() => step('recalculate')}>Recalculate allocation</button><button className="hod-primary" type="button" disabled={busy || currentStage !== 'Open' || new Date(proposal.closesAt ?? proposal.ClosesAt).getTime() > Date.now()} onClick={() => step('allocate')}>Run allocation</button></div>}
       {screen === 'hod-elective-results' && <div className="hod-elective-actions"><button className="hod-primary" type="button" disabled={busy || currentStage !== 'Preview'} onClick={() => step('finalize')}>Finalize and publish results</button></div>}
       {!['hod-elective-principal-review', 'hod-elective-publish', 'hod-elective-preferences', 'hod-elective-allocation', 'hod-elective-results'].includes(screen) && <ActionRow note={note} setNote={setNote} busy={busy}>
@@ -250,7 +254,7 @@ function MonitorPanel({ monitor, loading, onRefresh }) {
   ].filter(([, value]) => value !== undefined)
   return <section className="hod-elective-monitor-panel"><div className="hod-elective-options-heading"><div><b>Live student preference monitor</b><small>Counts and demand are read from the selected proposal.</small></div><button className="hod-secondary" type="button" disabled={loading} onClick={onRefresh}>Refresh monitor</button></div>
     {metrics.length ? <div className="hod-elective-counts">{metrics.map(([label, value]) => <article key={label}><span>{label}</span><b>{value}</b></article>)}</div> : <p className="hod-empty">{loading ? 'Loading preference monitor…' : 'No monitor data yet. Refresh after students submit preferences.'}</p>}
-    {Array.isArray(monitor?.demand) && monitor.demand.length > 0 && <div className="hod-elective-table-wrap"><table className="hod-table"><thead><tr><th>Subject ID</th><th>Capacity</th><th>First choices</th><th>Allocated</th></tr></thead><tbody>{monitor.demand.map(row => <tr key={row.subjectId}><td>{row.subjectId}</td><td>{row.capacity}</td><td>{row.firstChoices}</td><td>{row.allocated}</td></tr>)}</tbody></table></div>}
-    {Array.isArray(monitor?.students) && monitor.students.length > 0 && <div className="hod-elective-table-wrap"><table className="hod-table"><thead><tr><th>Student</th><th>Section</th><th>Preference submitted</th><th>Assigned subject</th><th>Wait position</th></tr></thead><tbody>{monitor.students.map(row => <tr key={row.studentId}><td>{row.studentName || row.studentId}</td><td>{row.sectionId}</td><td>{row.submittedAt || 'Not submitted'}</td><td>{row.subjectId || '—'}</td><td>{row.waitPosition ?? '—'}</td></tr>)}</tbody></table></div>}
+    {Array.isArray(monitor?.demand) && monitor.demand.length > 0 && <PaginatedTableRows><div className="hod-elective-table-wrap"><table className="hod-table"><thead><tr><th>Subject ID</th><th>Capacity</th><th>First choices</th><th>Allocated</th></tr></thead><tbody>{monitor.demand.map(row => <tr key={row.subjectId}><td>{row.subjectId}</td><td>{row.capacity}</td><td>{row.firstChoices}</td><td>{row.allocated}</td></tr>)}</tbody></table></div></PaginatedTableRows>}
+    {Array.isArray(monitor?.students) && monitor.students.length > 0 && <PaginatedTableRows><div className="hod-elective-table-wrap"><table className="hod-table"><thead><tr><th>Student</th><th>Section</th><th>Preference submitted</th><th>Assigned subject</th><th>Wait position</th></tr></thead><tbody>{monitor.students.map(row => <tr key={row.studentId}><td>{row.studentName || row.studentId}</td><td>{row.sectionId}</td><td>{row.submittedAt || 'Not submitted'}</td><td>{row.subjectId || '—'}</td><td>{row.waitPosition ?? '—'}</td></tr>)}</tbody></table></div></PaginatedTableRows>}
   </section>
 }

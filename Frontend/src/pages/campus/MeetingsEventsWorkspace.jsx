@@ -346,7 +346,22 @@ function Workspace({ academic }) {
         renderActions={(filterToggle, clearButton) => <div className="meetings-toolbar-actions" role="group" aria-label="Workspace actions">
           {clearButton}
           {filterToggle}
-          {canAction(path, 'export') && <ExportMenu rows={tab === 'calendar' ? calendarExport : records} columns={columns[tab].map(([key, name]) => ({ key, label: name }))} title={label(tab)} filename={tab} scope={tab === 'calendar' ? 'Current calendar view' : undefined} />}
+          {canAction(path, 'export') && <ExportMenu
+            rows={tab === 'calendar' ? calendarExport : records}
+            columns={columns[tab].flatMap(([key, name]) => {
+              if (tab !== 'announcements' || key !== 'scheduleSummary') return [{ value: key, label: name }]
+              return [
+                { label: 'Publish Date & Time', value: row => dateTime(row.publishedOn) },
+                { label: 'Valid Till', value: row => dateTime(row.validTill) },
+                { label: 'Holiday Dates', value: row => row.holidayDate
+                  ? [row.holidayDate, row.holidayEndDate !== row.holidayDate && row.holidayEndDate]
+                    .filter(Boolean).map(day => formatDayLabel(day.slice(0, 10))).join(' – ')
+                  : '—' },
+              ]
+            })}
+            title={label(tab)} filename={tab} printLandscape={tab === 'announcements'}
+            scope={tab === 'calendar' ? 'Current calendar view' : undefined}
+          />}
           {tab === 'registrations'
             ? canAction(path, 'create') && <button className="meetings-primary" disabled={!ready('events')} onClick={() => create('registration')}><FiPlus /> Register Participant</button>
             : createMenu}

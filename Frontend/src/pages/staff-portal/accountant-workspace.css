@@ -4,6 +4,31 @@
   min-width: 0;
   color: var(--text-primary);
 }
+.acct-workspace--dashboard { gap: 12px; }
+.acct-workspace--dashboard .acct-panel { padding: 16px; }
+.acct-workspace--dashboard .acct-panel__head { margin-bottom: 10px; }
+.acct-workspace--dashboard .acct-empty--compact { padding: 12px 10px; }
+.acct-workspace--dashboard .acct-dashboard-categories .acct-table th,
+.acct-workspace--dashboard .acct-dashboard-categories .acct-table td { padding: 6px 9px; }
+.acct-workspace--dashboard .acct-dashboard-categories .acct-table td strong { font-size: 12px; }
+.acct-workspace--dashboard .acct-dashboard-categories .acct-table td small { font-size: 10.5px; }
+#root .staff-portal-shell .acct-workspace--dashboard { gap: 8px !important; }
+#root .staff-portal-shell .acct-workspace--dashboard > .acct-office-banner { height: 132px !important; }
+#root .staff-portal-shell .acct-workspace--dashboard > .acct-office-banner .acct-office-banner__greeting h1 { font-size: 25px; }
+#root .staff-portal-shell .acct-workspace--dashboard > .acct-office-banner .acct-office-banner__greeting p { font-size: 13px; }
+#root .staff-portal-shell .acct-workspace--dashboard .acct-metrics { gap: 9px; }
+#root .staff-portal-shell .acct-workspace--dashboard .acct-metric { display: flex !important; flex-direction: row !important; align-items: center !important; height: auto !important; min-height: 82px; padding: 10px 12px; gap: 9px; }
+#root .staff-portal-shell .acct-workspace--dashboard .acct-metric__icon { flex-basis: 32px; width: 32px; height: 32px; }
+#root .staff-portal-shell .acct-workspace--dashboard .acct-metric__icon svg { width: 16px; height: 16px; }
+#root .staff-portal-shell .acct-workspace--dashboard .acct-metric strong { font-size: 19px; }
+#root .staff-portal-shell .acct-workspace--dashboard .acct-quick-actions { gap: 7px; }
+#root .staff-portal-shell .acct-workspace--dashboard .acct-quick-actions .acct-button { min-height: 34px; padding: 6px 10px; font-size: 12px; }
+#root .staff-portal-shell .acct-workspace--dashboard .acct-panel { padding: 12px; }
+#root .staff-portal-shell .acct-workspace--dashboard .acct-panel__head { margin-bottom: 7px; }
+#root .staff-portal-shell .acct-workspace--dashboard .acct-dashboard-categories .acct-table th,
+#root .staff-portal-shell .acct-workspace--dashboard .acct-dashboard-categories .acct-table td { padding: 4px 8px !important; }
+#root .staff-portal-shell .acct-workspace--dashboard .acct-dashboard-categories .acct-table td small { margin-top: 0; font-size: 10px; }
+#root .staff-portal-shell .acct-workspace--dashboard .acct-empty--compact { padding: 8px; }
 
 .acct-demo-banner {
   display: flex;
@@ -654,6 +679,11 @@
   background: var(--brand-solid, #5e5440);
   color: var(--text-on-dark, #fff);
   box-shadow: 0 1px 4px rgba(24, 21, 16, 0.16);
+}
+
+#root .staff-portal-shell .acct-workflow-tabs .acct-payroll-search {
+  flex: 1 1 280px;
+  min-width: 240px;
 }
 
 .acct-profile-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }

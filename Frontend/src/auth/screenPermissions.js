@@ -8,7 +8,7 @@ const granted = value => value === true || value === 1 || value === 'true' || va
 const workspaceScreens = {
   faculty: ['dashboard', 'students', 'subjects', 'syllabus', 'attendance', 'my-attendance', 'assignments', 'marks', 'timetable', 'library', 'announcements', 'materials', 'leave', 'payslips', 'events', 'meetings', 'exams', 'notifications', 'profile'],
   student: ['dashboard', 'profile', 'subjects', 'electives', 'syllabus', 'attendance', 'results', 'timetable', 'materials', 'fees', 'notifications', 'assignments', 'exams', 'library', 'messages', 'settings', 'placements', 'placement-training-resources'],
-  staff: ['dashboard', 'profile', 'my-profile', 'attendance', 'my-attendance', 'leave', 'duty-roster', 'tasks', 'notices', 'notifications', 'meetings-events', 'documents', 'payroll', 'my-payroll', 'my-laboratories', 'lab-timetable', 'equipment-inventory', 'maintenance-requests', 'stock-management', 'practical-support', 'safety-inspection', 'laboratory-operations', 'student-accounts', 'staff-accounts', 'fee-collection', 'pending-fees', 'payment-receipts', 'student-ledger', 'fee-structures', 'payment-plans', 'scholarships', 'refunds', 'expenses', 'procurement', 'vendors', 'staff-claims', 'budgets', 'general-ledger', 'trial-balance', 'funds-grants', 'utilization-certificates', 'cashbook', 'investments', 'reconciliation', 'tax-compliance', 'financial-statements', 'income-expenditure', 'balance-sheet', 'cash-flow', 'audit-findings', 'asset-register', 'fee-reports', 'attendance-leave'],
+  staff: ['dashboard', 'profile', 'my-profile', 'attendance', 'my-attendance', 'leave', 'duty-roster', 'tasks', 'notices', 'notifications', 'meetings-events', 'documents', 'payroll', 'my-payroll', 'my-laboratories', 'lab-timetable', 'equipment-inventory', 'maintenance-requests', 'stock-management', 'practical-support', 'safety-inspection', 'laboratory-operations', 'hod-inventory', 'student-accounts', 'staff-accounts', 'fee-collection', 'pending-fees', 'payment-receipts', 'student-ledger', 'fee-structures', 'payment-plans', 'scholarships', 'refunds', 'expenses', 'procurement', 'vendors', 'staff-claims', 'budgets', 'general-ledger', 'trial-balance', 'funds-grants', 'utilization-certificates', 'cashbook', 'investments', 'reconciliation', 'tax-compliance', 'financial-statements', 'income-expenditure', 'balance-sheet', 'cash-flow', 'audit-findings', 'asset-register', 'fee-reports', 'attendance-leave'],
 }
 
 export function isPersonalWorkspace(path, role) {
@@ -126,8 +126,12 @@ export function permissionModuleForScreen(path) {
   return portal ? portalModules[portal[2] || 'dashboard'] || null : findModuleForPath(path)?.permission?.module || null
 }
 export function canViewScreen(path, role, permissions = {}, access = {}) {
-  if (!['admin', 'super_admin', 'faculty', 'student', 'staff'].includes(role)) return false
+  if (!['admin', 'super_admin', 'faculty', 'student', 'staff', 'canteen_manager', 'canteen_cashier', 'cashier', 'canteen_chef', 'canteen_staff'].includes(role)) return false
   const pathname = String(path).split(/[?#]/)[0].replace(/\/+$/, '')
+  if (pathname.startsWith('/admin-dashboard/canteen') || pathname.startsWith('/canteen-manager')) {
+    if (role === 'admin' && access?.isCollegeAdmin === true) return true
+    return hasModuleAction({ ...access, permissions }, 'canteen-dashboard')
+  }
   // Payslips is a faculty self-service screen. Its data endpoint is scoped to
   // the signed-in faculty member and must not depend on the admin payroll grant.
   if (role === 'faculty' && pathname === '/faculty-portal/payslips') return true

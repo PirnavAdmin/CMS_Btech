@@ -27,6 +27,7 @@ import ScreenPermissionBoundary from './auth/ScreenPermissionBoundary.jsx'
 import PortalRoute, { RoleDashboard, RoleAlias } from './components/portals/PortalRoute.jsx'
 import { facultyRouteByPath } from './features/faculty/routeConfig.js'
 import { getUserRole } from './auth/auth.js'
+import AdminCanteenRoutes from './pages/canteen/portals/AdminCanteenRoutes.jsx'
 const AcademicPortal = lazy(() => import('./pages/portals/AcademicPortal.jsx'))
 const StaffPortal = lazy(() => import('./pages/staff-portal/StaffPortal.jsx'))
 const PlacementCoordinatorPortal = lazy(() => import('./pages/placement/PlacementCoordinatorPortal.jsx'))
@@ -193,7 +194,9 @@ export default function App() {
             <Route path="/my-profile" element={<AccountProfileRoute />} />
           </Route>
           <Route path="/dashboard" element={<RoleDashboard />} />
-          <Route element={<PortalRoute roles={[ROLES.ADMIN]} permissionCheckedByChild />}>
+          <Route element={<PortalRoute roles={[ROLES.ADMIN, ROLES.STAFF, 'canteen_manager', 'canteen_cashier', 'cashier', 'canteen_chef', 'canteen_staff']} />}>
+            <Route path="/admin-dashboard/canteen/*" element={<ScreenPermissionBoundary><AdminCanteenRoutes /></ScreenPermissionBoundary>} />
+            <Route path="/canteen-manager/*" element={<ScreenPermissionBoundary><AdminCanteenRoutes managerPortal /></ScreenPermissionBoundary>} />
             <Route path="/admin/dashboard" element={<ScreenPermissionBoundary>{permissions => <Dashboard {...permissions} />}</ScreenPermissionBoundary>} />
           </Route>
           <Route element={<PortalRoute roles={[ROLES.SUPER_ADMIN]} permissionCheckedByChild />}>

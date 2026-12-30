@@ -27,7 +27,7 @@ const cachedStudentPhoto = () => {
   try { const key = studentPhotoCacheKey(); return key ? localStorage.getItem(key) || '' : '' }
   catch { return '' }
 }
-const DEFAULT_API_BASE_URL = 'https://uncrusted-kazuko-undeducted.ngrok-free.dev';
+const DEFAULT_API_BASE_URL = 'https://badly-creative-mary-stands.trycloudflare.com';
 // Results endpoints are optional until the institution's result service is integrated.
 export const RESULTS_API_ENABLED = String(import.meta.env.VITE_RESULTS_API_ENABLED || '').toLowerCase() === 'true'
 
@@ -626,6 +626,10 @@ const withQuery = (url, params = {}) => {
 }
 // Reuse authenticated transport in the campus and examination integrations.
 export { request as authenticatedRequest }
+export const studentPlacementsApi = {
+  overview: async () => dataResponse(await request(endpoint('/api/v1/student-portal/placements'))),
+  apply: async driveId => dataResponse(await request(endpoint(`/api/v1/student-portal/placements/drives/${requiredId(driveId, 'Drive ID')}/applications`), { method: 'POST' })),
+}
 export const platformLogoUrl = endpoint('/api/platform-branding/logo')
 export const platformLogoUpdated = 'platform-logo-updated'
 export const uploadPlatformLogo = async file => {
@@ -641,9 +645,9 @@ const listData = (response) => listResponse(response)
 
 export const campusApi = {
   status: async collegeId => request(withQuery(endpoint('/api/v1/campus-workspace/status'), { collegeId: requiredId(collegeId, 'College ID') })),
-  async list({ collegeId, isSuperAdmin, pageNumber, pageSize = 25, isActive, search }) {
+  async list({ collegeId, isSuperAdmin, pageNumber, pageSize = 25, isActive }) {
     const scope = requiredId(collegeId, 'College ID')
-    const params = { pageNumber, pageSize, isActive, search }
+    const params = { pageNumber, pageSize, isActive }
     const readCollegeDirectory = () => request(withQuery(endpoint('/api/v1/campuses'), { ...params, collegeId: scope }))
     let response
     if (isSuperAdmin) {
@@ -668,12 +672,6 @@ export const campusApi = {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(campus),
-  }),
-  update: (id, campus) => request(endpoint('/api/v1/campuses/' + requiredId(id, 'Campus ID')), {
-    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(campus),
-  }),
-  setActive: (id, isActive) => request(endpoint('/api/v1/campuses/' + requiredId(id, 'Campus ID') + '/status'), {
-    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ isActive }),
   }),
   assignExistingData: campusId => request(endpoint(`/api/v1/campuses/${encodeURIComponent(campusId)}/assign-existing-data`), { method: 'POST' }),
 }
@@ -2517,21 +2515,6 @@ export const facultyLeaveApi = {
   cancelOwnRequest: async leaveRequestId => facultyLeaveApi.cancelSelf(leaveRequestId),
 }
 const PLACEMENT_TRAINING_RESOURCES_URL = endpoint('/api/v1/placement-drive-papers')
-const studentPlacementsUrl = endpoint('/api/v1/student-portal/placements')
-export const studentPlacementsApi = {
-  overview: async () => {
-    const data = dataResponse(await request(studentPlacementsUrl, { cache: 'no-store' }))
-    if (!Array.isArray(data?.drives) || !Array.isArray(data?.applications)) {
-      throw new Error('The placement overview is incomplete. Please reload.')
-    }
-    return data
-  },
-  apply: async driveId => dataResponse(await request(
-    studentPlacementsUrl + '/drives/' + requiredId(driveId, 'Drive ID') + '/applications',
-    { method: 'POST' }
-  )),
-}
-
 export const placementTrainingResourcesApi = {
   list: async params => listData(await request(withQuery(PLACEMENT_TRAINING_RESOURCES_URL, params))),
   create: async form => dataResponse(await request(PLACEMENT_TRAINING_RESOURCES_URL, { method: 'POST', body: form })),
@@ -2591,7 +2574,7 @@ export const facultyPayrollApi = {
 }
 
 export const facultyMasterApi = {
-  getSemesters: async () => listData(await request(endpoint('/api/semester'))),
+  getSemesters: async params => listData(await request(withQuery(endpoint('/api/semester'), params))),
   getColleges: async () => listData(await request(endpoint('/api/v1/colleges'))),
   getSubjects: async params => listData(await request(withQuery(endpoint('/api/v1/subjects'), params))),
 }
@@ -2701,7 +2684,7 @@ export const roleApi = {
   getCollegePermissions: async (id, collegeId) => {
     const roleId = requiredId(id, 'Role ID')
     const scopeId = requiredId(collegeId, 'College ID')
-    const response = await request(withQuery(endpoint(`/api/v1/admin/roles/${roleId}/permissions`), { collegeId: scopeId }))
+    const response = await request(withQuery(endpoint(`/api/v1/access-governance/roles/${roleId}/permissions`), { collegeId: scopeId }))
     return response?.data ?? response
   },
   saveCollegePermissions: async (id, collegeId, permissions) => {
@@ -2709,7 +2692,10 @@ export const roleApi = {
     const scopeId = requiredId(collegeId, 'College ID')
     const numericScopeId = Number(scopeId)
     if (!Number.isSafeInteger(numericScopeId) || numericScopeId <= 0) throw new Error('College ID must be a positive number.')
-    return jsonRequest(endpoint(`/api/v1/admin/roles/${roleId}/permissions`), 'PUT', { collegeId: numericScopeId, permissions })
+    const permissionMap = Array.isArray(permissions)
+      ? Object.fromEntries(permissions.map(permission => [permission.moduleKey, { view: Boolean(permission.canView), create: Boolean(permission.canCreate), edit: Boolean(permission.canEdit), delete: Boolean(permission.canDelete), export: Boolean(permission.canExport) }]))
+      : permissions
+    return jsonRequest(endpoint(`/api/v1/access-governance/roles/${roleId}/permissions`), 'PUT', { collegeId: numericScopeId, permissions: permissionMap })
   },
   create: async (payload) => (await jsonRequest(API_ENDPOINTS.roles.create, 'POST', rolePayload(payload)))?.data,
   update: async (id, payload) => {

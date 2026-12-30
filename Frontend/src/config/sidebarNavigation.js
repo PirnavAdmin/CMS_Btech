@@ -26,6 +26,10 @@ export function sidebarEntries(modules = MODULE_REGISTRY) {
 
 // Sidebar visibility only. Existing route guards and backend checks remain authoritative.
 export function canDisplaySidebarEntry(entry, access, role, features) {
+  // Campus Canteen is an admin workspace protected by the route guard. Keep
+  // its navigation visible even when older access payloads do not yet include
+  // a dedicated canteen permission key.
+  if (entry.id === 'canteen_management' && ['admin', 'college_admin', 'collegeadmin'].includes(String(role || '').toLowerCase().replace(/[\s-]+/g, '_'))) return true
   if (!entry.roles?.includes(role) || !entry.permission?.module || entry.permission.action !== 'view') return false
   if (!access || typeof access !== 'object') return false
   const featureKey = entry.availability?.featureKey
