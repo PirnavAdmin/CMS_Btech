@@ -2684,7 +2684,7 @@ export const roleApi = {
   getCollegePermissions: async (id, collegeId) => {
     const roleId = requiredId(id, 'Role ID')
     const scopeId = requiredId(collegeId, 'College ID')
-    const response = await request(withQuery(endpoint(`/api/v1/admin/roles/${roleId}/permissions`), { collegeId: scopeId }))
+    const response = await request(withQuery(endpoint(`/api/v1/access-governance/roles/${roleId}/permissions`), { collegeId: scopeId }))
     return response?.data ?? response
   },
   saveCollegePermissions: async (id, collegeId, permissions) => {
@@ -2692,7 +2692,10 @@ export const roleApi = {
     const scopeId = requiredId(collegeId, 'College ID')
     const numericScopeId = Number(scopeId)
     if (!Number.isSafeInteger(numericScopeId) || numericScopeId <= 0) throw new Error('College ID must be a positive number.')
-    return jsonRequest(endpoint(`/api/v1/admin/roles/${roleId}/permissions`), 'PUT', { collegeId: numericScopeId, permissions })
+    const permissionMap = Array.isArray(permissions)
+      ? Object.fromEntries(permissions.map(permission => [permission.moduleKey, { view: Boolean(permission.canView), create: Boolean(permission.canCreate), edit: Boolean(permission.canEdit), delete: Boolean(permission.canDelete), export: Boolean(permission.canExport) }]))
+      : permissions
+    return jsonRequest(endpoint(`/api/v1/access-governance/roles/${roleId}/permissions`), 'PUT', { collegeId: numericScopeId, permissions: permissionMap })
   },
   create: async (payload) => (await jsonRequest(API_ENDPOINTS.roles.create, 'POST', rolePayload(payload)))?.data,
   update: async (id, payload) => {

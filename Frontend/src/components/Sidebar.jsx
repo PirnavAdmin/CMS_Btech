@@ -106,7 +106,15 @@ export default function Sidebar({ open = false, onClose = () => {}, collapsed = 
     if (platformMode) return [{ id: 'platform', label: 'Platform', items: PLATFORM_SIDEBAR_ENTRIES }]
     const modules = userRole === 'admin' ? MODULE_REGISTRY.map(entry => entry.id === 'academic_settings' ? { ...entry, navigation: true, label: 'Global Settings' } : entry) : MODULE_REGISTRY
     const source = status === 'error' || status === 'loading' ? unavailableNavigationGroups(userRole, modules) : navigationGroups({ role: userRole, access, selectedCollegeId, modules })
-    return userRole === 'admin' ? groupAdminWorkspaces(source) : source
+    const normalizedSidebarRole = String(userRole || '').toLowerCase().replace(/[\s-]+/g, '_')
+    const isCollegeAdmin = ['admin', 'college_admin', 'collegeadmin'].includes(normalizedSidebarRole)
+    if (!isCollegeAdmin) return source
+    const hasCanteen = source.some(section => section.items?.some(item => item.id === 'canteen_management'))
+    const canteen = modules.find(item => item.id === 'canteen_management')
+    const adminSource = !hasCanteen && canteen
+      ? [...source, { id: 'canteen', label: 'Campus Services', order: 80, items: [{ ...canteen, roles: [userRole] }] }]
+      : source
+    return groupAdminWorkspaces(adminSource)
   }, [platformMode, status, userRole, access, selectedCollegeId])
   const activeId = useMemo(() => {
     if (platformMode) return activeSidebarEntry(pathname, userRole, PLATFORM_SIDEBAR_ENTRIES)

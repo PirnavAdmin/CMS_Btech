@@ -54,11 +54,15 @@ export function RoleDashboard() {
   if (needsDesignationLookup && designationLookup === 'loading') return <main className="screen-access-loading" role="status" aria-busy="true"><span className="screen-access-loading__spinner" aria-hidden="true" />Loading your workspace...</main>
   if (isLibrarian()) return <Navigate to="/staff-portal/dashboard" replace />
   const placementDesignation = `${account?.getItem('btech-user-designation') || ''} ${account?.getItem('btech-user-assigned-role') || ''} ${getUserRoleDisplayName() || ''}`
+  if (role === 'staff' && /canteen\s*(manager|cashier|chef|staff)|cashier/i.test(placementDesignation)) {
+    return <Navigate to="/canteen-manager" replace />
+  }
   if (['faculty', 'staff'].includes(role) && /placement\s*(coordinator|officer)|training\s*(and|&)\s*placement|(?:^|[_\s-])t\s*&\s*p(?:[_\s-]|$)|(?:^|[_\s-])tpo(?:[_\s-]|$)/i.test(placementDesignation)) {
     return <Navigate to="/placement-coordinator/dashboard" replace />
   }
   if (role === 'admin') return isPortalPreview() ? <Navigate to="/user-access" replace /> : <Navigate to="/admin/dashboard" replace />
   if (role === 'super_admin') return <Navigate to="/superadmin/dashboard" replace />
+  if (['canteen_manager', 'canteen_cashier', 'cashier', 'canteen_chef', 'canteen_staff'].includes(role)) return <Navigate to="/canteen-manager" replace />
   if (!['faculty', 'student', 'staff'].includes(role)) {
     authDiagnostic('dashboard role unresolved', { role })
     return <Navigate to="/unauthorized" replace />

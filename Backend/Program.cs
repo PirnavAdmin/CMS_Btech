@@ -394,7 +394,29 @@ builder.Services
 // AUTHORIZATION
 // ============================================================
 
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+{
+    static bool HasRole(Microsoft.AspNetCore.Authorization.AuthorizationHandlerContext context, params string[] allowed)
+    {
+        var roles = context.User.Claims
+            .Where(c => c.Type == System.Security.Claims.ClaimTypes.Role || c.Type.Equals("role", StringComparison.OrdinalIgnoreCase))
+            .Select(c => c.Value.Trim().ToUpperInvariant().Replace("-", "_").Replace(" ", "_"));
+        return roles.Any(role => allowed.Contains(role, StringComparer.OrdinalIgnoreCase));
+    }
+
+    options.AddPolicy("RequireCanteenAdmin", policy => policy.RequireAuthenticatedUser().RequireAssertion(ctx =>
+        HasRole(ctx, "ADMIN", "COLLEGE_ADMIN", "CANTEEN_MANAGER")));
+    options.AddPolicy("RequireStrictCanteenAdmin", policy => policy.RequireAuthenticatedUser().RequireAssertion(ctx =>
+        HasRole(ctx, "ADMIN", "COLLEGE_ADMIN", "CANTEEN_MANAGER")));
+    options.AddPolicy("RequireCanteenMenuAccess", policy => policy.RequireAuthenticatedUser().RequireAssertion(ctx =>
+        HasRole(ctx, "ADMIN", "COLLEGE_ADMIN", "CANTEEN_MANAGER", "CANTEEN_STAFF")));
+    options.AddPolicy("RequireCanteenStaffOrAdmin", policy => policy.RequireAuthenticatedUser().RequireAssertion(ctx =>
+        HasRole(ctx, "ADMIN", "COLLEGE_ADMIN", "CANTEEN_MANAGER", "CANTEEN_STAFF", "CASHIER")));
+    options.AddPolicy("RequireCanteenCashierOrAdmin", policy => policy.RequireAuthenticatedUser().RequireAssertion(ctx =>
+        HasRole(ctx, "ADMIN", "COLLEGE_ADMIN", "CANTEEN_MANAGER", "CASHIER")));
+    options.AddPolicy("RequireCanteenReportsAccess", policy => policy.RequireAuthenticatedUser().RequireAssertion(ctx =>
+        HasRole(ctx, "ADMIN", "COLLEGE_ADMIN", "CANTEEN_MANAGER", "CASHIER")));
+});
 
 
 // ============================================================

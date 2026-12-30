@@ -126,8 +126,12 @@ export function permissionModuleForScreen(path) {
   return portal ? portalModules[portal[2] || 'dashboard'] || null : findModuleForPath(path)?.permission?.module || null
 }
 export function canViewScreen(path, role, permissions = {}, access = {}) {
-  if (!['admin', 'super_admin', 'faculty', 'student', 'staff'].includes(role)) return false
+  if (!['admin', 'super_admin', 'faculty', 'student', 'staff', 'canteen_manager', 'canteen_cashier', 'cashier', 'canteen_chef', 'canteen_staff'].includes(role)) return false
   const pathname = String(path).split(/[?#]/)[0].replace(/\/+$/, '')
+  if (pathname.startsWith('/admin-dashboard/canteen') || pathname.startsWith('/canteen-manager')) {
+    if (role === 'admin' && access?.isCollegeAdmin === true) return true
+    return hasModuleAction({ ...access, permissions }, 'canteen-dashboard')
+  }
   // Payslips is a faculty self-service screen. Its data endpoint is scoped to
   // the signed-in faculty member and must not depend on the admin payroll grant.
   if (role === 'faculty' && pathname === '/faculty-portal/payslips') return true

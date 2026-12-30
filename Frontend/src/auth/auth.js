@@ -27,6 +27,7 @@ export function normalizeUserRole(role) {
 
   if (['super_admin', 'superadmin', 'super_administrator'].includes(normalizedRole)) return 'super_admin'
   if (['admin', 'administrator', 'college_admin', 'collegeadmin', 'college_administrator'].includes(normalizedRole)) return 'admin'
+  if (['canteen_manager', 'canteen_admin', 'canteen_cashier', 'cashier', 'canteen_chef', 'canteen_staff'].includes(normalizedRole)) return normalizedRole
   if (librarianLabel(rawRole)) return 'staff'
 
   if (/^college_[1-9]\d*_/.test(normalizedRole)) return 'staff'
