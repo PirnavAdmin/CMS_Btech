@@ -28,6 +28,6 @@ export function validateActivity(form, kind) {
   if (!errors.start && !errors.end && new Date(form.end) <= new Date(form.start)) errors.end = 'End must be after start.'
   if (kind === 'meeting' && form.start?.slice(0, 10) !== form.end?.slice(0, 10)) errors.end = 'Meetings must end on the same date.'
   if (kind === 'event' && form.capacity && (!Number.isInteger(Number(form.capacity)) || Number(form.capacity) < 1)) errors.capacity = 'Enter a positive whole number.'
-  if (kind === 'event' && form.deadline && (!Number.isFinite(new Date(form.deadline).getTime()) || new Date(form.deadline) > new Date(form.start))) errors.deadline = 'Registration must close before the event starts.'
+  if (kind === 'event' && form.deadline && (!Number.isFinite(new Date(form.deadline).getTime()) || new Date(form.deadline) > new Date(form.start))) errors.deadline = 'Choose a deadline at or before the event start time.'
   return errors
 }

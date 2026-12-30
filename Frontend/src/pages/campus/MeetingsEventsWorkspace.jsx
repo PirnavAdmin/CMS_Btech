@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { FiArrowDown, FiArrowRight, FiArrowUp, FiBell, FiCalendar, FiCheckCircle, FiChevronDown, FiChevronLeft, FiChevronRight, FiFileText, FiFlag, FiMapPin, FiPlus, FiSearch, FiUpload, FiUsers, FiVideo, FiX } from 'react-icons/fi'
+import { useEffect, useId, useRef, useState } from 'react'
+import { FiAlertTriangle, FiArrowDown, FiArrowRight, FiArrowUp, FiBell, FiCalendar, FiCheckCircle, FiChevronDown, FiChevronLeft, FiChevronRight, FiFileText, FiFlag, FiMapPin, FiPlus, FiSearch, FiUpload, FiUsers, FiVideo, FiX } from 'react-icons/fi'
 import DashboardLayout from '../../layouts/DashboardLayout'
 import ViewDialog from '../../components/ViewDialog'
 import FilterPanel from '../../components/FilterPanel'
@@ -530,10 +530,24 @@ function Calendar({ date, onDate, view, days, items, onView }) {
   </div>
 }
 
-function ActivityEditor({ editor, onClose, onSave, busy: saving, departments, rooms, academics, people, events, registrations, lookupError, scope }) {
+function ActivityEditor({ editor, onClose: closeEditor, onSave, busy: saving, departments, rooms, academics, people, events, registrations, lookupError, scope }) {
   const { kind, old } = editor
   const [form, setForm] = useState(editor.form)
-  const [errors, setErrors] = useState({})
+  const [discardOpen, setDiscardOpen] = useState(false)
+  const keepEditing = useRef(null)
+  const descriptionId = useId()
+  const resumeEditing = () => setDiscardOpen(false)
+
+  function onClose() {
+    const hasChanges = kind === 'meeting' && !old &&
+      Object.keys(form).some(key => (form[key] ?? '') !== (editor.form[key] ?? ''))
+    if (hasChanges) return setDiscardOpen(true)
+    closeEditor()
+  }
+  const [submittedErrors, setErrors] = useState({})
+  const errors = kind === 'event'
+    ? { ...submittedErrors, deadline: validateActivity(form, kind).deadline }
+    : submittedErrors
   const [error, setError] = useState('')
   const [validationIssues, setValidationIssues] = useState([])
   const [examSchedules, setExamSchedules] = useState({ loading: false, error: '', rows: [] })
@@ -625,7 +639,8 @@ function ActivityEditor({ editor, onClose, onSave, busy: saving, departments, ro
       : kind === 'announcement'
         ? `${old ? 'Edit' : 'Publish'} Announcement / Holiday`
         : `${old ? 'Edit' : 'Create'} ${kind === 'event' ? 'Campus Event' : 'Meeting'}`
-  return <ViewDialog title={title} icon={kind === 'announcement' ? FiBell : FiCalendar} maxWidth="820px" className={`meetings-dialog${kind === 'announcement' ? ' meetings-dialog--announcement' : ''}`} busy={busy} showExport={false} onClose={onClose} footerContent={<><button disabled={busy} onClick={onClose}>Cancel</button><button className="meetings-primary" disabled={busy || Boolean(pdfError)} type="submit" form="meeting-event-form">{busy ? 'Saving…' : old ? 'Save Changes' : kind === 'meeting' ? 'Save Meeting' : kind === 'event' ? 'Create Event' : kind === 'announcement' ? 'Publish Announcement' : 'Save'}</button></>}>
+  return <>
+  <ViewDialog title={title} icon={kind === 'announcement' ? FiBell : FiCalendar} maxWidth="820px" className={`meetings-dialog${kind === 'announcement' ? ' meetings-dialog--announcement' : ''}`} busy={busy} showExport={false} onClose={onClose} footerContent={<><button disabled={busy} onClick={onClose}>Cancel</button><button className="meetings-primary" disabled={busy || Boolean(pdfError)} type="submit" form="meeting-event-form">{busy ? 'Saving…' : old ? 'Save Changes' : kind === 'meeting' ? 'Save Meeting' : kind === 'event' ? 'Create Event' : kind === 'announcement' ? 'Publish Announcement' : 'Save'}</button></>}>
     <form id="meeting-event-form" onSubmit={submit} className="meetings-form"><fieldset disabled={busy}>
       {['meeting', 'event'].includes(kind) && <>
         <div className="meetings-full">{field('title', `${kind === 'event' ? 'Event' : 'Meeting'} Title *`, { required: true, maxLength: kind === 'event' ? 200 : 250 })}</div>
@@ -634,7 +649,7 @@ function ActivityEditor({ editor, onClose, onSave, busy: saving, departments, ro
         {kind === 'event' && <label>Responsible Department<select value={form.departmentId || ''} onChange={event => set('departmentId', event.target.value)}><option value="">Select department</option>{departments.map(item => <option key={item.departmentId || item.id} value={item.departmentId || item.id}>{item.name || item.departmentName}</option>)}</select></label>}
         <label>Venue / Room<input list="meeting-rooms" value={form.venue || ''} maxLength={250} onChange={event => { const room = rooms.find(item => (item.roomName || item.roomNumber) === event.target.value); setForm(current => ({ ...current, venue: event.target.value, roomId: room?.roomId || room?.id || '' })) }} /><datalist id="meeting-rooms">{rooms.map(item => <option key={item.roomId || item.id} value={item.roomName || item.roomNumber} />)}</datalist></label>
         <label>Organizer / Chair<select value={form.organizerId || form.organizerUserId || ''} onChange={event => set(kind === 'meeting' ? 'organizerId' : 'organizerUserId', event.target.value)}><option value="">Select faculty / staff</option>{people.faculty.filter(item => item.userId).map(item => <option key={item.userId} value={item.userId}>{item.fullName || item.facultyName || item.name}</option>)}</select></label>
-        {kind === 'event' && <>{field('capacity', 'Maximum Capacity', { type: 'number', min: 1, step: 1 })}{field('deadline', 'Registration Deadline', { type: 'datetime-local', max: form.start })}</>}
+        {kind === 'event' && <>{field('capacity', 'Maximum Capacity', { type: 'number', min: 1, step: 1 })}{field('deadline', 'Registration Deadline', { type: 'datetime-local' })}</>}
         <label>Status<select value={form.status} onChange={event => set('status', event.target.value)}>{statusOptions[kind].map(item => <option key={item} value={item}>{label(item)}</option>)}</select></label>
         <label className="meetings-full">{kind === 'meeting' ? 'Agenda / Discussion Topics' : 'Event Description'}<textarea rows={3} maxLength={kind === 'meeting' ? 1000 : 16000} value={form[kind === 'meeting' ? 'agenda' : 'description'] || ''} onChange={event => set(kind === 'meeting' ? 'agenda' : 'description', event.target.value)} /></label>
       </>}
@@ -798,4 +813,22 @@ function ActivityEditor({ editor, onClose, onSave, busy: saving, departments, ro
       {kind === 'minute' && <>{field('title', 'Minutes Title', { maxLength: 250 })}<label className="meetings-full">Minutes *<textarea required rows={5} value={form.minutes || ''} onChange={event => set('minutes', event.target.value)} /></label></>}
     </fieldset>{lookupError && <p className="meetings-hint">{lookupError}</p>}{error && <p className="meetings-error" role="alert">{error}</p>}{validationIssues.length > 0 && <ul className="meetings-error" role="alert">{validationIssues.map((issue, index) => <li key={`${issue.code}-${index}`}>{issue.code === 'SCHEDULE_PERMISSION_CHECK' ? 'You do not have permission to create or edit meetings in this college.' : issue.message}</li>)}</ul>}</form>
   </ViewDialog>
+  {discardOpen && <ViewDialog
+    title="Discard meeting draft?"
+    role="alertdialog"
+    className="meeting-discard-dialog"
+    icon={FiAlertTriangle}
+    maxWidth="460px"
+    descriptionId={descriptionId}
+    initialFocusRef={keepEditing}
+    showExport={false}
+    onClose={resumeEditing}
+    footerContent={<>
+      <button ref={keepEditing} type="button" className="erp-btn erp-btn--secondary" onClick={resumeEditing}>Keep editing</button>
+      <button type="button" className="erp-btn erp-btn--danger" onClick={closeEditor}>Discard draft</button>
+    </>}
+  >
+    <p id={descriptionId}>The meeting details you entered will be lost. This cannot be undone.</p>
+  </ViewDialog>}
+  </>
 }

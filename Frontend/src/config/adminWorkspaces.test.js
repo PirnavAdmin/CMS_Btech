@@ -13,9 +13,9 @@ test('every existing admin destination belongs to a workspace', () => {
   const old = navigationGroups({ role: 'admin', access: { isSuperAdmin: true }, modules }).flatMap(group => group.items).flatMap(entry => entry.children.length ? entry.children : [entry])
   const next = grouped({ isSuperAdmin: true }).flatMap(group => group.items).filter(entry => !entry.unavailable).flatMap(entry => entry.children.length ? entry.children : [entry])
   const configurationRoutes = ['/college-institution-management', '/academic-year-management', '/rooms-management']
-  const expectedExisting = old.map(entry => entry.path).filter(path => !configurationRoutes.includes(path) && !path.startsWith('/fees'))
-  assert.deepEqual(new Set(next.map(entry => entry.path).filter(path => !path.startsWith('/fees/'))), new Set(expectedExisting))
-  for (const path of ['/fees/types', '/fees/structures', '/fees/students']) assert.ok(next.some(entry => entry.path === path))
+  const expectedExisting = old.map(entry => entry.path).filter(path => !configurationRoutes.includes(path) && !path.startsWith('/fees') && path !== '/faculty')
+  assert.deepEqual(new Set(next.map(entry => entry.path).filter(path => !path.startsWith('/fees/') && !path.startsWith('/faculty?'))), new Set(expectedExisting))
+  for (const path of ['/fees/types', '/fees/structures', '/fees/students', '/faculty?category=Teaching', '/faculty?category=Non-Teaching']) assert.ok(next.some(entry => entry.path === path))
   for (const path of configurationRoutes) assert.ok(MODULE_REGISTRY.some(entry => entry.path === path && entry.component))
 })
 test('Student Fees and its receipts route belong to Fee Management', () => {
@@ -64,4 +64,24 @@ test('Academic Configuration opens the directory directly and preserves room-onl
   const roomsOnly = grouped({ permissions: { rooms: { view: true } } })[0].items.find(entry => entry.id === 'workspace_academic')
   assert.equal(roomsOnly.path, '/rooms-management')
   assert.ok(!roomsOnly.aliases.includes('/section-management'))
+})
+
+test('Faculty & Staff sidebar lists Teaching Faculty, Non-Teaching Staff, Leave Management and Faculty Payroll', () => {
+  const facultyWorkspace = grouped({ isSuperAdmin: true })[0].items.find(entry => entry.id === 'workspace_faculty')
+  assert.deepEqual(
+    facultyWorkspace.children.map(child => ({ id: child.id, label: child.label, path: child.path })),
+    [
+      { id: 'faculty_teaching', label: 'Teaching Faculty', path: '/faculty?category=Teaching' },
+      { id: 'faculty_non_teaching', label: 'Non-Teaching Staff', path: '/faculty?category=Non-Teaching' },
+      { id: 'faculty_leaves', label: 'Leave Management', path: '/faculty/leave-management' },
+      { id: 'faculty_payroll', label: 'Faculty Payroll', path: '/faculty/payroll' },
+    ],
+  )
+  assert.equal(activeSidebarChild(facultyWorkspace, '/faculty?category=Teaching'), 'faculty_teaching')
+  assert.equal(activeSidebarChild(facultyWorkspace, '/faculty?category=Non-Teaching'), 'faculty_non_teaching')
+  assert.equal(activeSidebarChild(facultyWorkspace, '/faculty/new?category=Non-Teaching'), 'faculty_non_teaching')
+  assert.equal(activeSidebarChild(facultyWorkspace, '/faculty/leave-management'), 'faculty_leaves')
+  assert.equal(activeSidebarChild(facultyWorkspace, '/faculty/payroll'), 'faculty_payroll')
+  const directoryOnly = grouped({ permissions: { faculty_directory: { view: true } } })[0].items.find(entry => entry.id === 'workspace_faculty')
+  assert.deepEqual(directoryOnly.children.map(child => child.id), ['faculty_teaching', 'faculty_non_teaching'])
 })

@@ -424,3 +424,13 @@
 @media (prefers-reduced-motion: reduce) {
   .meetings-workspace :is(button, tr, .filter-disclosure__chevron), .meetings-dialog button { transition: none; }
 }
+
+.meeting-discard-dialog .shared-view-dialog__icon-badge { background: var(--danger-soft); color: var(--danger); }
+.meeting-discard-dialog .shared-view-dialog__title { white-space: normal; line-height: 1.35; }
+.meeting-discard-dialog .shared-view-dialog__body p { margin: 0; color: var(--text-secondary); line-height: 1.55; }
+.meeting-discard-dialog > .shared-view-dialog__footer { justify-content: flex-end; flex-wrap: wrap; }
+.meeting-discard-dialog .shared-view-dialog__footer button { min-height: 44px; }
+.meeting-discard-dialog button:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; }
+@media (max-width: 480px) {
+  .meeting-discard-dialog > .shared-view-dialog__footer > button { flex: 1 1 auto; }
+}
