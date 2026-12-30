@@ -60,6 +60,7 @@ namespace BTech.DTOs.Profile
         [StringLength(10)]
         public string? PanNumber { get; set; }
         [StringLength(120)]
+        [RegularExpression(@"^$|^[A-Za-z][A-Za-z .&'-]{1,119}$", ErrorMessage = "Enter a valid bank name (letters only).")]
         public string? BankName { get; set; }
         [StringLength(60)]
         [RegularExpression(@"^$|^\d{9,18}$", ErrorMessage = "Enter a valid 9 to 18-digit bank account number.")]
