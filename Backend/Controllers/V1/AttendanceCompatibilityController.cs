@@ -147,8 +147,11 @@ public sealed class AttendanceCompatibilityController : ControllerBase
             var validStudents = await connection.QueryAsync<long>(@"
                 SELECT ssa.student_id FROM student_section_assignments ssa
                 WHERE ssa.section_id = @sectionId AND ssa.academic_year_id = @academicYearId AND ssa.status = 1
-                  AND ssa.student_id IN @studentIds;",
-                new { request.SectionId, request.AcademicYearId, studentIds = request.Records.Select(x => x.StudentId).ToArray() }, transaction);
+                  AND ssa.removed_at IS NULL AND ssa.student_id IN @studentIds
+                  AND (NOT EXISTS(SELECT 1 FROM subjects sub WHERE sub.subject_id=@subjectId AND UPPER(TRIM(sub.elective_type))='ELECTIVE')
+                    OR EXISTS(SELECT 1 FROM vw_elective_live_seats e WHERE e.college_id=@CollegeId AND e.student_id=ssa.student_id
+                        AND e.subject_id=@subjectId AND e.academic_year_id=@academicYearId AND e.semester_id=@semesterId));",
+                new { context.CollegeId, request.SectionId, request.AcademicYearId, request.SemesterId, subjectId, studentIds = request.Records.Select(x => x.StudentId).ToArray() }, transaction);
             var validSet = validStudents.ToHashSet();
             var invalid = request.Records.Select(x => x.StudentId).Where(id => !validSet.Contains(id)).Distinct().ToArray();
             if (invalid.Length > 0)

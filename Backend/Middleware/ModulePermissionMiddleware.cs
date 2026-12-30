@@ -173,9 +173,13 @@ public sealed class ModulePermissionMiddleware
             dependency = "active-roles/user_roles+roles";
             var rawRoleCodes = await connection.QueryAsync<string>(new CommandDefinition(rolesSql, new { userId }, cancellationToken: context.RequestAborted));
             var roleCodes = rawRoleCodes.Select(CanonicalRoleCode.Normalize).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var endpointController = context.GetEndpoint()?.Metadata.GetMetadata<Microsoft.AspNetCore.Mvc.Controllers.ControllerActionDescriptor>()
+                ?.ControllerTypeInfo.AsType();
             if (StaffWorkspace.Applies(roleCodes) && module == "inventory_management" &&
-                context.GetEndpoint()?.Metadata.GetMetadata<Microsoft.AspNetCore.Mvc.Controllers.ControllerActionDescriptor>()
-                    ?.ControllerTypeInfo.AsType() == typeof(BTech.Controllers.V1.InventoryFinanceController))
+                (endpointController == typeof(BTech.Controllers.V1.InventoryFinanceController) ||
+                 (HttpMethods.IsGet(context.Request.Method) &&
+                  endpointController == typeof(BTech.Controllers.V1.InventoryOperationsController) &&
+                  System.Text.RegularExpressions.Regex.IsMatch(path, @"^/api/v1/inventory/(?:vendors|purchase-orders(?:/\d+)?|goods-receipts(?:/\d+)?)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase))))
                 module = "fees";
             context.Items[ActiveRolesItem] = roleCodes;
             context.Items[SuperAdminItem] = roleCodes.Contains("SUPER_ADMIN");
@@ -294,9 +298,15 @@ public sealed class ModulePermissionMiddleware
             };
             // A college-scoped row overrides the global row for the same role/module.
             // This allows College Admin to grant/revoke only within their own college.
+            // Default only the student's own placement endpoints to view when
+            // no role policy exists. Explicit college/global denies still apply.
+            var studentPlacementView = module == "placement" && action == "view" &&
+                roleCodes.Contains("STUDENT") && IsStudentPlacementRequest(context.Request.Method, path);
             var permissionSql = $"""
                 SELECT COALESCE(MAX(CASE
                     WHEN scoped.role_permission_id IS NOT NULL THEN scoped.{column}
+                    WHEN @studentPlacementView=1 AND r.role_code='STUDENT'
+                         AND global_permission.role_permission_id IS NULL THEN 1
                     ELSE COALESCE(global_permission.{column},0)
                 END),0)
                 FROM user_roles ur
@@ -313,7 +323,7 @@ public sealed class ModulePermissionMiddleware
                   AND (r.college_id IS NULL OR r.college_id=@collegeId);
                 """;
             dependency = "role-permissions/permission_modules+role_permissions";
-            var granted = await connection.ExecuteScalarAsync<int>(new CommandDefinition(permissionSql, new { userId, module, collegeId }, cancellationToken: context.RequestAborted));
+            var granted = await connection.ExecuteScalarAsync<int>(new CommandDefinition(permissionSql, new { userId, module, collegeId, studentPlacementView }, cancellationToken: context.RequestAborted));
             dependency = "user-permissions/user_module_permissions";
             var userOverride = await connection.ExecuteScalarAsync<int?>(new CommandDefinition(
                 $"SELECT {column} FROM user_module_permissions WHERE user_id=@userId AND college_id=@collegeId AND module_key=@module",
@@ -389,6 +399,17 @@ public sealed class ModulePermissionMiddleware
                 granted = 1;
             if (roleCodes.Contains("LIBRARIAN") && module == "library")
                 granted = 1;
+            // Teaching and other employee self-service routes are actor-bound in the
+            // controller/service. Grant only the exact reads and response actions below;
+            // this does not grant meeting or leave management permissions.
+            if (!roleCodes.Contains("STUDENT") &&
+                module == "meetings_events" &&
+                IsEmployeeMeetingSelfService(context.Request))
+                granted = 1;
+            if (!roleCodes.Contains("STUDENT") &&
+                module == "faculty_leaves" &&
+                IsEmployeeLeaveSelfService(context.Request))
+                granted = 1;
             // Faculty mentoring is a self-service, college-scoped read endpoint.
             // It uses the faculty assignment scope in the stored procedure rather
             // than the placement administration permission matrix.
@@ -401,7 +422,6 @@ public sealed class ModulePermissionMiddleware
             // and ForeignRecordScopeFilter verifies ownership on detail reads, restricting
             // rows to the authenticated employee. Never grant payroll writes here.
             if (!roleCodes.Contains("STUDENT") &&
-                !roleCodes.Overlaps(new[] { "SUPER_ADMIN", "COLLEGE_ADMIN", "PRINCIPAL", "HOD" }) &&
                 module == "faculty_payroll" &&
                 HttpMethods.IsGet(context.Request.Method) &&
                 (path.Equals("/api/v1/faculty-payroll/payslips", StringComparison.OrdinalIgnoreCase) ||
@@ -505,6 +525,36 @@ public sealed class ModulePermissionMiddleware
             (HttpMethods.IsPut(method) && path.Equals("/api/v1/faculty-leave/self/cancel", StringComparison.OrdinalIgnoreCase));
     }
 
+    private static bool IsEmployeeMeetingSelfService(HttpRequest request)
+    {
+        var path = request.Path.Value ?? string.Empty;
+        if (HttpMethods.IsGet(request.Method))
+            return path.Equals("/api/v1/teaching-faculty/me/meetings", StringComparison.OrdinalIgnoreCase) ||
+                path.Equals("/api/v1/teaching-faculty/me/events", StringComparison.OrdinalIgnoreCase);
+        if (HttpMethods.IsPatch(request.Method))
+        {
+            const string prefix = "/api/v1/teaching-faculty/me/meetings/";
+            return path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) &&
+                path[prefix.Length..].EndsWith("/response", StringComparison.OrdinalIgnoreCase);
+        }
+        return false;
+    }
+
+    private static bool IsEmployeeLeaveSelfService(HttpRequest request)
+    {
+        var path = request.Path.Value ?? string.Empty;
+        var isSelf = string.Equals(request.Query["self"].ToString(), "true", StringComparison.OrdinalIgnoreCase);
+        if (HttpMethods.IsGet(request.Method))
+            return path.Equals("/api/v1/faculty-leave/requests", StringComparison.OrdinalIgnoreCase) ||
+                path.Equals("/api/v1/faculty-leave/balances", StringComparison.OrdinalIgnoreCase) ||
+                path.Equals("/api/v1/faculty-leave/types", StringComparison.OrdinalIgnoreCase) ||
+                path.Equals("/api/v1/faculty-leave/policies", StringComparison.OrdinalIgnoreCase);
+        if (HttpMethods.IsPost(request.Method))
+            return isSelf && path.Equals("/api/v1/faculty-leave/requests", StringComparison.OrdinalIgnoreCase);
+        return HttpMethods.IsPut(request.Method) &&
+            path.Equals("/api/v1/faculty-leave/self/cancel", StringComparison.OrdinalIgnoreCase);
+    }
+
     private static bool IsStudentPlacementRequest(string method, string path) =>
         (HttpMethods.IsGet(method) && path.Equals("/api/v1/student-portal/placements", StringComparison.OrdinalIgnoreCase)) ||
         (HttpMethods.IsPost(method) && IsStudentPlacementApplyPath(path)) ||
@@ -518,7 +568,7 @@ public sealed class ModulePermissionMiddleware
     private static string? ResolveModule(string path)
     {
         if (path.Equals("/api/v1/student-portal/placements", StringComparison.OrdinalIgnoreCase) ||
-            IsStudentPlacementApplyPath(path))
+            IsStudentPlacementApplyPath(path) || IsStudentPlacementResourcePath(path))
             return "placement";
         if (path.Equals("/api/v1/student-portal/examinations", StringComparison.OrdinalIgnoreCase))
             return "examinations";
@@ -668,7 +718,7 @@ public sealed class ModulePermissionMiddleware
     {
         // Self-service applications use the Placement view grant. The service
         // resolves the authenticated student's own record before saving.
-        if (HttpMethods.IsPost(method) && IsStudentPlacementApplyPath(path)) return "view";
+        if (IsStudentPlacementRequest(method, path)) return "view";
         if (path.Contains("export", StringComparison.OrdinalIgnoreCase) || path.Contains("download", StringComparison.OrdinalIgnoreCase)) return "export";
         var p = path.ToLowerInvariant();
         var assignmentPath = p.Split('/');

@@ -847,7 +847,7 @@ button:disabled, input:disabled, select:disabled, textarea:disabled { cursor: no
 /* Student names open the same details previously shown by the View action. */
 
 /* Normalize screen-level alerts across modules; compact field errors are excluded. */
-#root :is(div, section, aside, p)[role="alert"]:not(.cm-field-error):not(.field-error):not(.field-error-text):not(.validation-error):not(.sp-form-error):not(.fm-lop-confirm):not(.fm-reset-confirm):not(.workspace-context-select__sidebar-error) {
+#root :is(div, section, aside, p)[role="alert"]:not(.cm-field-error):not(.field-error):not(.field-error-text):not(.validation-error):not(.sp-form-error):not(.fm-lop-confirm):not(.fm-reset-confirm):not(.workspace-context-select__sidebar-error):not(.hod-loading) {
   box-sizing: border-box;
   border: 1px solid var(--screen-error-border) !important;
   border-left: 4px solid var(--screen-error-text) !important;
@@ -858,7 +858,7 @@ button:disabled, input:disabled, select:disabled, textarea:disabled { cursor: no
   overflow-wrap: anywhere;
 }
 
-#root :is(div, section, aside, p)[role="alert"]:not(.cm-field-error):not(.field-error):not(.field-error-text):not(.validation-error):not(.sp-form-error):not(.fm-lop-confirm):not(.fm-reset-confirm):not(.page-error-notice):not(.workspace-context-select__sidebar-error) > button {
+#root :is(div, section, aside, p)[role="alert"]:not(.cm-field-error):not(.field-error):not(.field-error-text):not(.validation-error):not(.sp-form-error):not(.fm-lop-confirm):not(.fm-reset-confirm):not(.page-error-notice):not(.workspace-context-select__sidebar-error):not(.hod-loading) > button {
   box-sizing: border-box;
   min-height: 36px;
   padding: 7px 14px;

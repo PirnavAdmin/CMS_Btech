@@ -41,6 +41,7 @@ beforeEach(() => {
     const method = options.method || 'GET'
     const body = options.body ? JSON.parse(options.body) : null
     if (method === 'GET') {
+      if (path === '/api/v1/placements/lookups') return response({ students: server.students })
       if (path === '/api/v1/students') return response(server.students)
       for (const [collection, records] of Object.entries(server)) {
         const endpoint = collection === 'offers' ? 'selections' : collection

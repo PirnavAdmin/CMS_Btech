@@ -5,7 +5,7 @@ import { Navigate } from 'react-router-dom'
 import DashboardLayout from '../../layouts/DashboardLayout'
 import { useAcademic } from '../../context/AcademicContext'
 import { selectedCollegeId as currentCollegeId } from '../../utils/collegeScope'
-import { getUserRole } from '../../auth/auth'
+import { getUserRole, getUserRoleDisplayName } from '../../auth/auth'
 import { showToast } from '../../utils/toast'
 import { backendWorkflow, loadBackendWorkflow } from '../../services/timetable/timetableBackendWorkflow'
 import { resolveMyFaculty, updateWeeklyRequirement } from '../../services/timetable/timetableWorkflowService'
@@ -29,7 +29,9 @@ export default function TimetableManagement() {
   const canManage = canAction('/timetable','create') || canAction('/timetable','edit')
   const { selectedCollegeId, selectedAcademicYearId, currentAcademicYear, selectedCollege, selectedCampus, loading: contextLoading } = useAcademic()
   const activeAcademicYearId = selectedAcademicYearId || currentAcademicYear?.id || currentAcademicYear?.academicYearId
-  const role = getUserRole(), admin = role === 'admin'
+  const role = getUserRole()
+  const hodAdmin = role === 'staff' && /\bHOD\b|head\s+of\s+department|department\s+head/i.test(getUserRoleDisplayName())
+  const admin = role === 'admin' || hodAdmin
   const [tab, setTab] = useState(admin ? 'dashboard' : 'faculty'), [data, setData] = useState(null)
   const [loading, setLoading] = useState(true), [busy, setBusy] = useState(false), [error, setError] = useState('')
   const [refreshPending, setRefreshPending] = useState(false)
@@ -55,7 +57,7 @@ export default function TimetableManagement() {
     setData(null); setError(''); setLoading(true); setRefreshPending(false)
     setTab(admin ? 'dashboard' : 'faculty'); setInitial(null); setBuilderKey(value => value + 1); setFacultyId(''); setFacultyDrawer(''); setFacultyError('')
     if (contextLoading) return
-    if (!['admin', 'faculty'].includes(role)) return
+    if (!admin && role !== 'faculty') return
     let cancelled = false
     Promise.resolve().then(refresh).then(async live => {
       if (role === 'faculty') {
@@ -64,7 +66,7 @@ export default function TimetableManagement() {
       }
     }).catch(reason => { if (!cancelled) { setError(reason.message); showToast(reason.message, 'error') } }).finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
-  }, [role, selectedCollegeId, selectedAcademicYearId, contextLoading, reloadAttempt])
+  }, [role, admin, selectedCollegeId, selectedAcademicYearId, contextLoading, reloadAttempt])
   useEffect(() => {
     if (tab !== 'dashboard' || !focusOverview.current) return
     focusOverview.current = false
@@ -114,7 +116,7 @@ export default function TimetableManagement() {
     catch (reason) { setError(reason.message); showToast(reason.message, 'error'); return null }
     finally { setBusy(false) }
   }
-  if (!['admin', 'faculty'].includes(role)) return <Navigate to="/unauthorized" replace />
+  if (!admin && role !== 'faculty') return <Navigate to="/unauthorized" replace />
   const sources = data?.sources
   const tables = data?.tables || []
   const entries = data ? decorateEntries(data.backend, sources) : []

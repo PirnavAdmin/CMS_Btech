@@ -1140,17 +1140,17 @@ a.staff-sidebar-user__profile:hover { transform: translateY(-1px); border-color:
   height: 24px;
 }
 
-#root .staff-portal-shell .sidebar-link--accountant-dashboard > svg { color: #16a34a; }
-#root .staff-portal-shell .sidebar-link--accountant-student-accounts > svg { color: #9333ea; }
-#root .staff-portal-shell .sidebar-link--accountant-staff-accounts > svg { color: #2563eb; }
-#root .staff-portal-shell .sidebar-link--accountant-expenses > svg { color: #0d9488; }
-#root .staff-portal-shell .sidebar-link--accountant-reconciliation > svg { color: #0891b2; }
-#root .staff-portal-shell .sidebar-link--accountant-cashbook > svg { color: #ea580c; }
-#root .staff-portal-shell .sidebar-link--accountant-tax-compliance > svg { color: #9333ea; }
-#root .staff-portal-shell .sidebar-link--accountant-financial-statements > svg { color: #2563eb; }
-#root .staff-portal-shell .sidebar-link--accountant-fee-reports > svg { color: #dc2626; }
-#root .staff-portal-shell .sidebar-link--accountant-attendance-leave > svg { color: #0891b2; }
-#root .staff-portal-shell .sidebar-link--accountant-staff-accounts.active > svg { color: #2563eb; }
+#root .staff-portal-shell .sidebar-link--accountant-dashboard > svg { color: var(--text-secondary, #5a5245); }
+#root .staff-portal-shell .sidebar-link--accountant-student-accounts > svg { color: var(--text-secondary, #5a5245); }
+#root .staff-portal-shell .sidebar-link--accountant-staff-accounts > svg { color: var(--text-secondary, #5a5245); }
+#root .staff-portal-shell .sidebar-link--accountant-expenses > svg { color: var(--text-secondary, #5a5245); }
+#root .staff-portal-shell .sidebar-link--accountant-reconciliation > svg { color: var(--text-secondary, #5a5245); }
+#root .staff-portal-shell .sidebar-link--accountant-cashbook > svg { color: var(--text-secondary, #5a5245); }
+#root .staff-portal-shell .sidebar-link--accountant-tax-compliance > svg { color: var(--text-secondary, #5a5245); }
+#root .staff-portal-shell .sidebar-link--accountant-financial-statements > svg { color: var(--text-secondary, #5a5245); }
+#root .staff-portal-shell .sidebar-link--accountant-fee-reports > svg { color: var(--text-secondary, #5a5245); }
+#root .staff-portal-shell .sidebar-link--accountant-attendance-leave > svg { color: var(--text-secondary, #5a5245); }
+#root .staff-portal-shell .sidebar-link--accountant-staff-accounts.active > svg { color: var(--brand, #5e5440); }
 
 #root .staff-portal-shell .sidebar-link:hover {
   background: color-mix(in srgb, #14b8a6 9%, var(--sidebar-bg));
@@ -1165,6 +1165,16 @@ a.staff-sidebar-user__profile:hover { transform: translateY(-1px); border-color:
 
 #root .staff-portal-shell .sidebar-link.active > svg {
   color: #0f766e;
+}
+
+#root .staff-portal-shell .accountant-sidebar .sidebar-link.active {
+  background: var(--brand-soft, #ebe6db);
+  color: var(--text-primary);
+  box-shadow: inset 3px 0 0 var(--brand, #5e5440);
+}
+
+#root .staff-portal-shell .accountant-sidebar .sidebar-link.active > svg {
+  color: var(--brand, #5e5440);
 }
 
 :root[data-theme="dark"] #root .staff-portal-shell .sidebar-link.active > svg {
@@ -2378,7 +2388,7 @@ a.staff-sidebar-user__profile:hover { transform: translateY(-1px); border-color:
   --staff-space-6: 24px;
   --sidebar-width: 260px;
   --header-height: 52px;
-  --staff-content-gutter: clamp(12px, 1vw, 16px);
+  --staff-content-gutter: clamp(10px, 0.7vw, 14px);
   --staff-section-gap: var(--staff-space-2);
   --staff-card-gap: var(--staff-space-2);
   --staff-control-gap: var(--staff-space-2);
@@ -2470,8 +2480,14 @@ a.staff-sidebar-user__profile:hover { transform: translateY(-1px); border-color:
 
 #root .staff-portal-shell .sidebar-section-items.is-expanded {
   max-height: 600px;
+  overflow: hidden;
   opacity: 1;
   visibility: visible;
+}
+
+#root .staff-portal-shell .sidebar-section-items--exam-workspaces.is-expanded {
+  max-height: none;
+  overflow: visible;
 }
 
 #root .staff-portal-shell .staff-exam-subgroup {
@@ -2520,8 +2536,20 @@ a.staff-sidebar-user__profile:hover { transform: translateY(-1px); border-color:
 }
 
 #root .staff-portal-shell .staff-exam-subgroup__items.is-expanded {
-  max-height: 500px;
+  max-height: none;
+  overflow: visible;
   opacity: 1;
+}
+
+#root .staff-portal-shell .staff-exam-subgroup__heading {
+  margin: 0;
+  padding: 8px 8px 4px 12px;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .7px;
+  text-transform: uppercase;
 }
 
 #root .staff-portal-shell .staff-exam-subgroup__items .sidebar-link {
@@ -2599,16 +2627,16 @@ a.staff-sidebar-user__profile:hover { transform: translateY(-1px); border-color:
   height: 24px;
   stroke-width: 1.8;
 }
-#root .staff-portal-shell .sidebar-link--accountant-dashboard > svg { color: #16a34a; }
-#root .staff-portal-shell .sidebar-link--accountant-student-accounts > svg { color: #9333ea; }
-#root .staff-portal-shell .sidebar-link--accountant-staff-accounts > svg { color: #2563eb; }
-#root .staff-portal-shell .sidebar-link--accountant-expenses > svg { color: #0d9488; }
-#root .staff-portal-shell .sidebar-link--accountant-cashbook > svg { color: #ea580c; }
-#root .staff-portal-shell .sidebar-link--accountant-reconciliation > svg { color: #0891b2; }
-#root .staff-portal-shell .sidebar-link--accountant-tax-compliance > svg { color: #9333ea; }
-#root .staff-portal-shell .sidebar-link--accountant-financial-statements > svg { color: #2563eb; }
-#root .staff-portal-shell .sidebar-link--accountant-fee-reports > svg { color: #dc2626; }
-#root .staff-portal-shell .sidebar-link--accountant-attendance-leave > svg { color: #0891b2; }
+#root .staff-portal-shell .sidebar-link--accountant-dashboard > svg { color: var(--text-secondary, #5a5245); }
+#root .staff-portal-shell .sidebar-link--accountant-student-accounts > svg { color: var(--text-secondary, #5a5245); }
+#root .staff-portal-shell .sidebar-link--accountant-staff-accounts > svg { color: var(--text-secondary, #5a5245); }
+#root .staff-portal-shell .sidebar-link--accountant-expenses > svg { color: var(--text-secondary, #5a5245); }
+#root .staff-portal-shell .sidebar-link--accountant-cashbook > svg { color: var(--text-secondary, #5a5245); }
+#root .staff-portal-shell .sidebar-link--accountant-reconciliation > svg { color: var(--text-secondary, #5a5245); }
+#root .staff-portal-shell .sidebar-link--accountant-tax-compliance > svg { color: var(--text-secondary, #5a5245); }
+#root .staff-portal-shell .sidebar-link--accountant-financial-statements > svg { color: var(--text-secondary, #5a5245); }
+#root .staff-portal-shell .sidebar-link--accountant-fee-reports > svg { color: var(--text-secondary, #5a5245); }
+#root .staff-portal-shell .sidebar-link--accountant-attendance-leave > svg { color: var(--text-secondary, #5a5245); }
 
 #root .staff-portal-shell .sidebar-link:is(:hover, .active) > svg {
   color: inherit;
@@ -2972,6 +3000,18 @@ a.staff-sidebar-user__profile:hover { transform: translateY(-1px); border-color:
 
 #root .staff-portal-shell .staff-portal-workspace.staff-portal-workspace--roster {
   padding-bottom: 8px;
+}
+
+/* Keep every staff module clear of the fixed sidebar edge. */
+#root .staff-portal-shell .staff-portal-workspace {
+  box-sizing: border-box;
+  padding-inline: clamp(10px, 0.7vw, 14px) !important;
+}
+
+@media (max-width: 650px) {
+  #root .staff-portal-shell .staff-portal-workspace {
+    padding-inline: 8px !important;
+  }
 }
 
 /* Compact Lab Assistant dashboard summary without changing its workflows. */

@@ -1,6 +1,13 @@
 import { isLabAssistantIdentity } from '../../auth/labAssistantRole.js'
 
 const PORTAL_CATALOG_META = {
+  placement: {
+    id: 'placement',
+    name: 'Placement',
+    category: 'Student Portal — Finance & Campus Services',
+    description: 'View published drives, apply when eligible, track personal applications and access training resources.',
+    viewOnly: true,
+  },
   dashboard: {
     id: 'dashboard',
     name: 'Dashboard',
@@ -151,6 +158,7 @@ export const STUDENT_PORTAL_MODULES = buildPortalList([
   { id: 'results', category: 'Student Portal — Academics', name: 'Grades & Results' },
   { id: 'fees', category: 'Student Portal — Finance & Campus Services', name: 'Fee Management' },
   { id: 'library', category: 'Student Portal — Finance & Campus Services', name: 'Library' },
+  { id: 'placement' },
 ])
 
 export const FACULTY_PORTAL_MODULES = buildPortalList([
@@ -234,6 +242,20 @@ export const LAB_ASSISTANT_PORTAL_MODULES = [
 
 export const modulePermissionKey = (module) => module.permissionKey || module.id
 
+const hodPortalKeys = ['dashboard', 'notifications', 'materials', 'examinations', 'my_profile', 'meetings_events']
+export function newHodPermissions() {
+  const grants = {}
+  for (const key of [...hodPortalKeys, 'colleges', 'academic_years', 'courses', 'branches', 'semesters',
+    'sections', 'subjects', 'syllabus_management', 'timetable', 'faculty_payroll', 'library']) {
+    grants[key] = { view: true, create: false, edit: false, delete: false, export: false }
+  }
+  for (const key of ['departments', 'faculty_directory', 'student_profiles', 'student_attendance',
+    'examinations', 'marks', 'materials', 'electives', 'faculty_attendance', 'faculty_leaves']) {
+    grants[key] = { view: true, create: true, edit: true, delete: false, export: false }
+  }
+  return grants
+}
+
 const normalizeRoleCode = (role) => String(role?.code || role?.roleCode || '').trim().toUpperCase().replace(/[\s-]+/g, '_').replace(/^COLLEGE_[1-9]\d*_/, '')
 
 export const resolvePortalScopeKey = (role) => {
@@ -258,6 +280,11 @@ export const resolvePortalScopeKey = (role) => {
 }
 
 export const getRoleEligibleModules = (role, catalog) => {
+  if (normalizeRoleCode(role) === 'HOD') {
+    const workspace = hodPortalKeys.filter(id => !catalog.some(item => item.id === id))
+      .map(id => ({ ...PORTAL_CATALOG_META[id], category: 'HOD Workspace' }))
+    return [...workspace, ...catalog]
+  }
   const scope = resolvePortalScopeKey(role)
   if (scope === 'student') return STUDENT_PORTAL_MODULES
   if (scope === 'faculty') return FACULTY_PORTAL_MODULES
@@ -335,7 +362,7 @@ export const buildPortalPresetPermissions = (presetName, visibleModules, fullCat
 
   if (presetName === 'full') {
     scopeModules.forEach((mod) => {
-      emptyAll[modulePermissionKey(mod)] = { view: true, create: true, edit: true, delete: true, export: true }
+      emptyAll[modulePermissionKey(mod)] = { view: true, create: !mod.viewOnly, edit: !mod.viewOnly, delete: !mod.viewOnly, export: !mod.viewOnly }
     })
     return emptyAll
   }
@@ -343,7 +370,7 @@ export const buildPortalPresetPermissions = (presetName, visibleModules, fullCat
   if (presetName === 'read') {
     scopeModules.forEach((mod) => {
       const key = modulePermissionKey(mod)
-      emptyAll[key] = { view: true, create: false, edit: false, delete: false, export: key !== 'lab_operations' }
+      emptyAll[key] = { view: true, create: false, edit: false, delete: false, export: !mod.viewOnly && key !== 'lab_operations' }
     })
     return emptyAll
   }

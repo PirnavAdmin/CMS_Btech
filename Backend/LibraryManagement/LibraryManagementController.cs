@@ -178,7 +178,7 @@ public sealed class LibraryManagementController : ControllerBase
     [HttpGet("my-issues")]
     public Task<IActionResult> MyIssues([FromQuery] long collegeId, [FromQuery] int page = 1, [FromQuery] int pageSize = 50) => Run("List faculty library issues", async () =>
     {
-        LibraryStore.Require(CollegeDataScope.HasRole(HttpContext, "FACULTY"), "This endpoint is available to faculty accounts only.", 403);
+        LibraryStore.Require(CollegeDataScope.HasRole(HttpContext, "FACULTY") || CollegeDataScope.HasRole(HttpContext, "HOD"), "This endpoint is available to faculty accounts only.", 403);
         var scopedCollegeId = College(collegeId);
         Page(page, pageSize);
         var faculty = await _store.Query("""
@@ -196,7 +196,7 @@ public sealed class LibraryManagementController : ControllerBase
     {
         var scopedCollegeId = College(collegeId);
         Page(page, pageSize);
-        LibraryStore.Require(CollegeDataScope.HasRole(HttpContext, "FACULTY"), "This endpoint is available to faculty accounts only.", 403);
+        LibraryStore.Require(CollegeDataScope.HasRole(HttpContext, "FACULTY") || CollegeDataScope.HasRole(HttpContext, "HOD"), "This endpoint is available to faculty accounts only.", 403);
         var faculty = await _store.Query("""
             SELECT faculty_id FROM faculty
             WHERE user_id=@userId AND college_id=@collegeId AND status=1 AND deleted_at IS NULL

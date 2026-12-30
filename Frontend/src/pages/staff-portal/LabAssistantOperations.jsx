@@ -41,6 +41,45 @@ const weekStart = value => {
 }
 const photoTypes = 'image/jpeg,image/png'
 const inspectionResults = ['Safe', 'Issue Found', 'Not Applicable']
+const simpleChecklistLabels = {
+  'Electrical switches and sockets condition': 'Switches and sockets',
+  'Electrical wiring condition': 'Wiring',
+  'UPS and power connections': 'UPS and power connections',
+  'Power distribution board condition': 'Power board',
+  'Computer systems working condition': 'Computers',
+  'Monitor and CPU connections': 'Monitor and CPU connections',
+  'Power cables condition': 'Power cables',
+  'Equipment ventilation': 'Equipment ventilation',
+  'Equipment overheating': 'Equipment overheating',
+  'Fire extinguisher availability': 'Fire extinguisher is available',
+  'Fire extinguisher expiry date': 'Fire extinguisher expiry date',
+  'Emergency exits accessibility': 'Emergency exits are clear',
+  'First-aid kit availability': 'First-aid kit is available',
+  'Emergency safety instructions': 'Emergency instructions',
+  'Laboratory cleanliness': 'Lab is clean',
+  'Air conditioning and ventilation': 'Air and ventilation',
+  'Lighting condition': 'Lights',
+  'Floor safety and cleanliness': 'Floor is clean and safe',
+  'Safety instructions displayed': 'Safety instructions are displayed',
+  'Restricted electrical panel access': 'Electrical panel is secured',
+  'Clear laboratory walkways': 'Walkways are clear',
+  'Chemical storage and container labels': 'Chemicals are stored and labeled',
+  'Personal protective equipment availability': 'Safety gear is available',
+  'Fume hood and ventilation condition': 'Fume hood and ventilation',
+  'Chemical spill kit availability': 'Chemical spill kit is available',
+  'Chemical waste disposal': 'Chemical waste is disposed safely',
+  'Experimental apparatus condition': 'Experiment equipment',
+  'Moving parts and guards': 'Moving parts are guarded',
+  'Electrical experiment connections': 'Electrical connections',
+  'Secure experimental setup': 'Experiment setup is secure',
+  'Equipment calibration labels': 'Equipment calibration labels',
+  'Electrical equipment condition': 'Electrical equipment',
+  'Circuit connections and insulation': 'Circuit connections and insulation',
+  'Bench power supply condition': 'Bench power supply',
+  'Soldering station safety': 'Soldering station safety',
+  'Component storage and handling': 'Components are stored safely',
+}
+const simpleChecklistLabel = item => simpleChecklistLabels[item] || item
 export const safetyChecklist = [
   { category: 'Electrical Safety', labs: ['computer', 'electronics', 'physics', 'chemistry', 'general'], items: ['Electrical switches and sockets condition', 'Electrical wiring condition', 'UPS and power connections', 'Power distribution board condition'] },
   { category: 'Equipment Safety', labs: ['computer', 'electronics', 'physics', 'chemistry', 'general'], items: ['Computer systems working condition', 'Monitor and CPU connections', 'Power cables condition', 'Equipment ventilation', 'Equipment overheating'] },
@@ -698,7 +737,7 @@ function LabAssistantWorkspace({ screen, employee }) {
           ['Inspections with critical issues', recentInspections.filter(row => /critical/i.test(row.status || '')).length, 'red'],
           ['Assigned laboratories', workspace.laboratories.length, 'teal'],
         ]} />
-        <p className="la-info-note" role="note">Checklist items are configured for each laboratory type. Mark every item before submitting; observations are required for reported issues. Photo evidence is attached to the inspection.</p>
+        <p className="la-info-note" role="note">Check each item. Choose “Issue Found” and add a note if something needs fixing. You can attach a photo.</p>
         <form className="la-card la-records la-inspection-form" onSubmit={submitInspection}>
           <header className="la-records-header la-inspection-header"><div><h2>Laboratory safety checklist</h2><p>Inspection date: {displayDate(today)} · Inspector: {employee?.name || 'Signed-in staff member'}</p></div>
             <label className="la-filter">Laboratory <select required value={inspectionLab} onChange={event => { setInspectionLab(event.target.value); setInspectionDraft({}) }}>
@@ -707,22 +746,22 @@ function LabAssistantWorkspace({ screen, employee }) {
             <label className="la-filter">Frequency <select value={inspectionPeriod} onChange={event => setInspectionPeriod(event.target.value)}><option>Daily</option><option>Weekly</option><option>Monthly</option></select></label>
             <button className="la-button" type="submit" disabled={controlsDisabled || !checklist.length}>{busy ? 'Submitting…' : 'Submit inspection'}</button>
           </header>
-          <p className="la-inspection-frequency-note">The backend currently accepts Daily or Monthly submissions only.</p>
-          {!!checklist.length && <p className="la-inspection-frequency-note">{checklist.filter(item => inspectionDraft[item.id]?.result).length} completed · {checklist.filter(item => !inspectionDraft[item.id]?.result).length} pending</p>}
-          <div className="la-table-wrap"><table className="la-table"><thead><tr><th>Safety item</th><th>Result</th><th>Observation</th></tr></thead>
+          <p className="la-inspection-frequency-note">Choose Daily or Monthly.</p>
+          {!!checklist.length && <p className="la-inspection-frequency-note">{checklist.filter(item => inspectionDraft[item.id]?.result).length} done · {checklist.filter(item => !inspectionDraft[item.id]?.result).length} left</p>}
+          <div className="la-table-wrap"><table className="la-table"><thead><tr><th>Check</th><th>Result</th><th>Notes</th></tr></thead>
             <tbody>{visibleChecklistEntries.map(({ category, item }, index) => {
                 const draft = inspectionDraft[item.id] || {}
                 const previousCategory = visibleChecklistEntries[index - 1]?.category
                 return <>{category !== previousCategory && <tr key={`${category}-heading`} className="la-inspection-category"><th colSpan="3">{category}</th></tr>}<tr key={item.id} className={draft.result === 'Issue Found' ? 'la-inspection-issue' : undefined}>
-                  <td>{item.item}</td><td>
-                    <select aria-label={`${item.item} result`} required value={draft.result || ''} onChange={event => setInspectionDraft(current => ({
+                  <td>{simpleChecklistLabel(item.item)}</td><td>
+                    <select aria-label={`${simpleChecklistLabel(item.item)} result`} required value={draft.result || ''} onChange={event => setInspectionDraft(current => ({
                       ...current,
                       [item.id]: { result: event.target.value, note: event.target.value === 'Issue Found' ? current[item.id]?.note || '' : '' },
                     }))}>
                       <option value="">Choose result</option>{inspectionResults.map(result => <option key={result}>{result}</option>)}
                     </select>
                   </td><td>{draft.result === 'Issue Found'
-                    ? <textarea aria-label={`${item.item} observation`} required maxLength={1000} value={draft.note || ''} onChange={event => setInspectionDraft(current => ({ ...current, [item.id]: { ...current[item.id], note: event.target.value } }))} placeholder="Describe the issue" />
+                    ? <textarea aria-label={`${simpleChecklistLabel(item.item)} notes`} required maxLength={1000} value={draft.note || ''} onChange={event => setInspectionDraft(current => ({ ...current, [item.id]: { ...current[item.id], note: event.target.value } }))} placeholder="What needs fixing?" />
                     : <span className="la-form-note">—</span>}</td>
                 </tr></>
               })}</tbody>

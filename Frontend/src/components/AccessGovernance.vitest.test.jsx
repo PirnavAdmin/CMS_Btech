@@ -917,3 +917,25 @@ test('granting and revoking Student Access updates the Student role Assigned Use
 })
 
 
+
+test('Student Placement View saves, reopens and cannot grant management actions', async () => {
+  accessGovernance.bootstrap.mockResolvedValue({ roles: [{ id: 41, name: 'Student', code: 'STUDENT', status: 'Active', permissions: { library: { view: true } } }], designations: [], staffAssignments: [] })
+  roleApi.update.mockResolvedValue({ id: 41 })
+  render(<RolesAndDesignations />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Configure Permissions' }))
+  const dialog = within(screen.getByRole('dialog', { name: 'Module Permissions' }))
+  const view = dialog.getByLabelText('Placement View')
+  expect(view.checked).toBe(false)
+  for (const action of ['Create', 'Edit', 'Delete', 'Export']) {
+    expect(dialog.getByLabelText('Placement ' + action).disabled).toBe(true)
+  }
+  fireEvent.click(view)
+  fireEvent.click(dialog.getByText('Save & Apply Permission Matrix'))
+  await waitFor(() => expect(roleApi.update).toHaveBeenCalledOnce())
+  const saved = JSON.parse(roleApi.update.mock.calls[0][1].permissions)
+  expect(saved.placement).toEqual({ view: true, create: false, edit: false, delete: false, export: false })
+  expect(saved.library.view).toBe(true)
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  fireEvent.click(screen.getByRole('button', { name: 'Configure Permissions' }))
+  expect(screen.getByLabelText('Placement View').checked).toBe(true)
+})

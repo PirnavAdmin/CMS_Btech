@@ -60,14 +60,17 @@ namespace BTech.DTOs.Profile
         [StringLength(10)]
         public string? PanNumber { get; set; }
         [StringLength(120)]
+        [RegularExpression(@"^$|^[A-Za-z][A-Za-z .&'-]{1,119}$", ErrorMessage = "Enter a valid bank name (letters only).")]
         public string? BankName { get; set; }
         [StringLength(60)]
+        [RegularExpression(@"^$|^\d{9,18}$", ErrorMessage = "Enter a valid 9 to 18-digit bank account number.")]
         public string? BankAccountNumber { get; set; }
         [StringLength(11)]
         public string? IfscCode { get; set; }
         [StringLength(40)]
         public string? UanNumber { get; set; }
         [StringLength(30)]
+        [RegularExpression(@"^$|^[A-Za-z0-9][A-Za-z0-9/-]{4,20}[A-Za-z0-9]$", ErrorMessage = "Enter a valid PF number (6 to 22 characters).")]
         public string? PfNumber { get; set; }
 
         // Alias for the current setup form; existing aboutMe clients keep working.

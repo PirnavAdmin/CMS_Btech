@@ -107,6 +107,8 @@ internal static class StaffWorkspace
         {
             ("GET", ["", "api", "v1", "inventory", "supplier-invoices" or "payment-requests" or "payments"]) => access.Fees,
             ("GET", ["", "api", "v1", "inventory", "supplier-invoices" or "payment-requests", var id]) => Id(id) && access.Fees,
+            ("GET", ["", "api", "v1", "inventory", "vendors" or "purchase-orders" or "goods-receipts"]) => access.Fees,
+            ("GET", ["", "api", "v1", "inventory", "purchase-orders" or "goods-receipts", var id]) => Id(id) && access.Fees,
             ("POST", ["", "api", "v1", "inventory", "supplier-invoices"]) => access.Create,
             ("POST", ["", "api", "v1", "inventory", "payment-requests"]) => access.RecordPayment,
             ("GET", ["", "api", "v1", "fee-accounting", "workflows"]) => access.Fees,

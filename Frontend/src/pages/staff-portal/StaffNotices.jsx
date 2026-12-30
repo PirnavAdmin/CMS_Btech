@@ -57,7 +57,7 @@ const noticeTone = notice => notice.isHoliday ? 'holiday'
   : notice.priority === 'High' ? 'urgent'
     : /laboratory|equipment|practical|stock/i.test(`${notice.category} ${notice.title}`) ? 'lab' : 'general'
 
-export default function StaffNotices() {
+export default function StaffNotices({ liveOnly = false }) {
   const [notices, setNotices] = useState([])
   const [showingSampleNotices, setShowingSampleNotices] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -75,7 +75,12 @@ export default function StaffNotices() {
     let active = true
     async function load() {
       if (!getAccessToken()) {
-        if (active) { setNotices(SAMPLE_NOTICES); setShowingSampleNotices(true); setLoading(false) }
+        if (active) {
+          setNotices(liveOnly ? [] : SAMPLE_NOTICES)
+          setShowingSampleNotices(!liveOnly)
+          setError(liveOnly ? 'Sign in again to load live announcements.' : '')
+          setLoading(false)
+        }
         return
       }
       setLoading(true)
@@ -88,14 +93,14 @@ export default function StaffNotices() {
         if (liveNotices.length) {
           setNotices(liveNotices)
         } else {
-          setNotices(SAMPLE_NOTICES)
-          setShowingSampleNotices(true)
+          setNotices(liveOnly ? [] : SAMPLE_NOTICES)
+          setShowingSampleNotices(!liveOnly)
         }
       } catch (err) {
         if (active) {
           setError(err?.message || 'Unable to load notices.')
-          setNotices(SAMPLE_NOTICES)
-          setShowingSampleNotices(true)
+          setNotices(liveOnly ? [] : SAMPLE_NOTICES)
+          setShowingSampleNotices(!liveOnly)
         }
       } finally {
         if (active) setLoading(false)
@@ -103,7 +108,7 @@ export default function StaffNotices() {
     }
     load()
     return () => { active = false }
-  }, [])
+  }, [liveOnly])
 
   const categories = useMemo(() => ['All', ...new Set(notices.map(n => n.category).filter(Boolean))], [notices])
 
