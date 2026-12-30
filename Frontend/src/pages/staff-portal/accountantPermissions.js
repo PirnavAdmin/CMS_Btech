@@ -1,4 +1,6 @@
 export function accountantRights(access, status, collegeId, preview) {
+  if (preview) return { fees: true, payroll: true, recordPayment: false, create: false, edit: false,
+    salaryCreate: false, salaryEdit: false, payrollExport: false, checkIn: false, checkOut: false }
   if (status !== 'ready' || preview || !/^accountant$/i.test(access?.staffDesignation || '') ||
       !access.roleCodes?.includes('NON_TEACHING') || access.roleCodes.includes('STUDENT') ||
       !Number.isSafeInteger(Number(collegeId)) || Number(collegeId) <= 0 ||

@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { Plus, RefreshCw } from 'lucide-react'
 import { accountantApi } from './accountantApi.js'
 import PaginatedTableRows from './PaginatedTableRows.jsx'
+import { accountantPreviewData } from './accountantPreviewData.js'
+import { isPortalPreview } from '../../auth/portalPreview.js'
 import './accountant-workspace.css'
 
 const money = value => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(Number(value) || 0)
@@ -18,6 +20,12 @@ export default function AccountantSalaryStructures({ rights }) {
   useEffect(() => {
     let active = true
     setLoading(true)
+    if (isPortalPreview()) {
+      setRows(accountantPreviewData.salaryStructures)
+      setError('')
+      setLoading(false)
+      return () => { active = false }
+    }
     accountantApi.salaryStructures({ includeInactive: true }).then(data => {
       if (active) { setRows(data); setError('') }
     }).catch(reason => { if (active) setError(reason?.message || 'Salary structures could not be loaded.') })

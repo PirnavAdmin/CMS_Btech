@@ -7,6 +7,7 @@ import HodElectives from './HodElectives.jsx'
 import PaginatedTableRows from './PaginatedTableRows.jsx'
 import { HodLibraryCatalog, HodMarksEntry, HodMyPayslips, HodMyTimetable, HodSyllabusLibrary, HodTeachingAssignments, HodTeachingMaterials, HodTeachingSubjects } from './HodTeachingModules.jsx'
 import { getUserCollegeId } from '../../auth/auth.js'
+import { isPortalPreview } from '../../auth/portalPreview.js'
 import NavigationIcon from '../../config/NavigationIcon.jsx'
 import hodDashboardImage from '../../assets/hod-dashboard-welcome-v2.png'
 import './hod-workspace.css'
@@ -49,6 +50,7 @@ export default function HodWorkspace({ screen = 'dashboard', identity = {} }) {
   const ScreenIcon = ({ dashboard: LayoutDashboard, 'hod-faculty-hub': Users, 'hod-electives': NotebookTabs, 'hod-faculty': Users, 'hod-workload': ChartNoAxesCombined, 'hod-elective-proposal': NotebookTabs, 'hod-elective-capacity': Users, 'hod-elective-submit': Send, 'hod-elective-principal-review': ShieldCheck, 'hod-elective-publish': Send, 'hod-elective-preferences': GraduationCap, 'hod-elective-allocation': ChartNoAxesCombined, 'hod-elective-results': ClipboardCheck, 'hod-approvals': ShieldCheck, 'hod-students': GraduationCap, 'hod-dept-attendance': CalendarCheck, 'hod-exam-coordination': Presentation, 'hod-communications': MessageSquareText, 'hod-subjects': NotebookTabs, 'hod-syllabus': BookOpenCheck, 'hod-attendance': CalendarCheck, 'hod-marks': ClipboardList, 'hod-exams': Presentation, 'hod-timetable': CalendarDays, 'hod-assignments': ClipboardCheck, 'hod-library': LibraryBig, 'hod-announcements': BellRing, 'hod-materials': BookMarked, 'hod-payslips': WalletCards, 'hod-academics': BookOpenCheck, 'hod-admin': FileOutput, 'hod-inventory': Package })[contentScreen] || LayoutDashboard
   const liveLabel = loadFailed ? 'Workspace unavailable' : isApiScreen ? 'College records' : 'Live data needed'
   return <main className={`hod-page${screen === 'dashboard' ? ' hod-page--dashboard' : ''}`}>
+    {isPortalPreview() && <p className="hod-help" role="status">Sample data preview · HOD changes do not reach college records.</p>}
     {screen !== 'dashboard' && screen !== 'hod-inventory' && <header className="hod-heading"><div className="hod-title-wrap"><span className="hod-title-icon">{screenIconModule ? <NavigationIcon moduleId={screenIconModule} icon={screenIconName} /> : <ScreenIcon size={22} />}</span><div><p className="hod-eyebrow">HOD WORKSPACE / {department.toUpperCase()}{screen === 'hod-faculty-hub' && moduleOption ? ' / FACULTY' : ''}</p><h1>{title}</h1><p>{selectedOption?.detail || (screen === 'hod-electives' ? 'Manage the elective workflow from proposal through result publication.' : screen === 'hod-faculty-hub' ? 'Coordinate teaching faculty, workload, reviews and department communication.' : 'Coordinate department teaching, review updates and send reports to administration.')}</p></div></div><div className="hod-heading-actions">{screen === 'hod-faculty-hub' && moduleOption && <button type="button" className="hod-module-back" onClick={() => setModuleOption('')}><ArrowLeft size={15} /> Back to Faculty</button>}<span className={`hod-live${loadFailed ? ' is-error' : ''}${!isApiScreen ? ' is-muted' : ''}`} role="status">{liveLabel}</span></div></header>}
     {screen === 'hod-inventory'
       ? <HodDepartmentInventory identity={identity} onErrorChange={setLoadFailed} />
@@ -103,6 +105,35 @@ function HodLiveModule({ screen, identity, department, onErrorChange }) {
   const load = useCallback(async () => {
     setState(current => ({ ...current, loading: true, error: '' }))
     onErrorChange?.(false)
+    if (isPortalPreview()) {
+      const faculty = [
+        { facultyId: 301, facultyName: 'Dr. Ananya Rao', facultyCode: 'FAC-0301', designation: 'Associate Professor', officialEmail: 'ananya.rao@example.edu', specialization: 'Data Systems', status: 1 },
+        { facultyId: 302, facultyName: 'Prof. Kiran Das', facultyCode: 'FAC-0302', designation: 'Assistant Professor', officialEmail: 'kiran.das@example.edu', specialization: 'Computer Networks', status: 1 },
+      ]
+      const students = [
+        { studentId: 501, studentName: 'Poorna Sai', studentCode: '26REC0503', courseName: 'B.Tech', branchName: 'Computer Science', status: 'Active' },
+        { studentId: 502, studentName: 'Bhavana Reddy', studentCode: '26REC0517', courseName: 'B.Tech', branchName: 'Electronics', status: 'Active' },
+      ]
+      const rows = screen === 'hod-dept-attendance' || screen === 'hod-attendance'
+        ? students.map((student, index) => ({ ...student, attendanceDate: new Date().toISOString().slice(0, 10), status: index ? 'Present' : 'Late', checkIn: index ? '08:42' : '09:06' }))
+        : screen === 'hod-exam-coordination' || screen === 'hod-exams'
+          ? [{ examId: 6201, examName: 'Mid Semester Examination', subjectName: 'Database Management Systems', sectionName: 'CSE-A', examDate: '2027-01-12', status: 'Scheduled' }, { examId: 6202, examName: 'Mid Semester Examination', subjectName: 'Computer Networks', sectionName: 'CSE-B', examDate: '2027-01-14', status: 'Scheduled' }]
+          : screen === 'hod-timetable' || screen === 'hod-faculty-timetable'
+            ? [{ id: 6301, facultyName: faculty[0].facultyName, subjectName: 'Database Management Systems', sectionName: 'CSE-A', day: 'Monday', startTime: '09:00', endTime: '10:00' }, { id: 6302, facultyName: faculty[1].facultyName, subjectName: 'Computer Networks', sectionName: 'CSE-B', day: 'Tuesday', startTime: '10:00', endTime: '11:00' }]
+            : []
+      const sample = screen === 'dashboard'
+        ? { dashboard: { facultyCount: 2, openRequests: 3, openReports: 1 }, faculty, reports: [{ id: 6401, reportCode: 'RPT-2026-004', title: 'Laboratory equipment review', status: 'In progress' }], requests: [{ id: 6402, topic: 'Update course materials', category: 'Academic', status: 'SUBMITTED' }] }
+        : screen === 'hod-faculty' || screen === 'hod-workload'
+          ? { faculty, requests: [{ id: 6402, topic: 'Update course materials', category: 'Academic', status: 'SUBMITTED' }], workloads: faculty.map(member => ({ member, workload: { assignedPeriods: 16, weeklyTarget: 18 } })) }
+          : screen === 'hod-admin' ? { reports: [{ id: 6401, reportCode: 'RPT-2026-004', title: 'Laboratory equipment review', status: 'In progress' }] }
+            : screen === 'hod-students' ? { students, followUps: [{ id: 6501, studentId: 501, studentName: 'Poorna Sai', note: 'Review attendance and discuss support options', dueDate: new Date().toISOString().slice(0, 10), closedAt: null }] }
+              : screen === 'hod-academics' || screen === 'hod-approvals' ? { reviews: [{ id: 6601, facultyName: faculty[0].facultyName, topic: 'Semester course plan', category: 'Teaching plan', status: 'SUBMITTED', response: 'Course plan and assessment dates are ready for review.' }], snapshot: [{ category: 'Teaching plan', total: 2, pending: 1, awaitingReview: 1, returned: 0, approved: 1 }] }
+                : screen === 'hod-faculty-leaves' ? { faculty, requests: [{ id: 6701, facultyId: 301, fullName: faculty[0].facultyName, employeeId: faculty[0].facultyCode, leaveTypeName: 'Casual Leave', from: new Date().toISOString().slice(0, 10), to: new Date().toISOString().slice(0, 10), days: 1, reason: 'Personal leave', status: 'PENDING' }], types: [{ id: 1, name: 'Casual Leave' }] }
+                  : { rows, faculty }
+      setMappedDepartmentId(scope.departmentId || 1)
+      setState({ loading: false, error: '', data: sample })
+      return
+    }
     try {
       // The authenticated HOD mapping in the API is authoritative; browser storage can be empty or stale.
       const mappings = hodRows(await hodApi.myDepartments())
@@ -152,7 +183,7 @@ function HodLiveModule({ screen, identity, department, onErrorChange }) {
     }
   }, [department, identity.departmentId, onErrorChange, scope.academicYearId, screen])
   useEffect(() => { void load() }, [load])
-  const mutate = async (event, action) => { event.preventDefault(); setBusy(true); setNotice(''); try { await action(); setNotice('Saved successfully.'); await load() } catch (error) { setNotice(error?.backendMessage || error?.message || 'Could not save this change.') } finally { setBusy(false) } }
+  const mutate = async (event, action) => { event.preventDefault(); if (isPortalPreview()) { setNotice('Preview only. This action does not update college records.'); return } setBusy(true); setNotice(''); try { await action(); setNotice('Saved successfully.'); await load() } catch (error) { setNotice(error?.backendMessage || error?.message || 'Could not save this change.') } finally { setBusy(false) } }
   const data = state.data || {}
   const title = ({ dashboard: 'Department overview', 'hod-faculty': 'Faculty coordination', 'hod-workload': 'Faculty workload', 'hod-students': 'Student advising', 'hod-dept-attendance': 'Department attendance', 'hod-attendance': 'Student attendance', 'hod-exam-coordination': 'Exam coordination', 'hod-exams': 'Exams', 'hod-academics': 'Academic review', 'hod-admin': 'Reports to Admin', 'hod-timetable': 'Department timetable', 'hod-faculty-timetable': 'Faculty timetable', 'hod-faculty-leaves': 'Faculty leave requests' })[screen]
   const dashboardMetrics = [

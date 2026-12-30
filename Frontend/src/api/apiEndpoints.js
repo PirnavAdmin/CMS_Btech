@@ -27,7 +27,7 @@ const cachedStudentPhoto = () => {
   try { const key = studentPhotoCacheKey(); return key ? localStorage.getItem(key) || '' : '' }
   catch { return '' }
 }
-const DEFAULT_API_BASE_URL = 'https://badly-creative-mary-stands.trycloudflare.com';
+const DEFAULT_API_BASE_URL = 'https://parent-lemon-excess-quarterly.trycloudflare.com';
 // Results endpoints are optional until the institution's result service is integrated.
 export const RESULTS_API_ENABLED = String(import.meta.env.VITE_RESULTS_API_ENABLED || '').toLowerCase() === 'true'
 
@@ -2521,6 +2521,15 @@ export const placementTrainingResourcesApi = {
   studentList: async params => listData(await request(withQuery(`${PLACEMENT_TRAINING_RESOURCES_URL}/student`, params))),
   download: id => blobRequest(`${PLACEMENT_TRAINING_RESOURCES_URL}/${requiredId(id, 'Resource ID')}/download`),
   studentDownload: id => blobRequest(`${PLACEMENT_TRAINING_RESOURCES_URL}/student/${requiredId(id, 'Resource ID')}/download`),
+}
+
+const STUDENT_PLACEMENTS_URL = endpoint('/api/v1/student-portal/placements')
+export const studentPlacementsApi = {
+  overview: async () => normalizeRecord(await request(STUDENT_PLACEMENTS_URL)),
+  apply: async driveId => normalizeRecord(await request(
+    `${STUDENT_PLACEMENTS_URL}/drives/${requiredId(driveId, 'Placement drive ID')}/applications`,
+    { method: 'POST' },
+  )),
 }
 
 export const facultyPayrollApi = {

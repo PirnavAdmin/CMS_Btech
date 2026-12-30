@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { CheckCircle2, CircleAlert, CreditCard, Eye, FileText, PackageCheck, Plus, RefreshCw, Search, X } from 'lucide-react'
 import { inventoryApi } from '../inventory/inventoryApi.js'
 import PaginatedTableRows from './PaginatedTableRows.jsx'
+import { accountantPreviewData } from './accountantPreviewData.js'
+import { isPortalPreview } from '../../auth/portalPreview.js'
 
 const money = value => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(Number(value) || 0)
 const dateText = value => {
@@ -86,6 +88,16 @@ export default function InventoryPayablesPanel({ rights = {}, collegeId, adminVi
     setLoading(true)
     setError('')
     setPoWarning('')
+    if (isPortalPreview()) {
+      setInvoices(accountantPreviewData.inventory.invoices)
+      setPaymentRequests(accountantPreviewData.inventory.paymentRequests)
+      setPayments(accountantPreviewData.inventory.payments)
+      setOrders(accountantPreviewData.inventory.orders)
+      setReceipts(accountantPreviewData.inventory.receipts)
+      setVendors(accountantPreviewData.inventory.vendors)
+      setLoading(false)
+      return
+    }
     const [invRes, payReqRes, payRes, poRes, grnRes, vendorRes] = await Promise.allSettled([
       inventoryApi.pages('supplier-invoices'),
       inventoryApi.pages('payment-requests'),
@@ -277,6 +289,10 @@ export default function InventoryPayablesPanel({ rights = {}, collegeId, adminVi
 
   const openInvoiceDetail = async row => {
     setError('')
+    if (isPortalPreview()) {
+      setDetailInvoice({ ...row, payments: accountantPreviewData.inventory.payments.filter(payment => payment.invoiceId === row.invoiceId) })
+      return
+    }
     try {
       const res = await inventoryApi.operation(`supplier-invoices/${row.invoiceId}`)
       setDetailInvoice(res)

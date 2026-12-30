@@ -3,6 +3,7 @@ import { FiBookOpen, FiCheck, FiEdit2, FiExternalLink, FiFileText, FiPlus, FiRef
 import { placementTrainingResourcesApi } from '../../api/apiEndpoints.js'
 import PaginatedTableRows from './PaginatedTableRows.jsx'
 import * as placementApi from '../../services/scopedModulesService.js'
+import { isPortalPreview } from '../../auth/portalPreview.js'
 import { useAcademic } from '../../context/AcademicContext.jsx'
 import { useScreenAccess } from '../../auth/ScreenAccess.jsx'
 import './placement-training-resources.css'
@@ -52,6 +53,17 @@ export default function PlacementTrainingResources() {
   const [formError, setFormError] = useState('')
 
   const load = useCallback(async () => {
+    if (isPortalPreview()) {
+      setLoading(false)
+      setError('')
+      setCompanies([{ id: 3201, companyId: 3201, name: 'Aster Technologies', companyName: 'Aster Technologies' }, { id: 3202, companyId: 3202, name: 'Northstar Systems', companyName: 'Northstar Systems' }])
+      setDrives([{ id: 3101, driveId: 3101, companyId: 3201, companyName: 'Aster Technologies', driveName: 'Graduate Engineer Hiring', jobTitle: 'Graduate Engineer Trainee' }])
+      setResources([
+        { resourceId: 3501, title: 'Graduate Engineer aptitude practice', companyId: 3201, companyName: 'Aster Technologies', driveId: 3101, driveName: 'Graduate Engineer Hiring', jobRole: 'Graduate Engineer Trainee', type: 'APTITUDE', visibility: 'ELIGIBLE_BRANCHES', description: 'Quantitative aptitude and logical reasoning practice set.', link: 'https://example.edu/placement/aptitude-practice', status: 'PUBLISHED' },
+        { resourceId: 3502, title: 'Technical interview preparation', companyId: 3202, companyName: 'Northstar Systems', driveName: 'Company resource', jobRole: 'Associate Developer', type: 'INTERVIEW_QUESTIONS', visibility: 'ALL_STUDENTS', description: 'Sample technical topics for student interview preparation.', link: 'https://example.edu/placement/interview-prep', status: 'DRAFT' },
+      ].filter(row => (!companyFilter || String(row.companyId) === String(companyFilter)) && (!typeFilter || row.type === typeFilter) && (!statusFilter || row.status === statusFilter) && `${row.title} ${row.companyName} ${row.jobRole}`.toLowerCase().includes(search.trim().toLowerCase())))
+      return
+    }
     if (!collegeId) { setLoading(false); return }
     setLoading(true); setError('')
     try {

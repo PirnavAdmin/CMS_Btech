@@ -3,6 +3,8 @@ import { Download, Eye, Printer } from 'lucide-react'
 import { FiSearch } from 'react-icons/fi'
 import { accountantApi as api } from './accountantApi.js'
 import PaginatedTableRows from './PaginatedTableRows.jsx'
+import { accountantPreviewData } from './accountantPreviewData.js'
+import { isPortalPreview } from '../../auth/portalPreview.js'
 
 const currency = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' })
 const actions = { create: 'New salary', edit: 'Edit draft', process: 'Process', hold: 'Hold',
@@ -42,6 +44,11 @@ export default function AccountantPayroll({ collegeId, rights, initialPayslips =
   useEffect(() => {
     let active = true
     if (!rights.payroll || !month) return
+    if (isPortalPreview()) {
+      const previewRows = accountantPreviewData.currentPayroll.filter(row => row.payrollMonth === month)
+      setResult({ scope, rows: payslips ? previewRows.filter(row => String(row.status).toUpperCase() === 'PAID') : previewRows })
+      return () => { active = false }
+    }
     const read = payslips ? api.payslips : api.payroll
     read({ month }).then(data => {
       if (!active) return
@@ -70,6 +77,10 @@ export default function AccountantPayroll({ collegeId, rights, initialPayslips =
   function open(action, row) {
     if (!month || !allowed(action, row, rights)) return
     run(async () => {
+      if (action === 'detail' && isPortalPreview()) {
+        setDialog({ action, row })
+        return
+      }
       if (action === 'create') setEmployees(await api.payrollEmployees())
       if (action === 'detail') {
         const details = await api.payrollDetail(row.payrollId)
@@ -152,16 +163,16 @@ export default function AccountantPayroll({ collegeId, rights, initialPayslips =
     .some(value => String(value || '').toLowerCase().includes(query.toLowerCase().trim())))
   const { action, row } = dialog || {}
   const message = error && <p role="alert" className="acct-toast">{error}</p>
-  return <section className="acct-panel">
-    <header className="acct-panel__head"><div><h2>{payslips ? 'Released payslips' : view === 'deductions' ? 'Tax & Salary Deductions' : 'Payroll register'}</h2>{view === 'deductions' && <p>Review payroll deductions for the selected month. Statutory calculations are not performed here.</p>}</div>
+  return <section className={`acct-panel ${view === 'deductions' ? 'acct-payroll-deductions' : ''}`}>
+    <header className="acct-panel__head"><div><h2>{payslips ? 'Payslips' : view === 'deductions' ? 'Tax & Salary Deductions' : 'Payroll'}</h2>{view === 'deductions' && <p>Review payroll deductions for the selected month. Statutory calculations are not performed here.</p>}</div>
       <label className="acct-field">Payroll month<input type="month" value={month} disabled={busy}
         onChange={e => { setMonth(e.target.value); setDialog(null); reload(); setNotice(''); setError('') }} /></label></header>
-    <div className="acct-workflow-tabs">
-      <button disabled={busy} onClick={() => { setPayslips(!payslips); setDialog(null); reload(); setError(''); setNotice('') }}>
-        {payslips ? 'Payroll register' : 'Released payslips'}</button>
-      {!payslips && rights.salaryCreate && <button disabled={!month || busy || loading} onClick={() => open('create')}>New salary</button>}
-      {rights.payrollExport && <button disabled={!month || busy} onClick={download}>Export released payslips</button>}
-      <button disabled={busy || loading} onClick={() => { setError(''); reload() }}>Refresh</button>
+    <div className={`acct-workflow-tabs acct-payroll-controls ${view === 'deductions' ? 'acct-payroll-controls--deductions' : ''}`}>
+      {view !== 'deductions' && <div className="acct-payroll-views" role="tablist" aria-label="Payroll views">
+        <button type="button" role="tab" aria-selected={!payslips} className={!payslips ? 'is-active' : ''} disabled={busy} onClick={() => { setPayslips(false); setDialog(null); reload(); setError(''); setNotice('') }}>Payroll</button>
+        <button type="button" role="tab" aria-selected={payslips} className={payslips ? 'is-active' : ''} disabled={busy} onClick={() => { setPayslips(true); setDialog(null); reload(); setError(''); setNotice('') }}>Payslips</button>
+      </div>}
+      {view !== 'deductions' && rights.payrollExport && <button disabled={!month || busy} onClick={download}>Export released payslips</button>}
       <div className="global-search acct-payroll-search">
         <FiSearch aria-hidden="true" />
         <input type="search" aria-label="Search payroll" placeholder="Search employee or payroll records..." value={query} onChange={e => setQuery(e.target.value)} />
