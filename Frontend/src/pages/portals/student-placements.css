@@ -5,6 +5,10 @@
 .sp-title-lockup h1 { margin:0; font-size:clamp(24px,2.4vw,32px); line-height:1.15; color:var(--sp-navy); }
 .sp-title-lockup p { margin:4px 0 0; color:var(--sp-muted); }
 .sp-primary-button,.sp-apply-button { display:inline-flex; align-items:center; justify-content:center; gap:8px; border:1px solid var(--sp-blue); background:var(--sp-blue); color:white; border-radius:8px; padding:10px 14px; font-weight:700; text-decoration:none; white-space:nowrap; }
+#root .portal-shell--student .portal-page.student-placements a.sp-primary-button,
+#root .portal-shell--student .portal-page.student-placements a.sp-primary-button:visited { color:var(--text-on-brand); background:var(--brand-solid); border-color:var(--brand-solid); }
+#root .portal-shell--student .portal-page.student-placements a.sp-primary-button:hover { color:var(--text-on-brand); background:var(--brand-solid-hover); border-color:var(--brand-solid-hover); }
+#root .portal-shell--student .portal-page.student-placements a.sp-primary-button:focus-visible { color:var(--text-on-brand); outline:3px solid var(--brand); outline-offset:2px; }
 .sp-feedback { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 14px; margin-bottom:14px; border:1px solid #f0c9c9; border-radius:10px; color:#8b2e35; background:#fff5f5; }
 .sp-feedback button { border:1px solid currentColor; border-radius:7px; background:white; padding:6px 10px; color:inherit; cursor:pointer; }
 .sp-metrics { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin-bottom:16px; }
@@ -21,6 +25,14 @@
 .sp-filters { display:grid; grid-template-columns:minmax(130px,1fr) minmax(115px,.7fr) minmax(115px,.7fr); gap:8px; margin-bottom:10px; }
 .sp-filters select,.sp-search { min-width:0; height:36px; border:1px solid var(--sp-line); border-radius:7px; background:#fff; color:#394766; font:inherit; font-size:12px; }
 .sp-filters select { padding:0 9px; }.sp-search { display:flex; align-items:center; gap:7px; padding:0 9px; color:#6b7892; }.sp-search input { min-width:0; width:100%; border:0; outline:0; font:inherit; background:transparent; color:inherit; }
+#root .portal-shell--student .portal-page.student-placements .sp-filters > :is(.sp-search, select) {
+  box-sizing: border-box;
+  width: 100%;
+  height: 44px;
+  min-height: 44px;
+  margin: 0;
+}
+#root .portal-shell--student .portal-page.student-placements .sp-filters > .sp-search input { height: 100%; min-height: 0; padding: 0; }
 .sp-table-wrap { width:100%; min-width:0; overflow-x:auto; }
 .sp-table-wrap table { width:100%; border-collapse:collapse; font-size:12px; text-align:left; }
 .sp-table-wrap th { padding:9px 8px; background:#edf3ff; color:#253554; font-size:11px; font-weight:700; white-space:nowrap; }

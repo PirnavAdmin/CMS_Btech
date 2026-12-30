@@ -32,6 +32,13 @@ export function groupAdminWorkspaces(groups) {
           { ...members[0], id: 'fee_structures', label: 'Fee Structure', path: '/fees/structures', aliases: [] },
           { ...members[0], id: 'workspace_student_fees', label: 'Student Fees', path: '/fees/students', aliases: ['/fees/accounts', '/fees/ledger', '/fees/collection', '/fees/concessions', '/fees/reimbursement', '/fees/management-quota'] },
         ]
+      : workspace.id === 'faculty'
+      ? children.flatMap(entry => entry.id === 'faculty_directory'
+          ? [
+              { ...entry, id: 'faculty_teaching', label: 'Teaching Faculty', path: '/faculty?category=Teaching', aliases: ['/faculty'] },
+              { ...entry, id: 'faculty_non_teaching', label: 'Non-Teaching Staff', icon: 'users', path: '/faculty?category=Non-Teaching', aliases: [] },
+            ]
+          : [entry])
       : children
     const spatialDirectory = workspace.id === 'academic'
       ? children.find(entry => entry.id === 'sections' || entry.id === 'rooms')

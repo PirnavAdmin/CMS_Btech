@@ -58,7 +58,9 @@ export default defineConfig(({ mode }) => {
     ],
   },
   resolve: {
-    alias: { '@': resolve(__dirname, 'src') },
+    alias: {
+      '@': resolve(process.cwd(), 'src'),
+    },
     dedupe: ['react', 'react-dom'],
   },
   optimizeDeps: {
