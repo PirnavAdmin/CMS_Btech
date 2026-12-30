@@ -397,12 +397,19 @@ function MyProfile({ layout: Layout = DashboardLayout, showLogout = false } = {}
     event.preventDefault(); const nextErrors = validate(editForm, addressOptional, minAge, resolvedStates); setErrors(nextErrors); if (saving) return; if (Object.keys(nextErrors).length) { const field = Object.keys(nextErrors)[0]; setFeedback({ type: 'error', message: `${profileFieldLabel(field)}: ${nextErrors[field]}` }); return }
     setSaving(true); setFeedback(null)
     try {
-      const savedProfile = await profileApi.updateProfile(editForm, { clearBlankAddresses: isCollegeAdmin })
-      const updatedProfile = await profileApi.getProfile()
-      const savedFields = ['fullName', 'email', 'mobile', 'collegeType', 'universityName', 'collegeEmail', 'collegeMobile', 'collegePhone', 'collegeAddressLine1', 'collegeAddressLine2', 'collegeCity', 'collegeDistrict', 'collegeState', 'collegeCountry', 'collegePincode', 'collegeWebsite', 'houseNumber', 'address', 'pincode', 'city', 'district', 'state', 'permanentHouseNumber', 'permanentAddress', 'permanentPincode', 'permanentCity', 'permanentDistrict', 'permanentState', 'aadhaarNumber', 'panNumber', 'bankName', 'bankAccountNumber', 'ifscCode', 'uanNumber', 'pfNumber']
-      const fieldsPersisted = savedFields.every((field) => String(updatedProfile[field] || '').trim() === String(editForm[field] || '').trim())
-      if (!fieldsPersisted) {
-        setFeedback({ type: 'error', message: 'Your profile could not be verified after saving. Please try again.' })
+      const savedProfile = await profileApi.updateProfile(editForm, { clearBlankAddresses: isCollegeAdmin, initialOrganization: isCollegeAdmin ? initialForm : undefined })
+      const updatedProfile = await profileApi.getProfile({ fresh: true })
+      const comparable = (field, value) => {
+        const text = String(value ?? '').trim().replace(/\r\n?/g, '\n')
+        if (field === 'dateOfBirth') return text.slice(0, 10)
+        if (['email', 'collegeEmail', 'panNumber', 'ifscCode'].includes(field)) return text.toUpperCase()
+        return text
+      }
+      const mismatches = Object.keys(initialForm).filter(field =>
+        field !== 'sameAsCurrentAddress' && editForm[field] !== initialForm[field] &&
+        comparable(field, updatedProfile[field]) !== comparable(field, editForm[field]))
+      if (mismatches.length) {
+        setFeedback({ type: 'error', message: `Could not confirm changes to ${mismatches.map(profileFieldLabel).join(', ')}. Please review these fields.` })
         return
       }
       const completion = updatedProfile.profileCompleted ?? savedProfile?.profileCompleted
