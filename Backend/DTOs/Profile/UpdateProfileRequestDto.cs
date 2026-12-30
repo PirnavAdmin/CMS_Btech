@@ -68,6 +68,7 @@ namespace BTech.DTOs.Profile
         [StringLength(40)]
         public string? UanNumber { get; set; }
         [StringLength(30)]
+        [RegularExpression(@"^$|^[A-Za-z0-9][A-Za-z0-9/-]{4,20}[A-Za-z0-9]$", ErrorMessage = "Enter a valid PF number (6 to 22 characters).")]
         public string? PfNumber { get; set; }
 
         // Alias for the current setup form; existing aboutMe clients keep working.
