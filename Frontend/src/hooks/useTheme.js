@@ -117,3 +117,10 @@ export function useTheme() {
 
   return { appearance, color, effectiveTheme, setAppearance, setColor, resetTheme }
 }
+
+export const setTheme = (appearance, color = defaultColor) => {
+  save(appearanceKey, appearance)
+  save(colorKey, normalizeThemeColor(color) || defaultColor)
+  applyTheme(appearance, normalizeThemeColor(color) || defaultColor)
+}
+export const syncUserTheme = () => applyTheme(getAppearance(), getColor())

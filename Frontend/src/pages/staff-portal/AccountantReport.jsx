@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react'
 import { accountantApi } from './accountantApi.js'
+import Pagination from '../../components/common/Pagination.jsx'
+import { accountantPreviewData } from './accountantPreviewData.js'
+import { isPortalPreview } from '../../auth/portalPreview.js'
 
 const money = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' })
 const timestamp = value => value?.replace('T', ' ').slice(0, 19)
@@ -29,6 +32,15 @@ export default function AccountantReport({ report }) {
   const key = [report, page, mode, refresh].join('/')
   useEffect(() => {
     let active = true
+    if (isPortalPreview()) {
+      const sampleRows = report === 'paymentReferences'
+        ? accountantPreviewData.history.filter(row => row.paymentMode === mode).map(row => ({ ...row, paymentDate: `${row.paymentDate}T10:30:00`, transactionReference: row.transactionReference }))
+        : [{ eventId: 'preview-audit-1', source: report === 'payrollAudit' ? 'Payroll' : 'Fee', recordCode: report === 'payrollAudit' ? 'PAY-2026-0412' : 'PAY-2026-0412', actorId: 'STF-1088', recordedAt: `${accountantPreviewData.payroll[0].payDate}T11:40:00`, eventType: 'PAYMENT_RECORDED', previousStatus: 'PENDING', currentStatus: 'PAID', revisionNo: 1, label: 'Invoice and payment receipt', documentType: 'Receipt', referenceCode: 'RCPT-2026-0412' }]
+      const start = (page - 1) * 25
+      const items = sampleRows.slice(start, start + 25)
+      setResult({ key, data: { items, page, pageSize: 25, totalCount: sampleRows.length, totalPages: Math.max(1, Math.ceil(sampleRows.length / 25)) } })
+      return () => { active = false }
+    }
     accountantApi[report]({ page, pageSize: 25, ...(payments ? { paymentMode: mode } : {}) })
       .then(data => { if (active) setResult({ key, data }) })
       .catch(() => { if (active) setResult({ key, failed: true }) })
@@ -50,11 +62,8 @@ export default function AccountantReport({ report }) {
           {Object.keys(fields).map(field => <td key={field}>{display(field, row[field])}</td>)}
         </tr>)}</tbody>
       </table></div>}
-    <div className="acct-actions">
-      <button type="button" className="acct-button acct-button--secondary" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</button>
-      {data && <span>Page {page} · {data.totalCount} records</span>}
-      <button type="button" className="acct-button acct-button--secondary" disabled={!data || page >= data.totalPages} onClick={() => setPage(page + 1)}>Next</button>
-      <button type="button" className="acct-button acct-button--secondary" onClick={() => setRefresh(refresh + 1)}>Refresh register</button>
-    </div>
+    {data && <Pagination currentPage={page} totalPages={data.totalPages} pageSize={25} onPageChange={setPage}
+      recordCount={data.totalCount} firstRecord={(page - 1) * 25 + 1} lastRecord={Math.min(page * 25, data.totalCount)} />}
+    <div className="acct-actions"><button type="button" className="acct-button acct-button--secondary" onClick={() => setRefresh(refresh + 1)}>Refresh register</button></div>
   </>
 }

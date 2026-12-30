@@ -24,7 +24,10 @@ export default function StaffDashboard() {
   const { canView } = useScreenAccess()
   const userName = identity.name || getAuthStorage()?.getItem('btech-user-name')?.trim() || 'Staff member'
   const isExamHead = isPortalPreview() || isExaminationHead(identity) || canView('/staff-portal/exam-management')
-  const [notices, setNotices] = useState(null)
+  const [notices, setNotices] = useState(() => isPortalPreview() ? [
+    { id: 'preview-notice-1', title: 'Monthly fee collection review', description: 'Review outstanding fee records and reconcile the latest UPI and bank transfer receipts.', date: new Date().toISOString(), category: 'Finance' },
+    { id: 'preview-notice-2', title: 'Laboratory safety register update', description: 'Confirm the latest equipment checks and attach supporting documents to the monthly register.', date: new Date(Date.now() - 86400000).toISOString(), category: 'Operations' },
+  ] : null)
 
   useEffect(() => {
     if (!getAccessToken() || isPortalPreview()) return undefined

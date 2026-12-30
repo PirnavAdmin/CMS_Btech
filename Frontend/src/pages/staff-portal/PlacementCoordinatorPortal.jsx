@@ -7,6 +7,8 @@ import * as api from '../../services/scopedModulesService'
 import { placementLpaHint, placementMoney } from '../../utils/placementWorkflow'
 import PlacementWorkspace from '../campus/PlacementWorkspace.jsx'
 import PlacementTrainingResources from './PlacementTrainingResources.jsx'
+import { isPortalPreview } from '../../auth/portalPreview.js'
+import PaginatedTableRows from './PaginatedTableRows.jsx'
 import './staff-leave.css'
 import './placement-coordinator.css'
 
@@ -16,6 +18,63 @@ const TAB_BY_SCREEN = {
   'placement-applications': 'applications',
   'placement-interviews': 'interviews',
   'placement-offers': 'offers',
+}
+
+const PLACEMENT_PREVIEW_RECORDS = {
+  'placement-drives': {
+    title: 'Recruitment drives', columns: ['Drive', 'Company', 'Role', 'Eligible students', 'Status'],
+    rows: [
+      ['DRV-2026-021', 'Aster Digital', 'Graduate Engineer Trainee', '42', 'Applications open'],
+      ['DRV-2026-018', 'Northstar Systems', 'Associate Software Engineer', '28', 'Shortlisting'],
+      ['DRV-2026-011', 'Vertex Manufacturing', 'Graduate Trainee', '16', 'Completed'],
+    ],
+  },
+  'placement-companies': {
+    title: 'Partner companies', columns: ['Company', 'Industry', 'Contact', 'Active drives', 'Status'],
+    rows: [
+      ['Aster Digital', 'Information Technology', 'recruiting@aster.example', '1', 'Active'],
+      ['Northstar Systems', 'Software Services', 'campus@northstar.example', '1', 'Active'],
+      ['Vertex Manufacturing', 'Engineering', 'talent@vertex.example', '1', 'Active'],
+    ],
+  },
+  'placement-applications': {
+    title: 'Student applications', columns: ['Student', 'Student ID', 'Drive', 'Applied on', 'Status'],
+    rows: [
+      ['Poorna Sai', '26REC0503', 'Aster Digital · DRV-2026-021', 'Dec 18, 2026', 'Shortlisted'],
+      ['Kiran Kumar', '26REC0524', 'Northstar Systems · DRV-2026-018', 'Dec 19, 2026', 'Under review'],
+      ['Ananya Reddy', '26REC0541', 'Aster Digital · DRV-2026-021', 'Dec 20, 2026', 'Applied'],
+    ],
+  },
+  'placement-interviews': {
+    title: 'Interview schedule', columns: ['Student', 'Company', 'Round', 'Scheduled', 'Status'],
+    rows: [
+      ['Poorna Sai', 'Aster Digital', 'Technical round', 'Jan 08, 2027 · 10:00 AM', 'Scheduled'],
+      ['Kiran Kumar', 'Northstar Systems', 'Online assessment', 'Jan 09, 2027 · 02:00 PM', 'Confirmed'],
+      ['Ananya Reddy', 'Aster Digital', 'HR discussion', 'Jan 10, 2027 · 11:30 AM', 'Pending'],
+    ],
+  },
+  'placement-offers': {
+    title: 'Placement offers', columns: ['Student', 'Company', 'Role', 'Package', 'Status'],
+    rows: [
+      ['Poorna Sai', 'Aster Digital', 'Graduate Engineer Trainee', '₹12.0 LPA', 'Accepted'],
+      ['Kiran Kumar', 'Northstar Systems', 'Associate Software Engineer', '₹8.4 LPA', 'Pending response'],
+      ['Ananya Reddy', 'Vertex Manufacturing', 'Graduate Trainee', '₹6.8 LPA', 'Accepted'],
+    ],
+  },
+}
+
+function PlacementSampleScreen({ screen }) {
+  const sample = PLACEMENT_PREVIEW_RECORDS[screen]
+  const [query, setQuery] = useState('')
+  const rows = sample.rows.filter(row => row.join(' ').toLowerCase().includes(query.trim().toLowerCase()))
+  return <main className="sl-root pc-dashboard pc-preview-screen">
+    <p className="sp-card" role="status">Sample placement data preview · Read-only records for checking the interface and filters.</p>
+    <section className="sp-card pc-preview-screen__panel">
+      <header className="pc-preview-screen__heading"><div><p className="sl-eyebrow">TRAINING &amp; PLACEMENT CELL</p><h1>{sample.title}</h1></div><span>{rows.length} records</span></header>
+      <label className="pc-preview-screen__search">Search records<input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search sample records..." /></label>
+      <div className="pc-preview-screen__table-wrap"><table><thead><tr>{sample.columns.map(column => <th key={column}>{column}</th>)}</tr></thead><tbody>{rows.map((row, index) => <tr key={`${screen}-${index}`}>{row.map((value, cellIndex) => <td key={`${screen}-${index}-${cellIndex}`}>{value}</td>)}</tr>)}{rows.length === 0 && <tr><td colSpan={sample.columns.length}>No matching sample records.</td></tr>}</tbody></table></div>
+    </section>
+  </main>
 }
 
 function downloadCsv(filename, columns, rows) {
@@ -43,6 +102,7 @@ function formatPlacementStatus(value) {
 export default function PlacementCoordinatorPortal({ screen = 'dashboard', identity = {} }) {
   const initialTab = TAB_BY_SCREEN[screen]
   if (initialTab) {
+    if (isPortalPreview() && PLACEMENT_PREVIEW_RECORDS[screen]) return <PlacementSampleScreen screen={screen} />
     return <PlacementWorkspace key={screen} embedded initialTab={initialTab} />
   }
   if (screen === 'placement-reports') {
@@ -63,10 +123,33 @@ function usePlacementAnalytics() {
   const latestRequest = useRef(0)
 
   const load = useCallback(async () => {
-    if (!collegeId) return
     const requestId = ++latestRequest.current
     setLoading(true)
     setError('')
+    if (isPortalPreview()) {
+      setReport({
+        summary: { registeredCompanies: 4, activeCompanies: 3, totalDrives: 3, openDrives: 2, completedDrives: 1, totalApplications: 86, shortlistedCount: 24, selectedCount: 12, offersIssued: 10, offersAccepted: 7, joinedCount: 5, placementRatePercent: 38, highestCtc: 1200000, averageCtc: 720000, draftDrives: 1, pendingApplications: 3, pendingOffers: 2 },
+        driveWise: [
+          { driveId: 3101, driveCode: 'DRV-2026-021', driveName: 'Graduate Engineer Hiring', jobTitle: 'Graduate Engineer Trainee', companyName: 'Aster Technologies', driveStatus: 'OPEN', vacancies: 12, applicationsCount: 42, interviewsCount: 18, selectedCount: 6, offersIssued: 5, joinedCount: 3 },
+          { driveId: 3102, driveCode: 'DRV-2026-018', driveName: 'Associate Developer Drive', jobTitle: 'Associate Developer', companyName: 'Northstar Systems', driveStatus: 'IN_PROGRESS', vacancies: 8, applicationsCount: 28, interviewsCount: 12, selectedCount: 4, offersIssued: 3, joinedCount: 2 },
+        ],
+        companyWise: [
+          { companyId: 3201, companyName: 'Aster Technologies', industry: 'Software', drivesCount: 2, applicationsCount: 42, selectedCount: 6, joinedCount: 3, highestCtc: 1200000 },
+          { companyId: 3202, companyName: 'Northstar Systems', industry: 'IT Services', drivesCount: 1, applicationsCount: 28, selectedCount: 4, joinedCount: 2, highestCtc: 840000 },
+        ],
+        branchWise: [
+          { branchId: 3301, branchCode: 'CSE', branchName: 'Computer Science', totalStudents: 64, applicationsCount: 46, placedStudents: 8, joinedStudents: 4, averageCtc: 760000 },
+          { branchId: 3302, branchCode: 'ECE', branchName: 'Electronics & Communication', totalStudents: 52, applicationsCount: 30, placedStudents: 4, joinedStudents: 1, averageCtc: 640000 },
+        ],
+        upcomingInterviews: [
+          { interviewId: 3401, studentName: 'Poorna Sai', studentCode: '26REC0503', companyName: 'Aster Technologies', driveName: 'Graduate Engineer Hiring', roundName: 'Technical Round', interviewMode: 'Online', scheduledAt: new Date(Date.now() + 86400000 * 3).toISOString() },
+          { interviewId: 3402, studentName: 'Bhavana Reddy', studentCode: '26REC0517', companyName: 'Northstar Systems', driveName: 'Associate Developer Drive', roundName: 'HR Round', interviewMode: 'On campus', venue: 'Main Block · Meeting Room 2', scheduledAt: new Date(Date.now() + 86400000 * 5).toISOString() },
+        ],
+      })
+      setLoading(false)
+      return
+    }
+    if (!collegeId) { setReport(null); setLoading(false); return }
     try {
       const response = await api.call('placements/reports', {
         query: { collegeId, academicYearId: academicYearId || undefined },
@@ -110,6 +193,7 @@ function PlacementDashboardView({ identity }) {
 
   return (
     <div className="sl-root pc-dashboard">
+      {isPortalPreview() && <p role="status" className="sp-card">Sample placement data preview · This does not represent official student outcomes.</p>}
       <div className="sl-head">
         <div className="sl-heading-copy">
           <p className="sl-eyebrow">DIGITAL CAMPUS / TRAINING &amp; PLACEMENT CELL</p>
@@ -244,7 +328,7 @@ function PlacementDashboardView({ identity }) {
         {upcomingInterviews.length === 0 ? (
           <p style={{ margin: 0, color: 'var(--text-muted, #64748b)' }}>No upcoming interviews scheduled.</p>
         ) : (
-          <div style={{ overflowX: 'auto' }}>
+          <PaginatedTableRows rows={upcomingInterviews} recordLabel="interviews"><div style={{ overflowX: 'auto' }}>
             <table className="sp-table pc-dashboard-table">
               <thead>
                 <tr>
@@ -267,7 +351,7 @@ function PlacementDashboardView({ identity }) {
                 ))}
               </tbody>
             </table>
-          </div>
+          </div></PaginatedTableRows>
         )}
       </section>
     </div>
@@ -341,6 +425,7 @@ function PlacementReportsView() {
 
   return (
     <div className="sl-root pc-reports">
+      {isPortalPreview() && <p role="status" className="sp-card">Sample placement data preview · This does not represent official student outcomes.</p>}
       <div className="sl-head">
         <div className="sl-heading-copy">
           <p className="sl-eyebrow">DIGITAL CAMPUS / TRAINING &amp; PLACEMENT CELL</p>
@@ -388,7 +473,7 @@ function PlacementReportsView() {
         ) : active.rows.length === 0 ? (
           <p style={{ color: 'var(--text-muted, #64748b)' }}>No records found for this report view.</p>
         ) : (
-          <div className="pc-report-table-wrap">
+          <PaginatedTableRows rows={active.rows} recordLabel="report records"><div className="pc-report-table-wrap">
             <table className="sp-table pc-report-table">
               <thead>
                 <tr>
@@ -411,7 +496,7 @@ function PlacementReportsView() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </div></PaginatedTableRows>
         )}
       </section>
     </div>

@@ -1,4 +1,4 @@
-import { LayoutDashboard, Landmark, CalendarRange, GraduationCap, Network, BookOpen, BookOpenCheck, GitBranch, Layers3, UsersRound, DoorOpen, WalletCards, ReceiptIndianRupee, BriefcaseBusiness, ClipboardCheck, CalendarClock, Banknote, UserRoundPlus, ContactRound, ListChecks, TrendingUp, NotebookTabs, Award, ListTodo, CalendarDays, FilePenLine, ChartNoAxesColumn, Medal, LibraryBig, CalendarCheck, Building2, ShieldCheck, KeyRound, UserRound, Settings, BookMarked, Presentation, IdCard, LogIn, House, ShieldAlert, ScanEye, FileCheck2, Bell, Megaphone, MessageSquare, Boxes, CircleHelp } from 'lucide-react'
+import { LayoutDashboard, Landmark, CalendarRange, GraduationCap, Network, BookOpen, BookOpenCheck, GitBranch, Layers3, UsersRound, DoorOpen, WalletCards, ReceiptIndianRupee, BriefcaseBusiness, ClipboardCheck, CalendarClock, Banknote, UserRoundPlus, ContactRound, ListChecks, TrendingUp, NotebookTabs, Award, ListTodo, CalendarDays, FilePenLine, ChartNoAxesColumn, Medal, LibraryBig, CalendarCheck, Building2, ShieldCheck, KeyRound, UserRound, Settings, BookMarked, Presentation, IdCard, LogIn, House, ShieldAlert, ScanEye, FileCheck2, Bell, Megaphone, MessageSquare, Boxes, Store, Utensils, CircleHelp } from 'lucide-react'
 import { MODULE_BY_ID } from './moduleRegistry.js'
 
 // Static named imports keep the supported icon set explicit and tree-shakeable.
@@ -33,6 +33,8 @@ export const ICON_REGISTRY = Object.freeze({
   'medal': Medal,
   'library-big': LibraryBig,
   'boxes': Boxes,
+  'store': Store,
+  'utensils': Utensils,
   'calendar-check': CalendarCheck,
   'building-2': Building2,
   'shield-check': ShieldCheck,

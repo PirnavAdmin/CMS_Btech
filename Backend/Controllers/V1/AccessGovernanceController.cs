@@ -107,10 +107,24 @@ public sealed class AccessGovernanceController : ControllerBase
     public async Task<IActionResult> SaveRolePermissions(long roleId, [FromBody] SaveRolePermissionsRequest request)
     {
         var actorContext = await GetActorContextAsync();
-        if (!actorContext.IsSuperAdmin) return Forbid();
         var actor = GetUserId();
-        var data = await _service.SaveRolePermissionsAsync(roleId, request, actor, collegeId: null);
-        return Ok(new { success = true, message = "Role permissions updated successfully.", data });
+        if (actorContext.IsSuperAdmin)
+        {
+            var data = await _service.SaveRolePermissionsAsync(roleId, request, actor, collegeId: null);
+            return Ok(new { success = true, message = "Role permissions updated successfully.", data });
+        }
+
+        if (!actorContext.IsCollegeAdmin)
+            return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "You do not have permission to update role permissions." });
+
+        var collegeId = actorContext.CollegeId;
+        var targetRole = await _service.GetRoleAsync(roleId, collegeId);
+        var targetCode = CanonicalRoleCode.Normalize(targetRole.Code);
+        if (targetCode is "SUPER_ADMIN" or "COLLEGE_ADMIN")
+            return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "College Admin cannot modify administrator roles." });
+
+        var scopedData = await _service.SaveRolePermissionsAsync(roleId, request, actor, collegeId);
+        return Ok(new { success = true, message = "College-scoped role permissions updated successfully.", data = scopedData });
     }
 
     [HttpGet("designations")]

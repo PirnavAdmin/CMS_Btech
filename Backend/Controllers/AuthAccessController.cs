@@ -185,7 +185,8 @@ _logger = logger;
                     WHERE ur.user_id=@userId AND ur.status=1 AND ur.removed_at IS NULL
                       AND r.status=1 AND r.deleted_at IS NULL
                       AND (r.college_id IS NULL OR r.college_id=@collegeId)
-                      AND EXISTS (SELECT 1 FROM permission_modules pm WHERE pm.module_key=rp.module_key AND pm.status=1)
+                      AND (EXISTS (SELECT 1 FROM permission_modules pm WHERE pm.module_key=rp.module_key AND pm.status=1)
+                           OR LOWER(rp.module_key) LIKE 'canteen-%')
                       AND (rp.college_id IS NULL OR rp.college_id=@collegeId)
                       AND NOT (rp.college_id IS NULL AND EXISTS (
                           SELECT 1 FROM role_permissions scoped

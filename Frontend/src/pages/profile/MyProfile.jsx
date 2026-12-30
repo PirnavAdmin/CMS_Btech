@@ -37,7 +37,7 @@ const ROLES = rolesImports_ROLES
 
 const emptyForm = { fullName: '', email: '', mobile: '', dateOfBirth: '', gender: '', departmentId: '', designation: '', collegeType: '', universityName: '', collegeEmail: '', collegeMobile: '', collegePhone: '', collegeAddressLine1: '', collegeAddressLine2: '', collegeCity: '', collegeDistrict: '', collegeState: '', collegeCountry: '', collegePincode: '', collegeWebsite: '', houseNumber: '', address: '', permanentHouseNumber: '', permanentAddress: '', sameAsCurrentAddress: false, pincode: '', city: '', district: '', state: '', permanentPincode: '', permanentCity: '', permanentDistrict: '', permanentState: '', bio: '', aadhaarNumber: '', panNumber: '', bankName: '', bankAccountNumber: '', ifscCode: '', uanNumber: '', pfNumber: '' }
 const emptyErrors = {}
-const profileFieldLabel = (field) => ({ fullName: 'Full name', email: 'Email address', mobile: 'Mobile number', houseNumber: 'Current house number', pincode: 'Current PIN code', permanentHouseNumber: 'Permanent house number', permanentPincode: 'Permanent PIN code' })[field] || field.replace(/([A-Z])/g, ' $1')
+const profileFieldLabel = (field) => ({ fullName: 'Full name', email: 'Email address', mobile: 'Mobile number', dateOfBirth: 'Date of birth', houseNumber: 'Current house number', pincode: 'Current PIN code', city: 'Current city', district: 'Current district', state: 'Current state', permanentHouseNumber: 'Permanent house number', permanentPincode: 'Permanent PIN code', permanentCity: 'Permanent city', permanentDistrict: 'Permanent district', permanentState: 'Permanent state', collegeType: 'College type', universityName: 'University name', collegeEmail: 'College email', collegeMobile: 'College mobile', collegePhone: 'College phone', collegeWebsite: 'Website', collegePincode: 'College PIN code', collegeCity: 'College city', collegeDistrict: 'College district', collegeState: 'College state', collegeCountry: 'College country', aadhaarNumber: 'Aadhaar number', panNumber: 'PAN number', bankName: 'Bank name', bankAccountNumber: 'Bank account number', ifscCode: 'IFSC code', uanNumber: 'UAN number', pfNumber: 'PF number' })[field] || field.replace(/([A-Z])/g, ' $1')
 const profileErrorMessage = (error, fallback) => {
   if (error?.status === 401) return 'Your session has expired. Please sign in again.'
   if (error?.status >= 500) return 'Profile information is temporarily unavailable.'
@@ -90,23 +90,92 @@ const profilePhotoUrl = (path) => {
   const apiBase = import.meta.env.DEV ? '' : API_BASE_URL
   return `${apiBase}/${value.replace(/^\/+/, '')}`
 }
-const validate = (form, addressOptional = false) => {
+const validate = (form, addressOptional = false, minAge = 18, resolvedStates = { current: '', permanent: '' }) => {
   const errors = {}
   const name = form.fullName.trim()
   const email = form.email.trim()
   if (!name) errors.fullName = 'Full name is required.'
   else if (!/^[A-Za-z][A-Za-z .'-]{2,79}$/.test(name)) errors.fullName = 'Enter a valid full name.'
   if (!email) errors.email = 'Email address is required.'
-  else if (!/^\S+@\S+\.\S+$/.test(email)) errors.email = 'Enter a valid email address.'
+  else if (/\.\./.test(email) || !/^[A-Za-z0-9](?:[A-Za-z0-9._+-]{0,62}[A-Za-z0-9])?@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z]{2,})+$/.test(email)) errors.email = 'Enter a valid email address.'
   if (!/^[6-9]\d{9}$/.test(form.mobile)) errors.mobile = 'Enter a valid 10-digit Indian mobile number.'
   if (!addressOptional && !form.houseNumber.trim()) errors.houseNumber = 'House number is required.'
-  if (form.dateOfBirth && new Date(form.dateOfBirth) >= new Date()) errors.dateOfBirth = 'Date of birth must be in the past.'
+  if (form.dateOfBirth) {
+    const dob = new Date(`${form.dateOfBirth}T00:00:00`)
+    const today = new Date()
+    today.setHours(0, 0, 0, 0)
+    if (Number.isNaN(dob.getTime()) || dob >= today) {
+      errors.dateOfBirth = 'Date of birth must be in the past.'
+    } else {
+      let age = today.getFullYear() - dob.getFullYear()
+      const monthDiff = today.getMonth() - dob.getMonth()
+      if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < dob.getDate())) age -= 1
+      if (age < minAge) errors.dateOfBirth = `Minimum age must be ${minAge} years.`
+    }
+  }
   if (form.pincode && !/^\d{6}$/.test(form.pincode)) errors.pincode = 'Enter a valid 6-digit PIN code.'
   if (form.permanentPincode && !/^\d{6}$/.test(form.permanentPincode)) errors.permanentPincode = 'Enter a valid 6-digit PIN code.'
+  const placePattern = /^[A-Za-z][A-Za-z .'-]{1,99}$/
+  if (form.city.trim() && !placePattern.test(form.city.trim())) errors.city = 'Enter a valid city name (letters only).'
+  if (form.district.trim() && !placePattern.test(form.district.trim())) errors.district = 'Enter a valid district name (letters only).'
+  if (form.state.trim() && !placePattern.test(form.state.trim())) errors.state = 'Enter a valid state name (letters only).'
+  if (form.permanentCity.trim() && !placePattern.test(form.permanentCity.trim())) errors.permanentCity = 'Enter a valid city name (letters only).'
+  if (form.permanentDistrict.trim() && !placePattern.test(form.permanentDistrict.trim())) errors.permanentDistrict = 'Enter a valid district name (letters only).'
+  if (form.permanentState.trim() && !placePattern.test(form.permanentState.trim())) errors.permanentState = 'Enter a valid state name (letters only).'
+  if (form.collegeCity.trim() && !placePattern.test(form.collegeCity.trim())) errors.collegeCity = 'Enter a valid city name (letters only).'
+  if (form.collegeDistrict.trim() && !placePattern.test(form.collegeDistrict.trim())) errors.collegeDistrict = 'Enter a valid district name (letters only).'
+  if (form.collegeState.trim() && !placePattern.test(form.collegeState.trim())) errors.collegeState = 'Enter a valid state name (letters only).'
+  if (form.collegeCountry.trim() && !placePattern.test(form.collegeCountry.trim())) errors.collegeCountry = 'Enter a valid country name (letters only).'
+  const orgPattern = /^[A-Za-z][A-Za-z .&/'-]{1,149}$/
+  if (form.collegeType.trim() && !orgPattern.test(form.collegeType.trim())) errors.collegeType = 'Enter a valid college type (letters only).'
+  if (form.universityName.trim() && !orgPattern.test(form.universityName.trim())) errors.universityName = 'Enter a valid university name (letters only).'
+  const collegeEmail = String(form.collegeEmail || '').trim()
+  if (collegeEmail && (/\.\./.test(collegeEmail) || !/^[A-Za-z0-9](?:[A-Za-z0-9._+-]{0,62}[A-Za-z0-9])?@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z]{2,})+$/.test(collegeEmail))) {
+    errors.collegeEmail = 'Enter a valid college email address.'
+  }
+  const collegeMobile = String(form.collegeMobile || '').trim()
+  if (collegeMobile && !/^[6-9]\d{9}$/.test(collegeMobile)) {
+    errors.collegeMobile = 'Enter a valid 10-digit Indian mobile number.'
+  }
+  const collegePhone = String(form.collegePhone || '').trim()
+  if (collegePhone) {
+    const phoneDigits = collegePhone.replace(/\D/g, '')
+    if (!/^\+?[\d\s-]{8,16}$/.test(collegePhone) || phoneDigits.length < 8 || phoneDigits.length > 12) {
+      errors.collegePhone = 'Enter a valid phone number (8 to 12 digits, no letters or special characters).'
+    }
+  }
+  const collegePin = String(form.collegePincode || '').trim()
+  if (collegePin && !/^\d{6}$/.test(collegePin)) {
+    errors.collegePincode = 'Enter a valid 6-digit PIN code.'
+  }
+  const website = String(form.collegeWebsite || '').trim()
+  if (website) {
+    try {
+      const parsed = new URL(/^https?:\/\//i.test(website) ? website : `https://${website}`)
+      const validHost = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/.test(parsed.hostname) && /\.[A-Za-z]{2,}$/.test(parsed.hostname)
+      if (!validHost || /[\s$`^*<>"{}|\\]/.test(website)) {
+        errors.collegeWebsite = 'Enter a valid website URL (e.g., https://www.college.edu.in).'
+      }
+    } catch {
+      errors.collegeWebsite = 'Enter a valid website URL (e.g., https://www.college.edu.in).'
+    }
+  }
+  if (resolvedStates?.current && form.state.trim() && form.state.trim().toLowerCase() !== resolvedStates.current.trim().toLowerCase()) {
+    errors.state = `State does not match PIN code ${form.pincode} (expected ${resolvedStates.current}).`
+  }
+  if (resolvedStates?.permanent && form.permanentState.trim() && form.permanentState.trim().toLowerCase() !== resolvedStates.permanent.trim().toLowerCase()) {
+    errors.permanentState = `State does not match PIN code ${form.permanentPincode} (expected ${resolvedStates.permanent}).`
+  }
   if (form.aadhaarNumber && !/^\d{12}$/.test(form.aadhaarNumber)) errors.aadhaarNumber = 'Enter a valid 12-digit Aadhaar number.'
-  if (form.panNumber && !/^[A-Z]{5}\d{4}[A-Z]$/.test(form.panNumber)) errors.panNumber = 'Enter a valid 10-character PAN number.'
+  if (form.panNumber && !/^[A-Z]{5}\d{4}[A-Z]$/.test(form.panNumber)) errors.panNumber = 'Enter a valid PAN number in format ABCDE1234F (5 letters, 4 digits, 1 letter).'
+  const bankName = String(form.bankName || '').trim()
+  if (bankName && !/^[A-Za-z][A-Za-z .&'-]{1,119}$/.test(bankName)) errors.bankName = 'Enter a valid bank name (letters only).'
+  const bankAcc = String(form.bankAccountNumber || '').trim()
+  if (bankAcc && !/^\d{9,18}$/.test(bankAcc)) errors.bankAccountNumber = 'Enter a valid 9 to 18-digit bank account number.'
   if (form.ifscCode && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(form.ifscCode)) errors.ifscCode = 'Enter a valid IFSC code.'
   if (form.uanNumber && !/^\d{12}$/.test(form.uanNumber)) errors.uanNumber = 'Enter a valid 12-digit UAN.'
+  const pf = String(form.pfNumber || '').trim()
+  if (pf && !/^[A-Za-z0-9][A-Za-z0-9/-]{4,20}[A-Za-z0-9]$/.test(pf)) errors.pfNumber = 'Enter a valid PF number (6 to 22 characters).'
   return errors
 }
 
@@ -168,6 +237,10 @@ function MyProfile({ layout: Layout = DashboardLayout, showLogout = false } = {}
   const isCollegeAdmin = !isSuperAdmin && (sessionRole === ROLES.ADMIN ||
     /^(?:admin(?:istrator)?|college[_ -]*admin(?:istrator)?)$/i.test(String(profile?.role || '').trim()))
   const addressOptional = isSuperAdmin || isCollegeAdmin
+  const minAge = isStudent ? 15 : 18
+  const maxDobDate = new Date()
+  maxDobDate.setFullYear(maxDobDate.getFullYear() - minAge)
+  const maxDob = `${maxDobDate.getFullYear()}-${String(maxDobDate.getMonth() + 1).padStart(2, '0')}-${String(maxDobDate.getDate()).padStart(2, '0')}`
   const [departments, setDepartments] = useState([])
   const [designationOptions, setDesignationOptions] = useState([])
   const [loading, setLoading] = useState(true)
@@ -176,10 +249,14 @@ function MyProfile({ layout: Layout = DashboardLayout, showLogout = false } = {}
   const [detailsExpanded, setDetailsExpanded] = useState(true)
   const [setupDismissed, setSetupDismissed] = useState(false)
   const [editForm, setEditForm] = useState(emptyForm)
+  const [initialForm, setInitialForm] = useState(emptyForm)
+  const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false)
   const [errors, setErrors] = useState(emptyErrors)
   const [saving, setSaving] = useState(false)
   const [pincodeStatus, setPincodeStatus] = useState({ current: '', permanent: '' })
+  const [resolvedStates, setResolvedStates] = useState({ current: '', permanent: '' })
   const closeButtonRef = useRef(null)
+  const closeEditRef = useRef(null)
   const mandatorySetup = !passwordSetupPending && (profile?.profileCompleted === false || (forceProfileSetup && profile?.profileCompleted == null && sessionProfileIncomplete))
 
   const loadProfile = async () => {
@@ -230,38 +307,109 @@ function MyProfile({ layout: Layout = DashboardLayout, showLogout = false } = {}
     return () => clearTimeout(timer)
   }, [feedback, setFeedback])
 
-  const openEdit = () => { setEditForm({ ...emptyForm, fullName: profile.fullName || '', email: profile.email || '', mobile: profile.mobile || '', dateOfBirth: profile.dateOfBirth ? String(profile.dateOfBirth).slice(0, 10) : '', gender: profile.gender || '', departmentId: profile.departmentId || '', designation: profile.designation || '', collegeType: profile.collegeType || '', universityName: profile.universityName || '', collegeEmail: profile.collegeEmail || '', collegeMobile: profile.collegeMobile || '', collegePhone: profile.collegePhone || '', collegeAddressLine1: profile.collegeAddressLine1 || '', collegeAddressLine2: profile.collegeAddressLine2 || '', collegeCity: profile.collegeCity || '', collegeDistrict: profile.collegeDistrict || '', collegeState: profile.collegeState || '', collegeCountry: profile.collegeCountry || '', collegePincode: profile.collegePincode || '', collegeWebsite: profile.collegeWebsite || '', houseNumber: profile.houseNumber || '', address: profile.address || '', permanentHouseNumber: profile.permanentHouseNumber || '', permanentAddress: profile.permanentAddress || '', sameAsCurrentAddress: false, pincode: profile.pincode || profile.postalCode || '', city: profile.city || '', district: profile.district || '', state: profile.state || '', permanentPincode: profile.permanentPincode || '', permanentCity: profile.permanentCity || '', permanentDistrict: profile.permanentDistrict || '', permanentState: profile.permanentState || '', bio: profile.bio || '', aadhaarNumber: profile.aadhaarNumber || '', panNumber: profile.panNumber || '', bankName: profile.bankName || '', bankAccountNumber: profile.bankAccountNumber || '', ifscCode: profile.ifscCode || '', uanNumber: profile.uanNumber || '', pfNumber: profile.pfNumber || '' }); setErrors({}); setPincodeStatus({ current: '', permanent: '' }); setFeedback(null); setEditOpen(true) }
+  const openEdit = () => { const snapshot = { ...emptyForm, fullName: profile.fullName || '', email: profile.email || '', mobile: profile.mobile || '', dateOfBirth: profile.dateOfBirth ? String(profile.dateOfBirth).slice(0, 10) : '', gender: profile.gender || '', departmentId: profile.departmentId || '', designation: profile.designation || '', collegeType: profile.collegeType || '', universityName: profile.universityName || '', collegeEmail: profile.collegeEmail || '', collegeMobile: profile.collegeMobile || '', collegePhone: profile.collegePhone || '', collegeAddressLine1: profile.collegeAddressLine1 || '', collegeAddressLine2: profile.collegeAddressLine2 || '', collegeCity: profile.collegeCity || '', collegeDistrict: profile.collegeDistrict || '', collegeState: profile.collegeState || '', collegeCountry: profile.collegeCountry || '', collegePincode: profile.collegePincode || '', collegeWebsite: profile.collegeWebsite || '', houseNumber: profile.houseNumber || '', address: profile.address || '', permanentHouseNumber: profile.permanentHouseNumber || '', permanentAddress: profile.permanentAddress || '', sameAsCurrentAddress: false, pincode: profile.pincode || profile.postalCode || '', city: profile.city || '', district: profile.district || '', state: profile.state || '', permanentPincode: profile.permanentPincode || '', permanentCity: profile.permanentCity || '', permanentDistrict: profile.permanentDistrict || '', permanentState: profile.permanentState || '', bio: profile.bio || '', aadhaarNumber: profile.aadhaarNumber || '', panNumber: profile.panNumber || '', bankName: profile.bankName || '', bankAccountNumber: profile.bankAccountNumber || '', ifscCode: profile.ifscCode || '', uanNumber: profile.uanNumber || '', pfNumber: profile.pfNumber || '' }; setEditForm(snapshot); setInitialForm(snapshot); setDiscardConfirmOpen(false); setErrors({}); setPincodeStatus({ current: '', permanent: '' }); setResolvedStates({ current: '', permanent: '' }); setFeedback(null); setEditOpen(true) }
   useEffect(() => {
     if (mandatorySetup && profile && !editOpen && !setupDismissed) openEdit()
   }, [mandatorySetup, profile, editOpen, setupDismissed])
-  const closeEdit = () => {
+  const hasUnsavedChanges = Object.keys(emptyForm).some((key) => editForm[key] !== initialForm[key])
+  const performCloseEdit = () => {
     if (saving) return
     if (mandatorySetup) setSetupDismissed(true)
+    setDiscardConfirmOpen(false)
     setEditOpen(false)
     setErrors({})
     setPincodeStatus({ current: '', permanent: '' })
+    setResolvedStates({ current: '', permanent: '' })
     setEditForm(emptyForm)
+    setInitialForm(emptyForm)
   }
+  const closeEdit = () => {
+    if (saving) return
+    if (hasUnsavedChanges && !discardConfirmOpen) {
+      setDiscardConfirmOpen(true)
+      return
+    }
+    performCloseEdit()
+  }
+  closeEditRef.current = closeEdit
   useEffect(() => {
     if (!editOpen) return undefined
     closeButtonRef.current?.focus()
-    const onKeyDown = (event) => { if (event.key === 'Escape') closeEdit() }
+    const onKeyDown = (event) => { if (event.key === 'Escape') closeEditRef.current?.() }
     document.body.style.overflow = 'hidden'
     document.querySelectorAll('.profile-edit-dialog input[name="fullName"]').forEach((input) => { input.readOnly = false; input.removeAttribute('aria-readonly') })
     window.addEventListener('keydown', onKeyDown)
     return () => { document.body.style.overflow = ''; window.removeEventListener('keydown', onKeyDown) }
-  }, [editOpen, saving, mandatorySetup])
-  const update = async (event) => { const name = event.target.name, pinField=['pincode','permanentPincode'].includes(name), value = event.target.type === 'checkbox' ? event.target.checked : name === 'mobile' || pinField ? event.target.value.replace(/\D/g, '').slice(0, pinField ? 6 : 10) : ['panNumber','ifscCode'].includes(name) ? event.target.value.toUpperCase() : name === 'aadhaarNumber' ? event.target.value.replace(/\D/g, '').slice(0, 12) : event.target.value; let next = { ...editForm, [name]: value }; if (name === 'sameAsCurrentAddress') { next = value ? { ...next, permanentHouseNumber: next.houseNumber, permanentAddress: next.address, permanentPincode: next.pincode, permanentCity: next.city, permanentDistrict: next.district, permanentState: next.state } : { ...next, permanentHouseNumber: '', permanentAddress: '', permanentPincode: '', permanentCity: '', permanentDistrict: '', permanentState: '' }; setPincodeStatus(current => ({ ...current, permanent: '' })) } if(next.sameAsCurrentAddress){const map={houseNumber:'permanentHouseNumber',address:'permanentAddress',pincode:'permanentPincode',city:'permanentCity',district:'permanentDistrict',state:'permanentState'};if(map[name])next[map[name]]=value} setEditForm(next); setErrors(validate(next, addressOptional)); setFeedback(null); if (pinField) { const key=name === 'pincode'?'current':'permanent'; setPincodeStatus(current=>({...current,[key]:''})); if (/^\d{6}$/.test(value)) { setPincodeStatus(current=>({...current,[key]:'Finding location...'})); try { const location = await lookupIndianPincode(value); setEditForm((current) => name === 'pincode' ? ({ ...current, ...location, ...(current.sameAsCurrentAddress ? { permanentPincode:value, permanentCity:location.city || '', permanentDistrict:location.district || '', permanentState:location.state || '' } : {}) }) : ({ ...current, permanentCity:location.city || '', permanentDistrict:location.district || '', permanentState:location.state || '' })); setPincodeStatus(current=>({...current,[key]:'City, district and state filled automatically.'})) } catch (error) { setPincodeStatus(current=>({...current,[key]:error.message || 'PIN lookup failed. Enter the location manually.'})) } } } }
+  }, [editOpen])
+  const update = async (event) => {
+    setDiscardConfirmOpen(false)
+    const name = event.target.name
+    const pinField = ['pincode', 'permanentPincode'].includes(name)
+    const value = event.target.type === 'checkbox' ? event.target.checked : name === 'mobile' || pinField ? event.target.value.replace(/\D/g, '').slice(0, pinField ? 6 : 10) : ['panNumber', 'ifscCode'].includes(name) ? event.target.value.toUpperCase() : name === 'aadhaarNumber' || name === 'uanNumber' ? event.target.value.replace(/\D/g, '').slice(0, 12) : event.target.value
+    let next = { ...editForm, [name]: value }
+    let nextResolvedStates = resolvedStates
+    if (name === 'sameAsCurrentAddress') {
+      next = value ? { ...next, permanentHouseNumber: next.houseNumber, permanentAddress: next.address, permanentPincode: next.pincode, permanentCity: next.city, permanentDistrict: next.district, permanentState: next.state } : { ...next, permanentHouseNumber: '', permanentAddress: '', permanentPincode: '', permanentCity: '', permanentDistrict: '', permanentState: '' }
+      setPincodeStatus((current) => ({ ...current, permanent: '' }))
+      nextResolvedStates = { ...resolvedStates, permanent: value ? resolvedStates.current : '' }
+      setResolvedStates(nextResolvedStates)
+    }
+    if (next.sameAsCurrentAddress) {
+      const map = { houseNumber: 'permanentHouseNumber', address: 'permanentAddress', pincode: 'permanentPincode', city: 'permanentCity', district: 'permanentDistrict', state: 'permanentState' }
+      if (map[name]) next[map[name]] = value
+      if (name === 'state') {
+        nextResolvedStates = { ...nextResolvedStates, permanent: nextResolvedStates.current }
+      }
+    }
+    if (pinField) {
+      const key = name === 'pincode' ? 'current' : 'permanent'
+      nextResolvedStates = { ...nextResolvedStates, [key]: '', ...(name === 'pincode' && next.sameAsCurrentAddress ? { permanent: '' } : {}) }
+      setResolvedStates(nextResolvedStates)
+    }
+    setEditForm(next)
+    setErrors(validate(next, addressOptional, minAge, nextResolvedStates))
+    setFeedback(null)
+    if (pinField) {
+      const key = name === 'pincode' ? 'current' : 'permanent'
+      setPincodeStatus((current) => ({ ...current, [key]: '' }))
+      if (/^\d{6}$/.test(value)) {
+        setPincodeStatus((current) => ({ ...current, [key]: 'Finding location...' }))
+        try {
+          const location = await lookupIndianPincode(value)
+          const resolvedStateName = String(location?.state || '').trim()
+          const updatedResolved = { ...nextResolvedStates, [key]: resolvedStateName, ...(name === 'pincode' && next.sameAsCurrentAddress ? { permanent: resolvedStateName } : {}) }
+          setResolvedStates(updatedResolved)
+          setEditForm((current) => {
+            const updatedForm = name === 'pincode'
+              ? { ...current, ...location, ...(current.sameAsCurrentAddress ? { permanentPincode: value, permanentCity: location.city || '', permanentDistrict: location.district || '', permanentState: location.state || '' } : {}) }
+              : { ...current, permanentCity: location.city || '', permanentDistrict: location.district || '', permanentState: location.state || '' }
+            setErrors(validate(updatedForm, addressOptional, minAge, updatedResolved))
+            return updatedForm
+          })
+          setPincodeStatus((current) => ({ ...current, [key]: 'City, district and state filled automatically.' }))
+        } catch (error) {
+          setPincodeStatus((current) => ({ ...current, [key]: error.message || 'PIN lookup failed. Enter the location manually.' }))
+        }
+      }
+    }
+  }
   const save = async (event) => {
-    event.preventDefault(); const nextErrors = validate(editForm, addressOptional); setErrors(nextErrors); if (saving) return; if (Object.keys(nextErrors).length) { const field = Object.keys(nextErrors)[0]; setFeedback({ type: 'error', message: `${profileFieldLabel(field)}: ${nextErrors[field]}` }); return }
+    event.preventDefault(); const nextErrors = validate(editForm, addressOptional, minAge, resolvedStates); setErrors(nextErrors); if (saving) return; if (Object.keys(nextErrors).length) { const field = Object.keys(nextErrors)[0]; setFeedback({ type: 'error', message: `${profileFieldLabel(field)}: ${nextErrors[field]}` }); return }
     setSaving(true); setFeedback(null)
     try {
-      const savedProfile = await profileApi.updateProfile(editForm, { clearBlankAddresses: isCollegeAdmin })
-      const updatedProfile = await profileApi.getProfile()
-      const savedFields = ['fullName', 'email', 'mobile', 'collegeType', 'universityName', 'collegeEmail', 'collegeMobile', 'collegePhone', 'collegeAddressLine1', 'collegeAddressLine2', 'collegeCity', 'collegeDistrict', 'collegeState', 'collegeCountry', 'collegePincode', 'collegeWebsite', 'houseNumber', 'address', 'pincode', 'city', 'district', 'state', 'permanentHouseNumber', 'permanentAddress', 'permanentPincode', 'permanentCity', 'permanentDistrict', 'permanentState', 'aadhaarNumber', 'panNumber', 'bankName', 'bankAccountNumber', 'ifscCode', 'uanNumber', 'pfNumber']
-      const fieldsPersisted = savedFields.every((field) => String(updatedProfile[field] || '').trim() === String(editForm[field] || '').trim())
-      if (!fieldsPersisted) {
-        setFeedback({ type: 'error', message: 'Your profile could not be verified after saving. Please try again.' })
+      const savedProfile = await profileApi.updateProfile(editForm, { clearBlankAddresses: isCollegeAdmin, initialOrganization: isCollegeAdmin ? initialForm : undefined })
+      const updatedProfile = await profileApi.getProfile({ fresh: true })
+      const comparable = (field, value) => {
+        const text = String(value ?? '').trim().replace(/\r\n?/g, '\n')
+        if (field === 'dateOfBirth') return text.slice(0, 10)
+        if (['email', 'collegeEmail', 'panNumber', 'ifscCode'].includes(field)) return text.toUpperCase()
+        return text
+      }
+      const mismatches = Object.keys(initialForm).filter(field =>
+        field !== 'sameAsCurrentAddress' && editForm[field] !== initialForm[field] &&
+        comparable(field, updatedProfile[field]) !== comparable(field, editForm[field]))
+      if (mismatches.length) {
+        setFeedback({ type: 'error', message: `Could not confirm changes to ${mismatches.map(profileFieldLabel).join(', ')}. Please review these fields.` })
         return
       }
       const completion = updatedProfile.profileCompleted ?? savedProfile?.profileCompleted
@@ -409,7 +557,7 @@ function MyProfile({ layout: Layout = DashboardLayout, showLogout = false } = {}
         <button ref={closeButtonRef} disabled={saving} type="button" className="profile-modal-close" onClick={closeEdit} aria-label="Close edit profile dialog"><FiX aria-hidden="true" /></button>
       </div>
     </header>
-    <form onSubmit={save} noValidate><fieldset><legend>Personal Information</legend><div className="profile-edit-grid"><label><span>Full Name <b className="profile-required">*</b></span><input name="fullName" value={editForm.fullName} onChange={update} aria-invalid={Boolean(errors.fullName)} />{errors.fullName && <small role="alert">{errors.fullName}</small>}</label><label><span>Email Address <b className="profile-required">*</b></span><input name="email" type="email" value={editForm.email} onChange={update} aria-invalid={Boolean(errors.email)} />{errors.email && <small role="alert">{errors.email}</small>}</label><label><span>Mobile Number <b className="profile-required">*</b></span><input name="mobile" inputMode="numeric" value={editForm.mobile} onChange={update} aria-invalid={Boolean(errors.mobile)} />{errors.mobile && <small role="alert">{errors.mobile}</small>}</label><label>Gender<ProjectSelect name="gender" value={editForm.gender} onChange={update}><option value="">Select gender</option><option>Female</option><option>Male</option><option>Non-binary</option><option>Prefer not to say</option></ProjectSelect></label><label>Date of Birth<input name="dateOfBirth" type="date" value={editForm.dateOfBirth} onChange={update} aria-invalid={Boolean(errors.dateOfBirth)} />{errors.dateOfBirth && <small role="alert">{errors.dateOfBirth}</small>}</label></div></fieldset><fieldset><legend>Payroll &amp; Identity Details</legend><div className="profile-edit-grid"><label><span>Aadhaar Number</span><input name="aadhaarNumber" inputMode="numeric" maxLength={12} value={editForm.aadhaarNumber} onChange={update} aria-invalid={Boolean(errors.aadhaarNumber)} />{errors.aadhaarNumber && <small role="alert">{errors.aadhaarNumber}</small>}</label><label><span>PAN Number</span><input name="panNumber" maxLength={10} value={editForm.panNumber} onChange={update} aria-invalid={Boolean(errors.panNumber)} />{errors.panNumber && <small role="alert">{errors.panNumber}</small>}</label><label><span>Bank Name</span><input name="bankName" maxLength={120} value={editForm.bankName} onChange={update} /></label><label><span>Bank Account Number</span><input name="bankAccountNumber" maxLength={60} value={editForm.bankAccountNumber} onChange={update} /></label><label><span>IFSC Code</span><input name="ifscCode" maxLength={11} value={editForm.ifscCode} onChange={update} aria-invalid={Boolean(errors.ifscCode)} />{errors.ifscCode && <small role="alert">{errors.ifscCode}</small>}</label><label><span>UAN Number</span><input name="uanNumber" inputMode="numeric" maxLength={40} value={editForm.uanNumber} onChange={update} aria-invalid={Boolean(errors.uanNumber)} />{errors.uanNumber && <small role="alert">{errors.uanNumber}</small>}</label><label><span>PF Number</span><input name="pfNumber" maxLength={30} value={editForm.pfNumber} onChange={update} /></label></div></fieldset><fieldset><legend>Assigned Organization</legend><div className="profile-edit-grid"><p className="profile-readonly-note">College: {display(profile.collegeName)} · Role: {display(role)}. College name, role, and identity are system-managed; complete the college details below.</p><label><span>College Type</span><input name="collegeType" value={editForm.collegeType} onChange={update} placeholder="e.g. Engineering" /></label><label><span>University Name</span><input name="universityName" value={editForm.universityName} onChange={update} placeholder="Enter university name" /></label><label><span>College Email</span><input type="email" name="collegeEmail" value={editForm.collegeEmail} onChange={update} placeholder="Enter official email" /></label><label><span>College Mobile</span><input name="collegeMobile" value={editForm.collegeMobile} onChange={update} placeholder="Enter mobile number" /></label><label><span>College Phone</span><input name="collegePhone" value={editForm.collegePhone} onChange={update} placeholder="Enter phone number" /></label><label><span>Website</span><input name="collegeWebsite" value={editForm.collegeWebsite} onChange={update} placeholder="https://" /></label><label className="profile-edit-wide"><span>Address Line 1</span><input name="collegeAddressLine1" value={editForm.collegeAddressLine1} onChange={update} placeholder="College street address" /></label><label className="profile-edit-wide"><span>Address Line 2</span><input name="collegeAddressLine2" value={editForm.collegeAddressLine2} onChange={update} placeholder="Area / landmark (optional)" /></label><label><span>City</span><input name="collegeCity" value={editForm.collegeCity} onChange={update} /></label><label><span>District</span><input name="collegeDistrict" value={editForm.collegeDistrict} onChange={update} /></label><label><span>State</span><input name="collegeState" value={editForm.collegeState} onChange={update} /></label><label><span>Country</span><input name="collegeCountry" value={editForm.collegeCountry} onChange={update} /></label><label><span>PIN Code</span><input name="collegePincode" value={editForm.collegePincode} onChange={update} placeholder="Enter PIN code" /></label><label><span>Department</span><ProjectSelect name="departmentId" value={editForm.departmentId} onChange={update}><option value="">Select department</option>{departments.map((row) => { const id = row.departmentId ?? row.id ?? row.DepartmentId; const name = row.departmentName ?? row.name ?? row.DepartmentName; return <option key={id} value={id}>{name}</option> })}</ProjectSelect></label><label><span>{isStudent ? 'Course' : 'Designation'}</span>{isStudent ? <input name="designation" value={editForm.designation} onChange={update} placeholder="Enter course" /> : <ProjectSelect name="designation" value={editForm.designation} onChange={update} disabled={!designationOptions.length}><option value="">Select designation</option>{designationOptions.map(value => <option key={value} value={value}>{value}</option>)}</ProjectSelect>}</label></div></fieldset><fieldset><legend>Address &amp; Bio</legend><div className="profile-edit-grid"><div className="profile-address-heading profile-edit-wide">Current Address</div><label><span>House No {!addressOptional && <b className="profile-required">*</b>}</span><input name="houseNumber" value={editForm.houseNumber} onChange={update} aria-invalid={Boolean(errors.houseNumber)} placeholder="Enter house number" />{errors.houseNumber && <small role="alert">{errors.houseNumber}</small>}</label><label className="profile-edit-wide"><span>Address {!addressOptional && <b className="profile-required" aria-hidden="true">*</b>}</span><textarea name="address" value={editForm.address} onChange={update} placeholder="Enter street, locality and landmark" /></label><label><span>PIN Code {!addressOptional && <b className="profile-required" aria-hidden="true">*</b>}</span><input name="pincode" inputMode="numeric" value={editForm.pincode} onChange={update} aria-invalid={Boolean(errors.pincode)} placeholder="Enter 6-digit PIN code" />{errors.pincode && <small role="alert">{errors.pincode}</small>}{pincodeStatus.current && <small className="profile-pin-status">{pincodeStatus.current}</small>}</label><label><span>City / Block {!addressOptional && <b className="profile-required" aria-hidden="true">*</b>}</span><input name="city" value={editForm.city} onChange={update} placeholder="Enter city or block" /></label><label><span>District {!addressOptional && <b className="profile-required" aria-hidden="true">*</b>}</span><input name="district" value={editForm.district} onChange={update} placeholder="Enter district" /></label><label><span>State {!addressOptional && <b className="profile-required" aria-hidden="true">*</b>}</span><input name="state" value={editForm.state} onChange={update} placeholder="Enter state" /></label><div className="profile-address-heading profile-edit-wide">Permanent Address</div><label className="profile-same-address profile-edit-wide"><input type="checkbox" name="sameAsCurrentAddress" checked={editForm.sameAsCurrentAddress} onChange={update} /><span>Same as Current Address</span></label><label><span>House No {!addressOptional && <b className="profile-required" aria-hidden="true">*</b>}</span><input name="permanentHouseNumber" value={editForm.permanentHouseNumber} onChange={update} placeholder="Enter permanent house number" /></label><label className="profile-edit-wide"><span>Address {!addressOptional && <b className="profile-required" aria-hidden="true">*</b>}</span><textarea name="permanentAddress" value={editForm.permanentAddress} onChange={update} placeholder="Enter permanent address" /></label><label><span>PIN Code {!addressOptional && <b className="profile-required" aria-hidden="true">*</b>}</span><input name="permanentPincode" inputMode="numeric" value={editForm.permanentPincode} onChange={update} aria-invalid={Boolean(errors.permanentPincode)} placeholder="Enter 6-digit PIN code" />{errors.permanentPincode && <small role="alert">{errors.permanentPincode}</small>}{pincodeStatus.permanent && <small className="profile-pin-status">{pincodeStatus.permanent}</small>}</label><label><span>City / Block {!addressOptional && <b className="profile-required" aria-hidden="true">*</b>}</span><input name="permanentCity" value={editForm.permanentCity} onChange={update} placeholder="Enter city or block" /></label><label><span>District {!addressOptional && <b className="profile-required" aria-hidden="true">*</b>}</span><input name="permanentDistrict" value={editForm.permanentDistrict} onChange={update} placeholder="Enter district" /></label><label><span>State {!addressOptional && <b className="profile-required" aria-hidden="true">*</b>}</span><input name="permanentState" value={editForm.permanentState} onChange={update} placeholder="Enter state" /></label><label className="profile-edit-wide">About Me<textarea name="bio" value={editForm.bio} onChange={update} placeholder="Tell us about yourself" /></label></div></fieldset><div className="profile-readonly-note"><FiShield /> Employee ID, role, status, last login, and other system-managed details cannot be edited.</div>{feedback?.type === 'error' && <p className="profile-form-error" role="alert">{feedback.message}</p>}<footer><button type="button" className="profile-button secondary" onClick={closeEdit} disabled={saving}>Cancel</button><button type="submit" className="profile-button" disabled={saving}>{saving ? 'Saving...' : 'Save Changes'}</button></footer></form></section></div>}
+    <form onSubmit={save} noValidate><fieldset><legend>Personal Information</legend><div className="profile-edit-grid"><label><span>Full Name <b className="profile-required">*</b></span><input name="fullName" value={editForm.fullName} onChange={update} aria-invalid={Boolean(errors.fullName)} />{errors.fullName && <small role="alert">{errors.fullName}</small>}</label><label><span>Email Address <b className="profile-required">*</b></span><input name="email" type="email" value={editForm.email} onChange={update} aria-invalid={Boolean(errors.email)} />{errors.email && <small role="alert">{errors.email}</small>}</label><label><span>Mobile Number <b className="profile-required">*</b></span><input name="mobile" inputMode="numeric" value={editForm.mobile} onChange={update} aria-invalid={Boolean(errors.mobile)} />{errors.mobile && <small role="alert">{errors.mobile}</small>}</label><label>Gender<ProjectSelect name="gender" value={editForm.gender} onChange={update}><option value="">Select gender</option><option>Female</option><option>Male</option><option>Non-binary</option><option>Prefer not to say</option></ProjectSelect></label><label>Date of Birth<input name="dateOfBirth" type="date" max={maxDob} value={editForm.dateOfBirth} onChange={update} aria-invalid={Boolean(errors.dateOfBirth)} />{errors.dateOfBirth && <small role="alert">{errors.dateOfBirth}</small>}</label></div></fieldset><fieldset><legend>Payroll &amp; Identity Details</legend><div className="profile-edit-grid"><label><span>Aadhaar Number</span><input name="aadhaarNumber" inputMode="numeric" maxLength={12} value={editForm.aadhaarNumber} onChange={update} aria-invalid={Boolean(errors.aadhaarNumber)} />{errors.aadhaarNumber && <small role="alert">{errors.aadhaarNumber}</small>}</label><label><span>PAN Number</span><input name="panNumber" maxLength={10} value={editForm.panNumber} onChange={update} aria-invalid={Boolean(errors.panNumber)} />{errors.panNumber && <small role="alert">{errors.panNumber}</small>}</label><label><span>Bank Name</span><input name="bankName" maxLength={120} value={editForm.bankName} onChange={update} aria-invalid={Boolean(errors.bankName)} />{errors.bankName && <small role="alert">{errors.bankName}</small>}</label><label><span>Bank Account Number</span><input name="bankAccountNumber" inputMode="numeric" maxLength={60} value={editForm.bankAccountNumber} onChange={update} aria-invalid={Boolean(errors.bankAccountNumber)} />{errors.bankAccountNumber && <small role="alert">{errors.bankAccountNumber}</small>}</label><label><span>IFSC Code</span><input name="ifscCode" maxLength={11} value={editForm.ifscCode} onChange={update} aria-invalid={Boolean(errors.ifscCode)} />{errors.ifscCode && <small role="alert">{errors.ifscCode}</small>}</label><label><span>UAN Number</span><input name="uanNumber" inputMode="numeric" maxLength={12} value={editForm.uanNumber} onChange={update} aria-invalid={Boolean(errors.uanNumber)} />{errors.uanNumber && <small role="alert">{errors.uanNumber}</small>}</label><label><span>PF Number</span><input name="pfNumber" maxLength={30} value={editForm.pfNumber} onChange={update} aria-invalid={Boolean(errors.pfNumber)} />{errors.pfNumber && <small role="alert">{errors.pfNumber}</small>}</label></div></fieldset><fieldset><legend>Assigned Organization</legend><div className="profile-edit-grid"><p className="profile-readonly-note">College: {display(profile.collegeName)} · Role: {display(role)}. College name, role, and identity are system-managed; complete the college details below.</p><label><span>College Type</span><input name="collegeType" value={editForm.collegeType} onChange={update} aria-invalid={Boolean(errors.collegeType)} placeholder="e.g. Engineering" />{errors.collegeType && <small role="alert">{errors.collegeType}</small>}</label><label><span>University Name</span><input name="universityName" value={editForm.universityName} onChange={update} aria-invalid={Boolean(errors.universityName)} placeholder="Enter university name" />{errors.universityName && <small role="alert">{errors.universityName}</small>}</label><label><span>College Email</span><input type="email" name="collegeEmail" value={editForm.collegeEmail} onChange={update} aria-invalid={Boolean(errors.collegeEmail)} placeholder="Enter official email" />{errors.collegeEmail && <small role="alert">{errors.collegeEmail}</small>}</label><label><span>College Mobile</span><input name="collegeMobile" inputMode="numeric" maxLength={10} value={editForm.collegeMobile} onChange={update} aria-invalid={Boolean(errors.collegeMobile)} placeholder="Enter mobile number" />{errors.collegeMobile && <small role="alert">{errors.collegeMobile}</small>}</label><label><span>College Phone</span><input name="collegePhone" inputMode="tel" maxLength={16} value={editForm.collegePhone} onChange={update} aria-invalid={Boolean(errors.collegePhone)} placeholder="Enter phone number" />{errors.collegePhone && <small role="alert">{errors.collegePhone}</small>}</label><label><span>Website</span><input name="collegeWebsite" value={editForm.collegeWebsite} onChange={update} aria-invalid={Boolean(errors.collegeWebsite)} placeholder="https://" />{errors.collegeWebsite && <small role="alert">{errors.collegeWebsite}</small>}</label><label className="profile-edit-wide"><span>Address Line 1</span><input name="collegeAddressLine1" value={editForm.collegeAddressLine1} onChange={update} placeholder="College street address" /></label><label className="profile-edit-wide"><span>Address Line 2</span><input name="collegeAddressLine2" value={editForm.collegeAddressLine2} onChange={update} placeholder="Area / landmark (optional)" /></label><label><span>City</span><input name="collegeCity" value={editForm.collegeCity} onChange={update} aria-invalid={Boolean(errors.collegeCity)} />{errors.collegeCity && <small role="alert">{errors.collegeCity}</small>}</label><label><span>District</span><input name="collegeDistrict" value={editForm.collegeDistrict} onChange={update} aria-invalid={Boolean(errors.collegeDistrict)} />{errors.collegeDistrict && <small role="alert">{errors.collegeDistrict}</small>}</label><label><span>State</span><input name="collegeState" value={editForm.collegeState} onChange={update} aria-invalid={Boolean(errors.collegeState)} />{errors.collegeState && <small role="alert">{errors.collegeState}</small>}</label><label><span>Country</span><input name="collegeCountry" value={editForm.collegeCountry} onChange={update} aria-invalid={Boolean(errors.collegeCountry)} />{errors.collegeCountry && <small role="alert">{errors.collegeCountry}</small>}</label><label><span>PIN Code</span><input name="collegePincode" inputMode="numeric" maxLength={6} value={editForm.collegePincode} onChange={update} aria-invalid={Boolean(errors.collegePincode)} placeholder="Enter PIN code" />{errors.collegePincode && <small role="alert">{errors.collegePincode}</small>}</label><label><span>Department</span><ProjectSelect name="departmentId" value={editForm.departmentId} onChange={update}><option value="">Select department</option>{departments.map((row) => { const id = row.departmentId ?? row.id ?? row.DepartmentId; const name = row.departmentName ?? row.name ?? row.DepartmentName; return <option key={id} value={id}>{name}</option> })}</ProjectSelect></label><label><span>{isStudent ? 'Course' : 'Designation'}</span>{isStudent ? <input name="designation" value={editForm.designation} onChange={update} placeholder="Enter course" /> : <ProjectSelect name="designation" value={editForm.designation} onChange={update} disabled={!designationOptions.length}><option value="">Select designation</option>{designationOptions.map(value => <option key={value} value={value}>{value}</option>)}</ProjectSelect>}</label></div></fieldset><fieldset><legend>Address &amp; Bio</legend><div className="profile-edit-grid"><div className="profile-address-heading profile-edit-wide">Current Address</div><label><span>House No {!addressOptional && <b className="profile-required">*</b>}</span><input name="houseNumber" value={editForm.houseNumber} onChange={update} aria-invalid={Boolean(errors.houseNumber)} placeholder="Enter house number" />{errors.houseNumber && <small role="alert">{errors.houseNumber}</small>}</label><label className="profile-edit-wide"><span>Address {!addressOptional && <b className="profile-required" aria-hidden="true">*</b>}</span><textarea name="address" value={editForm.address} onChange={update} placeholder="Enter street, locality and landmark" /></label><label><span>PIN Code {!addressOptional && <b className="profile-required" aria-hidden="true">*</b>}</span><input name="pincode" inputMode="numeric" value={editForm.pincode} onChange={update} aria-invalid={Boolean(errors.pincode)} placeholder="Enter 6-digit PIN code" />{errors.pincode && <small role="alert">{errors.pincode}</small>}{pincodeStatus.current && <small className="profile-pin-status">{pincodeStatus.current}</small>}</label><label><span>City / Block {!addressOptional && <b className="profile-required" aria-hidden="true">*</b>}</span><input name="city" value={editForm.city} onChange={update} aria-invalid={Boolean(errors.city)} placeholder="Enter city or block" />{errors.city && <small role="alert">{errors.city}</small>}</label><label><span>District {!addressOptional && <b className="profile-required" aria-hidden="true">*</b>}</span><input name="district" value={editForm.district} onChange={update} aria-invalid={Boolean(errors.district)} placeholder="Enter district" />{errors.district && <small role="alert">{errors.district}</small>}</label><label><span>State {!addressOptional && <b className="profile-required" aria-hidden="true">*</b>}</span><input name="state" value={editForm.state} onChange={update} aria-invalid={Boolean(errors.state)} placeholder="Enter state" />{errors.state && <small role="alert">{errors.state}</small>}</label><div className="profile-address-heading profile-edit-wide">Permanent Address</div><label className="profile-same-address profile-edit-wide"><input type="checkbox" name="sameAsCurrentAddress" checked={editForm.sameAsCurrentAddress} onChange={update} /><span>Same as Current Address</span></label><label><span>House No {!addressOptional && <b className="profile-required" aria-hidden="true">*</b>}</span><input name="permanentHouseNumber" value={editForm.permanentHouseNumber} onChange={update} placeholder="Enter permanent house number" /></label><label className="profile-edit-wide"><span>Address {!addressOptional && <b className="profile-required" aria-hidden="true">*</b>}</span><textarea name="permanentAddress" value={editForm.permanentAddress} onChange={update} placeholder="Enter permanent address" /></label><label><span>PIN Code {!addressOptional && <b className="profile-required" aria-hidden="true">*</b>}</span><input name="permanentPincode" inputMode="numeric" value={editForm.permanentPincode} onChange={update} aria-invalid={Boolean(errors.permanentPincode)} placeholder="Enter 6-digit PIN code" />{errors.permanentPincode && <small role="alert">{errors.permanentPincode}</small>}{pincodeStatus.permanent && <small className="profile-pin-status">{pincodeStatus.permanent}</small>}</label><label><span>City / Block {!addressOptional && <b className="profile-required" aria-hidden="true">*</b>}</span><input name="permanentCity" value={editForm.permanentCity} onChange={update} aria-invalid={Boolean(errors.permanentCity)} placeholder="Enter city or block" />{errors.permanentCity && <small role="alert">{errors.permanentCity}</small>}</label><label><span>District {!addressOptional && <b className="profile-required" aria-hidden="true">*</b>}</span><input name="permanentDistrict" value={editForm.permanentDistrict} onChange={update} aria-invalid={Boolean(errors.permanentDistrict)} placeholder="Enter district" />{errors.permanentDistrict && <small role="alert">{errors.permanentDistrict}</small>}</label><label><span>State {!addressOptional && <b className="profile-required" aria-hidden="true">*</b>}</span><input name="permanentState" value={editForm.permanentState} onChange={update} aria-invalid={Boolean(errors.permanentState)} placeholder="Enter state" />{errors.permanentState && <small role="alert">{errors.permanentState}</small>}</label><label className="profile-edit-wide">About Me<textarea name="bio" value={editForm.bio} onChange={update} placeholder="Tell us about yourself" /></label></div></fieldset><div className="profile-readonly-note"><FiShield /> Employee ID, role, status, last login, and other system-managed details cannot be edited.</div>{feedback?.type === 'error' && <p className="profile-form-error" role="alert">{feedback.message}</p>}{discardConfirmOpen && <div className="profile-form-error" role="alertdialog" aria-label="Discard unsaved changes" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '12px', background: '#fffbeb', borderColor: '#f59e0b', color: '#92400e' }}><span>You have unsaved changes. Discard them or continue editing?</span><div style={{ display: 'flex', gap: '8px' }}><button type="button" className="profile-button secondary" onClick={() => setDiscardConfirmOpen(false)}>Continue Editing</button><button type="button" className="profile-button" onClick={performCloseEdit}>Discard Changes</button></div></div>}<footer><button type="button" className="profile-button secondary" onClick={closeEdit} disabled={saving}>Cancel</button><button type="submit" className="profile-button" disabled={saving}>{saving ? 'Saving...' : 'Save Changes'}</button></footer></form></section></div>}
   </main></Layout>
 }
 

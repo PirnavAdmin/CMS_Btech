@@ -1,5 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react'
+import { Download, Eye, Printer } from 'lucide-react'
+import { FiSearch } from 'react-icons/fi'
 import { accountantApi as api } from './accountantApi.js'
+import PaginatedTableRows from './PaginatedTableRows.jsx'
+import { accountantPreviewData } from './accountantPreviewData.js'
+import { isPortalPreview } from '../../auth/portalPreview.js'
 
 const currency = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' })
 const actions = { create: 'New salary', edit: 'Edit draft', process: 'Process', hold: 'Hold',
@@ -39,6 +44,11 @@ export default function AccountantPayroll({ collegeId, rights, initialPayslips =
   useEffect(() => {
     let active = true
     if (!rights.payroll || !month) return
+    if (isPortalPreview()) {
+      const previewRows = accountantPreviewData.currentPayroll.filter(row => row.payrollMonth === month)
+      setResult({ scope, rows: payslips ? previewRows.filter(row => String(row.status).toUpperCase() === 'PAID') : previewRows })
+      return () => { active = false }
+    }
     const read = payslips ? api.payslips : api.payroll
     read({ month }).then(data => {
       if (!active) return
@@ -67,6 +77,10 @@ export default function AccountantPayroll({ collegeId, rights, initialPayslips =
   function open(action, row) {
     if (!month || !allowed(action, row, rights)) return
     run(async () => {
+      if (action === 'detail' && isPortalPreview()) {
+        setDialog({ action, row })
+        return
+      }
       if (action === 'create') setEmployees(await api.payrollEmployees())
       if (action === 'detail') {
         const details = await api.payrollDetail(row.payrollId)
@@ -110,53 +124,97 @@ export default function AccountantPayroll({ collegeId, rights, initialPayslips =
       setTimeout(() => URL.revokeObjectURL(url), 1000)
     })
   }
+  function downloadPayslip(row) {
+    if (!payslips || !rights.payroll || !inScope(row)) return
+    run(async () => {
+      const { blob } = await api.downloadPayslip(row.payrollId)
+      if (!(blob instanceof Blob) || !blob.size) throw new Error('The payslip PDF was empty.')
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `payslip-${row.employeeId || row.payrollId}-${row.payrollMonth}.pdf`.replace(/[^a-z\d._-]+/gi, '-')
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    })
+  }
+  function printPayslip(row) {
+    if (!payslips || !rights.payroll || !inScope(row)) return
+    run(async () => {
+      const { blob } = await api.downloadPayslip(row.payrollId)
+      if (!(blob instanceof Blob) || !blob.size) throw new Error('The payslip PDF was empty.')
+      const url = URL.createObjectURL(blob)
+      const frame = document.createElement('iframe')
+      frame.title = `Payslip print preview for ${row.fullName}`
+      frame.style.cssText = 'position:fixed;width:0;height:0;right:0;bottom:0;border:0;visibility:hidden'
+      frame.onload = () => setTimeout(() => {
+        try {
+          frame.contentWindow?.focus()
+          frame.contentWindow?.print()
+        } finally {
+          setTimeout(() => { URL.revokeObjectURL(url); frame.remove() }, 60000)
+        }
+      }, 500)
+      frame.src = url
+      document.body.appendChild(frame)
+    })
+  }
   if (!rights.payroll) return <p role="alert">Payroll register access is unavailable for this college.</p>
   const filtered = rows.filter(row => [row.fullName, row.employeeId, row.department, row.status]
     .some(value => String(value || '').toLowerCase().includes(query.toLowerCase().trim())))
   const { action, row } = dialog || {}
   const message = error && <p role="alert" className="acct-toast">{error}</p>
-  return <section className="acct-panel">
-    <header className="acct-panel__head"><div><h2>{payslips ? 'Released payslips' : view === 'deductions' ? 'Tax & Salary Deductions' : 'Payroll register'}</h2>{view === 'deductions' && <p>Review payroll deductions for the selected month. Statutory calculations are not performed here.</p>}</div>
+  return <section className={`acct-panel ${view === 'deductions' ? 'acct-payroll-deductions' : ''}`}>
+    <header className="acct-panel__head"><div><h2>{payslips ? 'Payslips' : view === 'deductions' ? 'Tax & Salary Deductions' : 'Payroll'}</h2>{view === 'deductions' && <p>Review payroll deductions for the selected month. Statutory calculations are not performed here.</p>}</div>
       <label className="acct-field">Payroll month<input type="month" value={month} disabled={busy}
         onChange={e => { setMonth(e.target.value); setDialog(null); reload(); setNotice(''); setError('') }} /></label></header>
-    <div className="acct-workflow-tabs">
-      <button disabled={busy} onClick={() => { setPayslips(!payslips); setDialog(null); reload(); setError(''); setNotice('') }}>
-        {payslips ? 'Payroll register' : 'Released payslips'}</button>
-      {!payslips && rights.salaryCreate && <button disabled={!month || busy || loading} onClick={() => open('create')}>New salary</button>}
-      {rights.payrollExport && <button disabled={!month || busy} onClick={download}>Export released payslips</button>}
-      <button disabled={busy || loading} onClick={() => { setError(''); reload() }}>Refresh</button>
-      <input type="search" aria-label="Search payroll" placeholder="Employee, department or status" value={query} onChange={e => setQuery(e.target.value)} />
+    <div className={`acct-workflow-tabs acct-payroll-controls ${view === 'deductions' ? 'acct-payroll-controls--deductions' : ''}`}>
+      {view !== 'deductions' && <div className="acct-payroll-views" role="tablist" aria-label="Payroll views">
+        <button type="button" role="tab" aria-selected={!payslips} className={!payslips ? 'is-active' : ''} disabled={busy} onClick={() => { setPayslips(false); setDialog(null); reload(); setError(''); setNotice('') }}>Payroll</button>
+        <button type="button" role="tab" aria-selected={payslips} className={payslips ? 'is-active' : ''} disabled={busy} onClick={() => { setPayslips(true); setDialog(null); reload(); setError(''); setNotice('') }}>Payslips</button>
+      </div>}
+      {view !== 'deductions' && rights.payrollExport && <button disabled={!month || busy} onClick={download}>Export released payslips</button>}
+      <div className="global-search acct-payroll-search">
+        <FiSearch aria-hidden="true" />
+        <input type="search" aria-label="Search payroll" placeholder="Search employee or payroll records..." value={query} onChange={e => setQuery(e.target.value)} />
+      </div>
     </div>
     {!dialog && message}
     {notice && <p role="status" className="acct-toast">{notice}</p>}
     {loading ? <p role="status">Loading payroll…</p> : <>
-      <div className="acct-summary-strip">{[['Gross', 'grossSalary'], ['Deductions', 'deductions'], ['Net', 'netSalary']].map(([label,key]) =>
+      <div className="acct-summary-strip acct-summary-cards">{[['Gross', 'grossSalary'], ['Deductions', 'deductions'], ['Net', 'netSalary']].map(([label,key]) =>
         <span key={key}>{label}<strong>{currency.format(filtered.reduce((sum, r) => sum + Number(r[key]), 0))}</strong></span>)}</div>
-      <div className="acct-table-wrap"><table className="acct-table"><thead><tr>
+      <PaginatedTableRows rows={filtered} recordLabel="payroll records"><div className="acct-table-wrap"><table className="acct-table"><thead><tr>
         {(view === 'deductions' ? ['Employee','Payday','Gross salary','Deductions','Net salary','Status','Actions'] : ['Employee','Payday','Gross','Deductions','Net','Status','Actions']).map(label => <th key={label}>{label}</th>)}
       </tr></thead><tbody>{filtered.map(r => <tr key={r.payrollId}>
         <td>{r.fullName}<small>{r.employeeId} · {r.department}</small></td><td>{r.payDate}</td>
         <td>{currency.format(r.grossSalary)}</td><td>{currency.format(r.deductions)}</td><td>{currency.format(r.netSalary)}</td>
         <td>{r.status}<small>{r.holdReason || r.paymentReference}</small></td>
-        <td>{Object.keys(actions).filter(key => key !== 'create' && (!payslips || key === 'detail') && allowed(key,r,rights))
-          .map(key => <button className="acct-inline-button" key={key} disabled={busy} onClick={() => open(key,r)}>{actions[key]}</button>)}</td>
-      </tr>)}</tbody></table></div>
+        <td><div className="acct-inline-actions">
+          {!payslips && <button type="button" className="acct-inline-button" disabled={busy} onClick={() => open('detail', r)}>Details</button>}
+          {(payslips || /paid|released/i.test(String(r.status))) ? <>
+            <button type="button" className="acct-inline-button" aria-label={`View payslip for ${r.fullName}`} disabled={busy || loading} onClick={() => open('detail', r)}><Eye size={13} /> View payslip</button>
+            <button type="button" className="acct-inline-button" aria-label={`Download payslip for ${r.fullName}`} disabled={busy || loading} onClick={() => downloadPayslip(r)}><Download size={13} /> Download payslip</button>
+            <button type="button" className="acct-inline-button" aria-label={`Print payslip for ${r.fullName}`} disabled={busy || loading} onClick={() => printPayslip(r)}><Printer size={13} /> Print payslip</button>
+          </> : Object.keys(actions).filter(key => key !== 'create' && key !== 'detail' && allowed(key,r,rights))
+            .map(key => <button className="acct-inline-button" key={key} disabled={busy} onClick={() => open(key,r)}>{actions[key]}</button>)}
+        </div></td>
+      </tr>)}</tbody></table></div></PaginatedTableRows>
       {!filtered.length && !error && <p className="acct-empty">No matching payroll records.</p>}
     </>}
     {dialog && <div className="acct-modal-scrim"><section className="acct-modal" role="dialog" aria-modal="true" aria-label={actions[action]}>
-      <h2>{actions[action]}</h2>
+      <h2>{payslips && action === 'detail' ? 'Payslip details' : actions[action]}</h2>
       <form className="acct-form" onSubmit={submit}>
         {row && <p>{row.fullName} · {row.employeeId} · {month} · {row.status} · Net {currency.format(row.netSalary)}</p>}
         {action === 'detail' && <p>Payday {row.payDate} · Revision {row.revisionNo} · {row.holdReason || row.paymentReference || 'No reference'} {row.paidAt}</p>}
         {action === 'create' && <label className="acct-field">Employee<select name="facultyId" required defaultValue="">
           <option value="">Select employee</option>{employees.map(e => <option key={e.facultyId} value={e.facultyId}>{e.fullName} · {e.employeeId} · {e.designation}</option>)}</select></label>}
         {['create','edit'].includes(action) && <>
-          <label className="acct-field">Gross salary<input name="grossSalary" type="number" required min="0" step="0.01" max="9999999999.99" defaultValue={row?.grossSalary} /></label>
+          <label className="acct-field">Gross salary<input name="grossSalary" type="number" required min="0" step="0.01" max="9999999999.99" defaultValue={row?.grossSalary} placeholder="e.g. 45000" /></label>
           <label className="acct-field">Deductions<input name="deductions" type="number" required min="0" step="0.01" max="9999999999.99" defaultValue={row?.deductions ?? 0} /></label>
           <label className="acct-field">Payday<input name="payDate" type="date" min={month + '-01'} required defaultValue={row?.payDate} /></label>
         </>}
-        {action === 'hold' && <label className="acct-field">Hold reason<textarea name="input" required maxLength={1000} /></label>}
-        {action === 'pay' && <label className="acct-field">Payment reference<input name="input" required maxLength={120} />
+        {action === 'hold' && <label className="acct-field">Hold reason<textarea name="input" required maxLength={1000} placeholder="e.g. Awaiting verified bank details" /></label>}
+        {action === 'pay' && <label className="acct-field">Payment reference<input name="input" required maxLength={120} placeholder="e.g. UTR20261229001" />
           <small>Confirm only after the payment has been made. This records the reference and marks the salary paid.</small></label>}
         {message}
         <div className="acct-modal-actions"><button type="button" disabled={busy} onClick={() => { setDialog(null); setError('') }}>Close</button>

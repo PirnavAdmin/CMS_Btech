@@ -78,6 +78,7 @@ export default function EmployeeInventoryPortal({
   defaultLocation,
   locationGroupLabel,
   assetsTabLabel = 'My Assets',
+  issuedBannerNote,
   requestPrefix = 'LIB-PR',
   suppliesNote = 'Request non-book consumables (barcode stickers, labels, receipt rolls, glue, stationery) from the Central Store. Library books stay separate under Book Inventory. Admin reviews your request and either issues stock from the Central Store or raises a Purchase Order.',
   requestModalSubtitle = 'Submit a purchase/supply request for non-book consumables or equipment.',
@@ -185,7 +186,7 @@ export default function EmployeeInventoryPortal({
         const status = Number(issuedRes.reason?.status)
         if (status === 404) {
           setIssuedStatus('missing-api')
-          setIssuedError('Issued Supplies API (GET /api/v1/inventory/issued-supplies) is not live on the running backend yet. Restart / redeploy the updated backend API to see papers, pens, and consumables issued to Library.')
+          setIssuedError(`Issued Supplies API (GET /api/v1/inventory/issued-supplies) is not live on the running backend yet. Restart / redeploy the updated backend API to see papers, pens, and consumables issued to ${supplyLocation || 'your location'}.`)
         } else {
           setIssuedStatus('error')
           const msg = status === 403
@@ -416,7 +417,7 @@ export default function EmployeeInventoryPortal({
     0,
   )
 
-  return <main className="emp-inv">
+  return <section className="emp-inv">
     {showHeading && <header className="emp-inv__head">
       <div>
         <h1>{title}</h1>
@@ -457,7 +458,7 @@ export default function EmployeeInventoryPortal({
 
     {!(hideTabBarWhenSingle && visibleTabs.length <= 1) && <div className="emp-inv__tabs" role="tablist" aria-label="Employee inventory views">
       {hasTab('assets') && <button type="button" role="tab" aria-selected={tab === 'assets'} className={`emp-inv__tab${tab === 'assets' ? ' is-active' : ''}`} onClick={() => { setTab('assets'); setSearch(''); setStatusFilter('') }}>
-        <FiBox aria-hidden="true" /> My Assets <span className="emp-inv__tab-count">{assets.length}</span>
+        <FiBox aria-hidden="true" /> {assetsTabLabel} <span className="emp-inv__tab-count">{assets.length}</span>
       </button>}
       {hasTab('issued') && <button type="button" role="tab" aria-selected={tab === 'issued'} className={`emp-inv__tab${tab === 'issued' ? ' is-active' : ''}`} onClick={() => { setTab('issued'); setSearch(''); setStatusFilter('') }}>
         <FiPackage aria-hidden="true" /> Issued Supplies <span className="emp-inv__tab-count">{issuedSupplies.balances.length}</span>
@@ -472,10 +473,10 @@ export default function EmployeeInventoryPortal({
 
     {tab === 'issued' && <div className="emp-inv__banner" role="note">
       <FiInfo aria-hidden="true" />
-      <span><strong>Consumables vs Fixed Assets:</strong> Consumables issued by Admin (papers, pens, markers, barcode labels, receipt rolls) appear here with live location stock and transfer history. Fixed assets (tables, chairs, PCs, scanners) appear under <strong>{assetsTabLabel}</strong>.</span>
+      <span><strong>Consumables vs Fixed Assets:</strong> {issuedBannerNote || <>Consumables issued by Admin (papers, pens, markers, barcode labels, receipt rolls) appear here with live location stock and transfer history. Fixed assets (tables, chairs, PCs, scanners) appear under <strong>{assetsTabLabel}</strong>.</>}</span>
     </div>}
 
-    {tab === 'issued' && (issuedStatus === 'missing-api' || issuedStatus === 'error') && <p className="emp-inv__feedback is-error" role="alert">
+    {tab === 'issued' && (issuedStatus === 'missing-api' || issuedStatus === 'error') && !error && <p className="emp-inv__feedback is-error" role="alert">
       <FiAlertCircle aria-hidden="true" /> {issuedError}
     </p>}
 
@@ -914,5 +915,5 @@ export default function EmployeeInventoryPortal({
         </div>
       </form>
     </ViewDialog>}
-  </main>
+  </section>
 }

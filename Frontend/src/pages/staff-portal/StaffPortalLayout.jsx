@@ -17,6 +17,16 @@ import placementStudentApplicationsIcon from '../../assets/icons/placement/stude
 import placementInterviewScheduleIcon from '../../assets/icons/placement/interview-schedule.png'
 import placementOffersSelectionsIcon from '../../assets/icons/placement/offers-selections.png'
 import placementReportsIcon from '../../assets/icons/placement/placement-reports.png'
+import accountantDashboardIcon from '../../assets/accountant-sidebar/dashboard.png'
+import accountantStudentAccountsIcon from '../../assets/accountant-sidebar/student-accounts.png'
+import accountantStaffAccountsIcon from '../../assets/accountant-sidebar/staff-accounts.png'
+import accountantExpensesIcon from '../../assets/accountant-sidebar/expenses.png'
+import accountantCashbookIcon from '../../assets/accountant-sidebar/cashbook.png'
+import accountantReconciliationIcon from '../../assets/accountant-sidebar/reconciliation.png'
+import accountantTaxComplianceIcon from '../../assets/accountant-sidebar/tax-compliance.png'
+import accountantFinancialStatementsIcon from '../../assets/accountant-sidebar/financial-statements.png'
+import accountantFeeReportsIcon from '../../assets/accountant-sidebar/fee-reports.png'
+import accountantAttendanceLeaveIcon from '../../assets/accountant-sidebar/attendance-leave.png'
 import ModulePageTransition from '../../components/ModulePageTransition.jsx'
 import FacultySignOutDialog from '../../components/portals/FacultySignOutDialog.jsx'
 import HeaderNotifications from '../../components/HeaderNotifications.jsx'
@@ -61,6 +71,18 @@ const accountantSidebarIcons = {
   'staff-accounts': Users,
   payroll: IndianRupee,
   'staff-claims': BriefcaseBusiness,
+}
+const accountantSidebarIllustrations = {
+  dashboard: accountantDashboardIcon,
+  'student-accounts': accountantStudentAccountsIcon,
+  'staff-accounts': accountantStaffAccountsIcon,
+  expenses: accountantExpensesIcon,
+  cashbook: accountantCashbookIcon,
+  reconciliation: accountantReconciliationIcon,
+  'tax-compliance': accountantTaxComplianceIcon,
+  'financial-statements': accountantFinancialStatementsIcon,
+  'fee-reports': accountantFeeReportsIcon,
+  'attendance-leave': accountantAttendanceLeaveIcon,
 }
 const accountantSidebarOrder = [
   'dashboard', 'student-accounts', 'staff-accounts', 'expenses', 'cashbook',
@@ -382,7 +404,9 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
             if (flatNavigation || accountantWorkspace) return <div className="staff-flat-nav-list" key={`flat-${sectionIndex}`}>{section.items.map(item => {
               const Icon = accountantWorkspace ? accountantSidebarIcons[item.key] || item.icon : item.icon
               const label = accountantSidebarLabels[item.key] || item.label
-              const navIcon = placementCoordinatorWorkspace
+              const navIcon = accountantWorkspace
+                ? <img className="reference-nav-icon accountant-sidebar-illustration" src={accountantSidebarIllustrations[item.key]} alt="" aria-hidden="true" />
+                : placementCoordinatorWorkspace
                 ? placementSidebarIcons[item.key]
                   ? <img className="placement-sidebar-icon" src={placementSidebarIcons[item.key]} alt="" />
                   : <NavigationIcon moduleId={placementNavigationIconModules[item.key] || item.key} />
@@ -449,7 +473,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
             <input
               type="search"
               aria-label="Search modules"
-              placeholder="Search modules..."
+              placeholder="e.g. Search financial modules"
               value={query}
               onChange={e => setQuery(e.target.value)}
             />
@@ -476,11 +500,6 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
               </div>
             )}
           </div>
-
-          {accountantWorkspace && !hideAccountantModeSwitch && <nav className="accountant-mode-switch" aria-label="Accountant workspace section">
-            <Link className={accountantSection === 'student' ? 'is-active' : ''} to="/staff-portal/dashboard" aria-current={accountantSection === 'student' ? 'page' : undefined}><GraduationCap aria-hidden="true" />Student</Link>
-            <Link className={accountantSection === 'staff' ? 'is-active' : ''} to="/staff-portal/staff-accounts" aria-current={accountantSection === 'staff' ? 'page' : undefined}><Users aria-hidden="true" />Staff</Link>
-          </nav>}
 
           {/* Top Bar Actions */}
           <div className="dashboard-header__actions">

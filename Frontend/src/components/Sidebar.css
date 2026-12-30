@@ -35,7 +35,21 @@
 .sidebar-link .syllabus-management-nav-icon { color:#3986e8; filter:drop-shadow(1px 2px 0 rgba(21,77,151,.32)) drop-shadow(0 4px 5px rgba(37,115,214,.34)); transform:perspective(70px) rotateY(-12deg) rotateX(7deg); transform-style:preserve-3d; animation:syllabus-icon-float 2.8s ease-in-out infinite; }
 .sidebar-link.active .syllabus-management-nav-icon { color:#d9ecff; filter:drop-shadow(1px 2px 0 rgba(7,38,86,.48)) drop-shadow(0 4px 5px rgba(6,35,78,.32)); }
 @keyframes syllabus-icon-float { 0%,100% { transform:perspective(70px) rotateY(-12deg) rotateX(7deg) translateY(0); } 50% { transform:perspective(70px) rotateY(12deg) rotateX(-5deg) translateY(-2px); } }
-@media(prefers-reduced-motion:reduce) { .sidebar-link .syllabus-management-nav-icon { animation:none; } }
+.sidebar-link .faculty-teaching-nav-icon { color:#2563eb; transition:transform .2s ease,color .2s ease,filter .2s ease; }
+.sidebar-link .faculty-teaching-cap { transform-box:fill-box; transform-origin:50% 60%; }
+.sidebar-link .faculty-teaching-tassel { transform-box:fill-box; transform-origin:50% 0%; }
+.sidebar-link:is(:hover,.active) .faculty-teaching-nav-icon { color:var(--brand); filter:drop-shadow(0 2px 4px rgba(37,99,235,.28)); }
+.sidebar-link:is(:hover,.active) .faculty-teaching-cap { animation:teaching-cap-float 2.2s ease-in-out infinite; }
+.sidebar-link:is(:hover,.active) .faculty-teaching-tassel { animation:teaching-tassel-sway 2.2s ease-in-out infinite; }
+.sidebar-link .faculty-nonteaching-nav-icon { color:#0f766e; transform-origin:50% 25%; transition:transform .2s ease,color .2s ease,filter .2s ease; }
+.sidebar-link .faculty-staff-latch { transform-box:fill-box; transform-origin:50% 50%; }
+.sidebar-link:is(:hover,.active) .faculty-nonteaching-nav-icon { color:var(--brand); filter:drop-shadow(0 2px 4px rgba(15,118,110,.26)); animation:nonteaching-briefcase-swing 1.8s ease-in-out infinite; }
+.sidebar-link:is(:hover,.active) .faculty-staff-latch { animation:nonteaching-latch-pulse 1.8s ease-in-out infinite; }
+@keyframes teaching-cap-float { 0%,100% { transform:translateY(0) rotate(0deg); } 50% { transform:translateY(-1.5px) rotate(-4deg); } }
+@keyframes teaching-tassel-sway { 0%,100% { transform:rotate(0deg); } 50% { transform:rotate(12deg); } }
+@keyframes nonteaching-briefcase-swing { 0%,100% { transform:rotate(0deg) translateY(0); } 25% { transform:rotate(-5deg) translateY(-1px); } 75% { transform:rotate(5deg) translateY(-1px); } }
+@keyframes nonteaching-latch-pulse { 0%,100% { transform:scale(1); } 50% { transform:scale(1.18); } }
+@media(prefers-reduced-motion:reduce) { .sidebar-link .syllabus-management-nav-icon,.sidebar-link:is(:hover,.active) .faculty-teaching-cap,.sidebar-link:is(:hover,.active) .faculty-teaching-tassel,.sidebar-link:is(:hover,.active) .faculty-nonteaching-nav-icon,.sidebar-link:is(:hover,.active) .faculty-staff-latch { animation:none; } }
 .reference-nav-icon { width:20px; height:20px; flex:0 0 20px; display:block; object-fit:contain; filter:drop-shadow(0 2px 2px color-mix(in srgb,var(--text-primary) 18%,transparent)); }
 .reference-nav-icon--sprite { background-repeat:no-repeat; background-size:300% 200%; border-radius:5px; }
 .sidebar-link[aria-disabled="true"] { color:var(--text-muted); cursor:not-allowed; }

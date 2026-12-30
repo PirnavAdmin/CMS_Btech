@@ -44,22 +44,22 @@ public sealed partial class ElectiveProposalRepository(ITenantConnectionFactory 
         SELECT p.id,p.department_id AS DepartmentId,p.academic_year_id AS AcademicYearId,
           d.department_name AS DepartmentName,c.course_name AS CourseName,b.branch_name AS BranchName,
           sem.semester_name AS SemesterName,ay.academic_year_name AS AcademicYearName,
-          p.branch_id AS BranchId,p.semester_id AS SemesterId,p.title,p.revision,
+          COALESCE(mine.branch_id,p.branch_id) AS BranchId,COALESCE(mine.semester_id,p.semester_id) AS SemesterId,p.title,p.revision,
           p.opens_at AS OpensAt,p.closes_at AS ClosesAt,p.published_group_id AS PublishedGroupId,
           IF(@Student AND p.stage='Preview','Open',p.stage) AS Stage
         FROM elective_proposals p
         JOIN departments d ON d.department_id=p.department_id AND d.college_id=p.college_id AND d.deleted_at IS NULL AND d.status=1
         LEFT JOIN courses c ON c.course_id=p.course_id AND c.college_id=p.college_id
-        LEFT JOIN branches b ON b.branch_id=p.branch_id AND b.course_id=p.course_id AND b.department_id=p.department_id
-        LEFT JOIN semesters sem ON sem.semester_id=p.semester_id AND sem.branch_id=p.branch_id
+        LEFT JOIN vw_elective_proposal_roster mine ON @Student=1 AND mine.proposal_id=p.id AND mine.user_id=@UserId
+        LEFT JOIN branches b ON b.branch_id=COALESCE(mine.branch_id,p.branch_id) AND b.course_id=p.course_id AND b.department_id=p.department_id
+        LEFT JOIN semesters sem ON sem.semester_id=COALESCE(mine.semester_id,p.semester_id) AND sem.branch_id=b.branch_id
         LEFT JOIN academicyears ay ON ay.academic_year_id=p.academic_year_id AND ay.college_id=p.college_id
         JOIN users u ON u.user_id=@UserId AND u.college_id=p.college_id AND u.status=1 AND u.deleted_at IS NULL
         WHERE p.college_id=@CollegeId AND (u.academic_year_restricted=0 OR EXISTS (
           SELECT 1 FROM user_academic_year_access y WHERE y.user_id=u.user_id AND y.college_id=p.college_id
             AND y.academic_year_id=p.academic_year_id))
         AND ((@Head AND d.hod_user_id=@UserId) OR (@Admin AND p.stage<>'Draft')
-          OR (@Student AND p.stage IN ('Open','Preview','Final') AND UTC_TIMESTAMP(6)>=p.opens_at AND EXISTS (
-            SELECT 1 FROM vw_elective_proposal_roster s WHERE s.proposal_id=p.id AND s.user_id=@UserId)))
+          OR (@Student AND p.stage IN ('Open','Preview','Final') AND UTC_TIMESTAMP(6)>=p.opens_at AND mine.student_id IS NOT NULL))
         """;
 
     private sealed class Session(MySqlConnection db,MySqlTransaction tx,ProposalActor actor,CancellationToken ct)
@@ -99,7 +99,7 @@ public sealed partial class ElectiveProposalRepository(ITenantConnectionFactory 
                 SELECT DISTINCT d.department_id AS departmentId,d.department_name AS departmentName,
                     y.academic_year_id AS academicYearId,y.academic_year_name AS academicYearName,
                     b.branch_id AS branchId,b.branch_name AS branchName,m.semester_id AS semesterId,
-                    m.semester_name AS semesterName,t.subject_id AS subjectId,t.subject_name AS subjectName,t.credits
+                    m.semester_name AS semesterName,t.subject_id AS subjectId,t.subject_name AS subjectName,t.subject_code AS subjectCode,t.credits
                 FROM departments d
                 JOIN users u ON u.user_id=@UserId AND u.college_id=d.college_id AND u.status=1 AND u.deleted_at IS NULL
                 JOIN branches b ON b.department_id=d.department_id AND b.status=1 AND b.deleted_at IS NULL
@@ -156,8 +156,8 @@ public sealed partial class ElectiveProposalRepository(ITenantConnectionFactory 
             var proposal=await s.Find(id);
             var options=await s.Rows<dynamic>("""
                 SELECT o.subject_id AS subjectId,b.subject_name AS subjectName,o.faculty_id AS facultyId,
-                    f.faculty_name AS facultyName,o.capacity,b.subject_code AS subjectCode,b.credits
-                FROM elective_proposal_options o JOIN subjects b ON b.subject_id=o.subject_id AND b.college_id=@CollegeId
+                    f.faculty_name AS facultyName,o.capacity,o.minimum_intake AS minimumIntake,IF(@Student AND p.stage<>'Final',0,o.cancelled) AS cancelled,b.subject_code AS subjectCode,b.credits
+                FROM elective_proposal_options o JOIN elective_proposals p ON p.id=o.proposal_id JOIN subjects b ON b.subject_id=o.subject_id AND b.college_id=@CollegeId
                 JOIN faculty f ON f.faculty_id=o.faculty_id AND f.college_id=@CollegeId
                 WHERE o.proposal_id=@id ORDER BY o.subject_id
                 """,new {id});
@@ -174,7 +174,11 @@ public sealed partial class ElectiveProposalRepository(ITenantConnectionFactory 
                     SELECT revision,stage,note,actor_id AS actorId,recorded_at AS recordedAt
                     FROM elective_proposal_events WHERE proposal_id=@id ORDER BY revision
                     """,new {id});
-                return new {proposal,options,sections,history};
+                var branches=await s.Rows<dynamic>("""
+                    SELECT t.branch_id AS branchId,b.branch_name AS branchName,t.semester_id AS semesterId
+                    FROM vw_elective_terms t JOIN branches b ON b.branch_id=t.branch_id WHERE t.proposal_id=@id
+                    """,new {id});
+                return new {proposal,options,sections,history,branches};
             }
             var mine=await s.One<dynamic>("SELECT s.student_id AS studentId,CAST(v.rankings AS CHAR) AS preferences, "+
                 "v.submitted_at AS submittedAt,IF(p.stage='Final',v.assigned_subject,NULL) AS subjectId, "+
@@ -228,7 +232,7 @@ public sealed partial class ElectiveProposalRepository(ITenantConnectionFactory 
                 JOIN courses c ON c.course_id=b.course_id AND c.college_id=d.college_id AND c.deleted_at IS NULL AND c.status=1
                 JOIN semesters m ON m.course_id=b.course_id AND m.branch_id=b.branch_id AND m.status=1 AND m.is_archived=0
                 WHERE d.department_id=@DepartmentId AND {HodSql.Department} AND {HodSql.Year}
-                  AND b.branch_id=@BranchId AND b.status=1 AND b.deleted_at IS NULL AND m.semester_id=@SemesterId FOR SHARE
+                  AND b.branch_id=@BranchId AND b.status=1 AND b.deleted_at IS NULL AND m.semester_id=@SemesterId AND m.academic_year_id=@AcademicYearId FOR SHARE
                 """,scope);
             if(course.Count!=1) throw Denied();
             var args=new {id,draft.DepartmentId,draft.AcademicYearId,draft.BranchId,draft.SemesterId,courseId=course[0],
@@ -248,10 +252,32 @@ public sealed partial class ElectiveProposalRepository(ITenantConnectionFactory 
                     """,args);
                 await s.Execute("DELETE FROM elective_proposal_options WHERE proposal_id=@id",new {id});
             }
+            var extra=(draft.BranchIds??[]).Distinct().Where(b=>b!=draft.BranchId).ToArray();
+            if(draft.Options.Any(o=>o.MinimumIntake<0 || o.MinimumIntake>o.Capacity))
+                throw Invalid("Minimum intake must be between zero and capacity.");
+            await s.Execute("DELETE FROM elective_proposal_branches WHERE proposal_id=@id",new {id});
+            if(extra.Length>0)
+            {
+                if(draft.Options.Any(o=>o.Sections?.Length>0)) throw Invalid("Shared intake cannot use section quotas.");
+                await s.Execute("""
+                    INSERT INTO elective_proposal_branches(proposal_id,branch_id,semester_id)
+                    SELECT p.id,b.branch_id,m.semester_id FROM elective_proposals p
+                    JOIN semesters base_term ON base_term.semester_id=p.semester_id
+                    JOIN branches b ON b.department_id=p.department_id AND b.course_id=p.course_id
+                      AND b.status=1 AND b.deleted_at IS NULL
+                    JOIN semesters m ON m.branch_id=b.branch_id AND m.course_id=p.course_id
+                      AND m.academic_year_id=p.academic_year_id AND m.semester_number=base_term.semester_number
+                      AND m.status=1 AND m.is_archived=0
+                    WHERE p.id=@id AND b.branch_id IN @extra
+                    """,new {id,extra});
+                if(await s.One<int>("SELECT COUNT(*) FROM elective_proposal_branches WHERE proposal_id=@id",new {id})!=extra.Length)
+                    throw Invalid("Every selected branch needs a matching active semester in the same department and course.");
+            }
+            await CheckWindow(s,id.Value);
             await s.Execute("""
-                INSERT INTO elective_proposal_options(proposal_id,subject_id,faculty_id,capacity)
-                SELECT @id,j.subjectId,j.facultyId,j.capacity FROM JSON_TABLE(@json,'$[*]' COLUMNS(
-                    subjectId BIGINT PATH '$.SubjectId',facultyId BIGINT PATH '$.FacultyId',capacity INT PATH '$.Capacity')) j
+                INSERT INTO elective_proposal_options(proposal_id,subject_id,faculty_id,capacity,minimum_intake)
+                SELECT @id,j.subjectId,j.facultyId,j.capacity,j.minimumIntake FROM JSON_TABLE(@json,'$[*]' COLUMNS(
+                    subjectId BIGINT PATH '$.SubjectId',facultyId BIGINT PATH '$.FacultyId',minimumIntake INT PATH '$.MinimumIntake',capacity INT PATH '$.Capacity')) j
                 """,new {id,json=JsonSerializer.Serialize(draft.Options)});
             var quotas=draft.Options.SelectMany(o=>(o.Sections??[]).Select(q=>new {o.SubjectId,q.SectionId,q.Capacity})).ToArray();
             if(quotas.Length>0)
@@ -265,6 +291,16 @@ public sealed partial class ElectiveProposalRepository(ITenantConnectionFactory 
             return await s.Find(id.Value);
         });
 
+    private static async Task CheckWindow(Session s,long id)
+    {
+        if(await s.One<bool>("""
+            SELECT EXISTS(SELECT 1 FROM elective_proposals p JOIN vw_elective_terms t ON t.proposal_id=p.id
+            JOIN semesters m ON m.semester_id=t.semester_id WHERE p.id=@id AND
+            (DATE(DATE_ADD(p.opens_at,INTERVAL 330 MINUTE))<m.start_date
+             OR DATE(DATE_ADD(p.closes_at,INTERVAL 330 MINUTE))>m.end_date))
+            """,new {id})) throw Invalid("Choose dates inside the semester for every selected branch.");
+    }
+
     public Task<object> RescheduleAsync(ProposalActor actor,long id,ProposalSchedule input,CancellationToken ct)
         => Run(actor,ct,async s=>{
             var p=await s.Find(id,true);
@@ -277,6 +313,7 @@ public sealed partial class ElectiveProposalRepository(ITenantConnectionFactory 
                 UPDATE elective_proposals SET opens_at=@opens,closes_at=@closes,stage='Pending',revision=revision+1
                 WHERE id=@id
                 """,new {id,opens=input.OpensAt.UtcDateTime,closes=input.ClosesAt.UtcDateTime});
+            await CheckWindow(s,id);
             await s.Record(id,$"Rescheduled from {p.OpensAt:s} to {p.ClosesAt:s} UTC. {input.Note.Trim()}");
             return await s.Find(id);
         });
@@ -313,18 +350,18 @@ public sealed partial class ElectiveProposalRepository(ITenantConnectionFactory 
             var counts=await s.One<dynamic>("SELECT "+metrics+" "+joined,args);
             var sections=await s.Rows<dynamic>("SELECT s.section_id AS sectionId,s.section_name AS sectionName,"+
                 metrics+" "+joined+" GROUP BY s.section_id,s.section_name ORDER BY s.section_id",args);
-            var students=await s.Rows<dynamic>("SELECT s.student_id AS studentId,s.full_name AS studentName,s.section_id AS sectionId, "+
+            var students=await s.Rows<dynamic>("SELECT s.student_id AS studentId,s.full_name AS studentName,(SELECT branch_name FROM branches WHERE branch_id=s.branch_id) AS branchName,s.section_id AS sectionId, "+
                 "s.section_name AS sectionName,CAST(v.rankings AS CHAR) AS rankings,v.submitted_at AS submittedAt,v.assigned_subject AS subjectId,v.wait_position AS waitPosition "+
                 joined+" AND (@waitlistOnly=0 OR v.wait_position IS NOT NULL) ORDER BY v.wait_position,s.student_id LIMIT @offset,@Size",args);
             var demand=await s.Rows<dynamic>("""
-                SELECT o.subject_id AS subjectId,IF(@SectionId IS NULL,o.capacity,q.capacity) AS capacity,
+                SELECT o.subject_id AS subjectId,o.minimum_intake AS minimumIntake,o.cancelled,IF(@SectionId IS NULL,o.capacity,q.capacity) AS capacity,
                   COUNT(IF(v.rankings->>'$[0]'=o.subject_id,1,NULL)) AS firstChoices,
                   COUNT(IF(v.assigned_subject=o.subject_id,1,NULL)) AS allocated
                 FROM elective_proposal_options o
                 LEFT JOIN elective_section_capacities q ON q.proposal_id=o.proposal_id AND q.subject_id=o.subject_id AND q.section_id=@SectionId
                 LEFT JOIN vw_elective_proposal_roster r ON r.proposal_id=o.proposal_id AND (@SectionId IS NULL OR r.section_id=@SectionId)
                 LEFT JOIN elective_preferences v ON v.proposal_id=r.proposal_id AND v.student_id=r.student_id
-                WHERE o.proposal_id=@id GROUP BY o.subject_id,o.capacity,q.capacity ORDER BY o.subject_id
+                WHERE o.proposal_id=@id GROUP BY o.subject_id,o.minimum_intake,o.cancelled,o.capacity,q.capacity ORDER BY o.subject_id
                 """,args);
             return new {proposal,counts,demand,students,sections};
         });
@@ -351,7 +388,7 @@ public sealed partial class ElectiveProposalRepository(ITenantConnectionFactory 
             WHERE v.proposal_id=@id ORDER BY v.submitted_at,v.student_id
             """,new {id,groupId});
         var quotas=await s.Rows<dynamic>("""
-            SELECT o.subject_id AS subjectId,IFNULL(q.section_id,0) AS sectionId,COALESCE(q.capacity,o.capacity) AS capacity
+            SELECT o.subject_id AS subjectId,IFNULL(q.section_id,0) AS sectionId,IF(o.cancelled=1,0,COALESCE(q.capacity,o.capacity)) AS capacity
             FROM elective_proposal_options o LEFT JOIN elective_section_capacities q
               ON q.proposal_id=o.proposal_id AND q.subject_id=o.subject_id WHERE o.proposal_id=@id
             """,new {id});
@@ -392,7 +429,8 @@ public sealed partial class ElectiveProposalRepository(ITenantConnectionFactory 
             if(await s.One<bool>("""
                 SELECT EXISTS(SELECT 1 FROM elective_proposals p
                     JOIN vw_elective_live_seats e ON e.college_id=p.college_id
-                      AND e.academic_year_id=p.academic_year_id AND e.semester_id=p.semester_id
+                      AND e.academic_year_id=p.academic_year_id
+                    JOIN vw_elective_proposal_roster r ON r.proposal_id=p.id AND r.student_id=e.student_id AND r.semester_id=e.semester_id
                     JOIN JSON_TABLE(@json,'$[*]' COLUMNS(studentId BIGINT PATH '$.StudentId',subjectId BIGINT PATH '$.SubjectId')) j
                       ON j.studentId=e.student_id AND j.subjectId=e.subject_id
                     WHERE p.id=@id)
@@ -442,7 +480,7 @@ public sealed partial class ElectiveProposalRepository(ITenantConnectionFactory 
         await s.Execute("""
             INSERT INTO elective_group_subjects(elective_group_id,subject_id,display_order,created_by)
             SELECT @groupId,subject_id,ROW_NUMBER() OVER(ORDER BY subject_id),@UserId
-            FROM elective_proposal_options WHERE proposal_id=@id
+            FROM elective_proposal_options WHERE proposal_id=@id AND cancelled=0
             """,new {id,groupId});
         await WriteSeats(s,id,groupId);
         return groupId;
@@ -453,8 +491,9 @@ public sealed partial class ElectiveProposalRepository(ITenantConnectionFactory 
         await s.Execute("""
             INSERT INTO student_elective_selections(student_id,elective_group_id,subject_id,academic_year_id,semester_id,
                 selection_status,selected_at,created_by)
-            SELECT v.student_id,@groupId,v.assigned_subject,p.academic_year_id,p.semester_id,'ALLOCATED',v.submitted_at,NULLIF(@UserId,0)
+            SELECT v.student_id,@groupId,v.assigned_subject,p.academic_year_id,r.semester_id,'ALLOCATED',v.submitted_at,NULLIF(@UserId,0)
             FROM elective_preferences v JOIN elective_proposals p ON p.id=v.proposal_id
+            JOIN vw_elective_proposal_roster r ON r.proposal_id=p.id AND r.student_id=v.student_id
             WHERE p.id=@id AND v.assigned_subject IS NOT NULL
               AND NOT EXISTS (SELECT 1 FROM student_elective_selections prev WHERE prev.elective_group_id=@groupId AND prev.student_id=v.student_id)
             """,new {id,groupId});
@@ -465,6 +504,52 @@ public sealed partial class ElectiveProposalRepository(ITenantConnectionFactory 
             FROM student_elective_selections sel WHERE elective_group_id=@groupId AND selection_status='ALLOCATED'
               AND NOT EXISTS (SELECT 1 FROM elective_allocations prev WHERE prev.elective_group_id=@groupId AND prev.student_id=sel.student_id)
             """,new {groupId});
+
+        const string placements="""
+            FROM elective_proposals p
+            JOIN elective_allocations e ON e.elective_group_id=@groupId AND e.allocation_status IN ('ALLOCATED','CONFIRMED')
+            JOIN elective_proposal_options o ON o.proposal_id=p.id AND o.subject_id=e.subject_id
+            JOIN vw_elective_proposal_roster r ON r.proposal_id=p.id AND r.student_id=e.student_id AND r.semester_id=e.semester_id
+            """;
+        var args=new {id,groupId};
+        await s.Execute("""
+            INSERT INTO subject_course_branches(subject_id,course_id,branch_id,created_by)
+            SELECT DISTINCT o.subject_id,p.course_id,r.branch_id,p.created_by
+            """+" "+placements+"""
+             WHERE p.id=@id AND NOT EXISTS(SELECT 1 FROM subject_course_branches x
+               WHERE x.subject_id=o.subject_id AND x.course_id=p.course_id AND x.branch_id=r.branch_id)
+            """,args);
+        await s.Execute("""
+            INSERT INTO subject_semesters(subject_id,course_id,branch_id,semester_id,created_by)
+            SELECT DISTINCT o.subject_id,p.course_id,r.branch_id,r.semester_id,p.created_by
+            """+" "+placements+"""
+             WHERE p.id=@id AND NOT EXISTS(SELECT 1 FROM subject_semesters x
+               WHERE x.subject_id=o.subject_id AND x.semester_id=r.semester_id)
+            """,args);
+        const string match="""
+            a.subject_id=o.subject_id AND a.semester_id=r.semester_id AND a.branch_id=r.branch_id
+            AND a.academic_year_id=p.academic_year_id AND (a.section_id<=>r.section_id)
+            AND a.status=1 AND a.deleted_at IS NULL AND a.allocation_type='TEACHING'
+            """;
+        if(await s.One<bool>("SELECT EXISTS(SELECT 1 "+placements+" JOIN faculty_subject_allocations a ON "+match+
+            " WHERE p.id=@id AND a.is_primary_faculty=1 AND a.faculty_id<>o.faculty_id)",args))
+            throw Conflict("Resolve the existing primary faculty assignment before publishing.");
+        await s.Execute("""
+            INSERT INTO faculty_subject_allocations(faculty_id,course_id,branch_id,semester_id,section_id,subject_id,academic_year_id,created_by)
+            SELECT DISTINCT o.faculty_id,p.course_id,r.branch_id,r.semester_id,r.section_id,o.subject_id,p.academic_year_id,p.created_by
+            """+" "+placements+" WHERE p.id=@id AND NOT EXISTS(SELECT 1 FROM faculty_subject_allocations a WHERE "+match+
+            " AND a.faculty_id=o.faculty_id)",args);
+        await s.Execute("""
+            INSERT INTO faculty_module_notifications(college_id,faculty_id,module_key,title,message,target_route,entity_type,entity_id)
+            SELECT DISTINCT p.college_id,o.faculty_id,'subjects','Elective assigned',
+                CONCAT(sub.subject_name,' - ',p.title,' - ',b.branch_name,COALESCE(CONCAT(' / ',r.section_name),'')),
+                '/faculty-portal/subjects','faculty_subject_allocation',a.allocation_id
+            """+" "+placements+" JOIN faculty_subject_allocations a ON "+match+"""
+             AND a.faculty_id=o.faculty_id
+            JOIN subjects sub ON sub.subject_id=o.subject_id JOIN branches b ON b.branch_id=r.branch_id
+            WHERE p.id=@id AND NOT EXISTS(SELECT 1 FROM faculty_module_notifications n
+                WHERE n.entity_type='faculty_subject_allocation' AND n.entity_id=a.allocation_id AND n.faculty_id=o.faculty_id)
+            """,args);
     }
 
     // Actor 0 identifies automated events. Each proposal is locked and checked again
@@ -535,7 +620,26 @@ public sealed partial class ElectiveProposalRepository(ITenantConnectionFactory 
             if(actor.Role==ProposalRole.Admin && await s.One<bool>(
                 "SELECT created_by=@UserId FROM elective_proposals WHERE id=@id",new {id}))
                 throw Denied();
+            if(action is ProposalAction.Submit or ProposalAction.Approve or ProposalAction.Publish) await CheckWindow(s,id);
             if(stage is not ("Returned" or "Rejected")) await CheckOptions(s,id);
+            if(input.CancelSubjectIds is {Length:>0} cancel)
+            {
+                if(p.Stage!="Preview" || action!=ProposalAction.Recalculate || string.IsNullOrWhiteSpace(input.Note))
+                    throw Invalid("Provide a reason to cancel options during preview.");
+                var active=await s.Rows<long>("SELECT subject_id FROM elective_proposal_options WHERE proposal_id=@id AND cancelled=0",new {id});
+                if(cancel.Except(active).Any() || !active.Except(cancel).Any()) throw Invalid("Keep at least one active option.");
+                await s.Execute("UPDATE elective_proposal_options SET cancelled=1 WHERE proposal_id=@id AND subject_id IN @cancel",new {id,cancel});
+            }
+            if(action==ProposalAction.Finalize)
+            {
+                if(!await s.One<bool>("SELECT EXISTS(SELECT 1 FROM elective_preferences WHERE proposal_id=@id AND assigned_subject IS NOT NULL)",new {id}))
+                    throw Conflict("No students have been assigned.");
+                if((!input.ApproveLowIntake || string.IsNullOrWhiteSpace(input.Note)) && await s.One<bool>("""
+                    SELECT EXISTS(SELECT 1 FROM elective_proposal_options o WHERE proposal_id=@id AND cancelled=0
+                      AND minimum_intake>(SELECT COUNT(*) FROM elective_preferences v
+                        WHERE v.proposal_id=o.proposal_id AND v.assigned_subject=o.subject_id))
+                    """,new {id})) throw Conflict("Approve low intake with a reason or cancel and recalculate.");
+            }
             if(stage=="Preview") await Allocate(s,id);
             long? groupId=p.PublishedGroupId;
             if(action==ProposalAction.Finalize) groupId=await PublishResults(s,id);

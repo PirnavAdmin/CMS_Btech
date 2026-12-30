@@ -333,7 +333,7 @@ export async function loadPlacements(scope) {
   const collegeId = requireId(scope.collegeId, 'college')
   const resources = await readModuleResources({
     companies: () => list('placements/companies', { collegeId }),
-    drives: () => list('placements/drives', { collegeId, academicYearId: scope.academicYearId }),
+    drives: () => list('placements/drives', { collegeId }),
     applications: () => list('placements/applications', { collegeId }),
     ...(scope.area === 'applications' ? {} : {
       interviews: () => list('placements/interviews', { collegeId }),
@@ -343,8 +343,7 @@ export async function loadPlacements(scope) {
   })
   const { resourceErrors, values } = resources
   const companies = values.companies.filter(row => String(row.collegeId) === String(collegeId))
-  const drives = values.drives.filter(row => String(row.collegeId) === String(collegeId) &&
-    (!scope.academicYearId || String(row.academicYearId) === String(scope.academicYearId)))
+  const drives = values.drives.filter(row => String(row.collegeId) === String(collegeId))
   const driveIds = new Set(drives.map(row => String(row.driveId)))
   const applications = values.applications.filter(row => driveIds.has(String(row.driveId)))
   const applicationIds = new Set(applications.map(row => String(row.applicationId)))

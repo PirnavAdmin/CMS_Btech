@@ -1,6 +1,13 @@
 import { isLabAssistantIdentity } from '../../auth/labAssistantRole.js'
 
 const PORTAL_CATALOG_META = {
+  placement: {
+    id: 'placement',
+    name: 'Placement',
+    category: 'Student Portal — Finance & Campus Services',
+    description: 'View published drives, apply when eligible, track personal applications and access training resources.',
+    viewOnly: true,
+  },
   dashboard: {
     id: 'dashboard',
     name: 'Dashboard',
@@ -151,6 +158,7 @@ export const STUDENT_PORTAL_MODULES = buildPortalList([
   { id: 'results', category: 'Student Portal — Academics', name: 'Grades & Results' },
   { id: 'fees', category: 'Student Portal — Finance & Campus Services', name: 'Fee Management' },
   { id: 'library', category: 'Student Portal — Finance & Campus Services', name: 'Library' },
+  { id: 'placement' },
 ])
 
 export const FACULTY_PORTAL_MODULES = buildPortalList([
@@ -183,9 +191,9 @@ export const LIBRARIAN_PORTAL_MODULES = buildPortalList([
 ])
 
 const ACCOUNTANT_MODULE_IDS = [
-  'dashboard', 'my_profile', 'student-accounts', 'staff-accounts', 'expenses',
+  'dashboard', 'my_profile', 'notifications', 'student-accounts', 'staff-accounts', 'expenses',
   'vendors', 'funds-grants', 'cashbook', 'reconciliation', 'tax-compliance',
-  'financial-statements', 'fee-reports', 'attendance-leave',
+  'financial-statements', 'fee-reports', 'attendance-leave', 'faculty_leaves',
 ]
 export const ACCOUNTANT_PORTAL_MODULES = ACCOUNTANT_MODULE_IDS.map(id => {
   const labels = {
@@ -199,9 +207,15 @@ export const ACCOUNTANT_PORTAL_MODULES = ACCOUNTANT_MODULE_IDS.map(id => {
     'tax-compliance': ['Tax Compliance', 'Tax deductions, filings and compliance records.'],
     'financial-statements': ['Financial Statements', 'Income and expenditure, balance sheet and cash-flow reports.'],
     'fee-reports': ['Fee & Audit Reports', 'Fee collection, audit findings and financial reports.'],
-    'attendance-leave': ['Staff Attendance & Leave', 'View staff attendance, leave balances and requests.'],
+    'attendance-leave': ['Staff Attendance', 'View attendance, check in and check out.'],
+    faculty_leaves: ['Staff Leave', 'Leave balances and requests.'],
+    notifications: ['Announcements', 'Read published announcements for this staff member.'],
   }[id]
-  return { id, permissionKey: ['student-accounts', 'staff-accounts', 'expenses', 'vendors', 'funds-grants', 'cashbook', 'reconciliation', 'tax-compliance', 'financial-statements', 'fee-reports', 'attendance-leave'].includes(id) ? 'fees' : id, name: labels?.[0] || (id === 'my_profile' ? 'My Profile' : 'Dashboard'), description: labels?.[1] || PORTAL_CATALOG_META[id]?.description || '', category: 'Accountant Portal' }
+  const permissionKey = {
+    dashboard: 'dashboard', my_profile: 'my_profile', notifications: 'notifications',
+    'staff-accounts': 'faculty_payroll', 'attendance-leave': 'faculty_attendance', faculty_leaves: 'faculty_leaves',
+  }[id] || 'fees'
+  return { id, permissionKey, viewOnly: id === 'notifications', name: labels?.[0] || (id === 'my_profile' ? 'My Profile' : 'Dashboard'), description: labels?.[1] || PORTAL_CATALOG_META[id]?.description || '', category: 'Accountant Portal' }
 })
 
 const STUDENT_ROLE_CODES = new Set(['STUDENT', 'CLASS_REP', 'CLASS_REPRESENTATIVE', 'CR'])
@@ -234,6 +248,12 @@ export const LAB_ASSISTANT_PORTAL_MODULES = [
 
 export const modulePermissionKey = (module) => module.permissionKey || module.id
 
+const canteenModule = (id, name, description) => ({ id, name, description, category: 'Canteen Portal', permissionKey: id })
+export const CANTEEN_MANAGER_PORTAL_MODULES = ['my_profile','canteen-dashboard','canteen-menu','canteen-orders','canteen-inventory','canteen-outlets','canteen-categories','canteen-reports','canteen-feedback','canteen-wallets','canteen-settings'].map(key => canteenModule(key, key.replace('canteen-', '').replace('-', ' '), 'Canteen access'))
+export const CANTEEN_CASHIER_PORTAL_MODULES = ['my_profile','canteen-dashboard','canteen-orders','canteen-menu','canteen-wallets','canteen-reports'].map(key => canteenModule(key, key.replace('canteen-', '').replace('-', ' '), 'Canteen access'))
+export const CANTEEN_CHEF_PORTAL_MODULES = ['my_profile','canteen-dashboard','canteen-orders','canteen-menu','canteen-inventory'].map(key => canteenModule(key, key.replace('canteen-', '').replace('-', ' '), 'Canteen access'))
+export const CANTEEN_STAFF_PORTAL_MODULES = CANTEEN_CHEF_PORTAL_MODULES
+
 const hodPortalKeys = ['dashboard', 'notifications', 'materials', 'examinations', 'my_profile', 'meetings_events']
 export function newHodPermissions() {
   const grants = {}
@@ -253,6 +273,10 @@ const normalizeRoleCode = (role) => String(role?.code || role?.roleCode || '').t
 export const resolvePortalScopeKey = (role) => {
   const code = normalizeRoleCode(role)
   const name = String(role?.name || role?.roleName || '').trim().toUpperCase()
+  if (code === 'CANTEEN_MANAGER' || /CANTEEN\s+MANAGER/i.test(name)) return 'canteen-manager'
+  if (code === 'CASHIER' || code === 'CANTEEN_CASHIER' || /CANTEEN\s+CASHIER/i.test(name)) return 'canteen-cashier'
+  if (code === 'CANTEEN_CHEF' || /CANTEEN\s+CHEF/i.test(name)) return 'canteen-chef'
+  if (code === 'CANTEEN_STAFF' || /CANTEEN\s+STAFF/i.test(name)) return 'canteen-staff'
   if (isLabAssistantIdentity(code, name)) {
     return 'lab-assistant'
   }
@@ -283,6 +307,10 @@ export const getRoleEligibleModules = (role, catalog) => {
   if (scope === 'librarian') return LIBRARIAN_PORTAL_MODULES
   if (scope === 'lab-assistant') return LAB_ASSISTANT_PORTAL_MODULES
   if (scope === 'accountant') return ACCOUNTANT_PORTAL_MODULES
+  if (scope === 'canteen-manager') return CANTEEN_MANAGER_PORTAL_MODULES
+  if (scope === 'canteen-cashier') return CANTEEN_CASHIER_PORTAL_MODULES
+  if (scope === 'canteen-chef') return CANTEEN_CHEF_PORTAL_MODULES
+  if (scope === 'canteen-staff') return CANTEEN_STAFF_PORTAL_MODULES
   return catalog
 }
 
@@ -300,7 +328,7 @@ export const getRoleScopeNotice = (role) => {
   if (scope === 'lab-assistant') {
     return 'Lab screens and Duty Roster share Laboratory Operations. Attendance and Leave have their own permissions.'
   }
-  if (scope === 'accountant') return 'Showing Accountant Portal screens only. Academic, student, and unrelated administrative modules are hidden.'
+  if (scope === 'accountant') return 'Finance screens share Fees permissions. Payroll, attendance, leave and announcements use separate permissions.'
   return null
 }
 
@@ -334,6 +362,7 @@ export const getRolePermissionPresets = (role) => {
       { id: 'full', label: 'Full Portal' },
     ]
   }
+  if (scope === 'accountant') return [{ id: 'read', label: 'Read Only' }, { id: 'full', label: 'Full Portal' }]
   return [
     { id: 'hod', label: 'HOD Standard' },
     { id: 'faculty', label: 'Faculty Standard' },
@@ -354,7 +383,7 @@ export const buildPortalPresetPermissions = (presetName, visibleModules, fullCat
 
   if (presetName === 'full') {
     scopeModules.forEach((mod) => {
-      emptyAll[modulePermissionKey(mod)] = { view: true, create: true, edit: true, delete: true, export: true }
+      emptyAll[modulePermissionKey(mod)] = { view: true, create: !mod.viewOnly, edit: !mod.viewOnly, delete: !mod.viewOnly, export: !mod.viewOnly }
     })
     return emptyAll
   }
@@ -362,7 +391,7 @@ export const buildPortalPresetPermissions = (presetName, visibleModules, fullCat
   if (presetName === 'read') {
     scopeModules.forEach((mod) => {
       const key = modulePermissionKey(mod)
-      emptyAll[key] = { view: true, create: false, edit: false, delete: false, export: key !== 'lab_operations' }
+      emptyAll[key] = { view: true, create: false, edit: false, delete: false, export: !mod.viewOnly && key !== 'lab_operations' }
     })
     return emptyAll
   }

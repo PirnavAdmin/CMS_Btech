@@ -4,6 +4,14 @@
 const availability = Object.freeze({ status: 'existing-screen', featureKey: null, source: 'No centralized backend feature flag contract found.' })
 const entries = [
   {
+    id: "canteen_management", label: "Canteen", icon: "store",
+    path: "/admin-dashboard/canteen", section: "operations", order: 10,
+    permission: {"module":"canteen-dashboard","action":"view","source":"admin canteen workspace"}, authorization: "existing-role-guard",
+    roles: ["admin", "college_admin", "collegeadmin"], scope: "college", navigation: true,
+    component: "src/pages/canteen/portals/AdminCanteenRoutes.jsx", exportName: "AdminCanteenRoutes",
+    aliases: [], children: [], prerequisites: ["college"],
+  },
+  {
     id: "dashboard", label: "Overview", icon: "layout-dashboard",
     path: "/dashboard", section: "dashboard", order: 10,
     permission: {"module":"dashboard","action":"view","source":"existing access matrix"}, authorization: "existing-guards-and-permissions",

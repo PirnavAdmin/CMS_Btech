@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ArrowDownToLine, Banknote, CalendarClock, CircleAlert, FileText, Landmark, ReceiptText, RefreshCw, Wallet } from 'lucide-react'
 import { facultyPayrollApi } from '../../api/apiEndpoints.js'
+import { accountantPreviewData } from './accountantPreviewData.js'
+import { isPortalPreview } from '../../auth/portalPreview.js'
 import Pagination, { DEFAULT_PAGE_SIZE as PAGE_SIZE } from '../../components/common/Pagination.jsx'
 import { useStaffCollegeInfo } from './StaffPortalLayout.jsx'
 import './staff-payroll.css'
@@ -208,6 +210,16 @@ export default function StaffPayroll({ employee, personalOnly = false }) {
     setLoadingYears(previous => ({ ...previous, [year]: true }))
     setErrorsByYear(previous => ({ ...previous, [year]: '' }))
     try {
+      if (isPortalPreview()) {
+        const candidates = [...accountantPreviewData.currentPayroll, ...accountantPreviewData.payroll]
+          .filter(row => Number(String(row.payrollMonth).slice(0, 4)) === Number(year))
+          .filter(row => !personalOnly || String(row.employeeId) === String(employee?.employeeId))
+          .map(row => ({ ...row, id: row.payrollId, paidAt: row.payDate, scheduledPayday: row.payDate, basicSalary: Math.round(row.grossSalary * 0.65), hra: Math.round(row.grossSalary * 0.2), otherAllowances: Math.round(row.grossSalary * 0.15), pf: Math.round(row.deductions * 0.7), professionalTax: Math.round(row.deductions * 0.3), releaseEligible: row.status === 'PAID' }))
+        setRecordsByYear(previous => ({ ...previous, [year]: candidates }))
+        if (year === currentYear) setSummaryData({ payslips: candidates, currentMonthSalary: candidates.find(row => row.payrollMonth === currentMonth), lastPaidSalary: candidates.find(row => String(row.status).toUpperCase() === 'PAID') })
+        setErrorsByYear(previous => ({ ...previous, [year]: '' }))
+        return
+      }
       const summary = await facultyPayrollApi.getMySummary({ year })
       if (personalOnly && !Array.isArray(summary?.payslips)) throw new Error('Payroll summary unavailable')
       const records = Array.isArray(summary?.payslips) ? summary.payslips : []
@@ -222,7 +234,7 @@ export default function StaffPayroll({ employee, personalOnly = false }) {
     } finally {
       setLoadingYears(previous => ({ ...previous, [year]: false }))
     }
-  }, [])
+  }, [employee?.employeeId, personalOnly])
 
   useEffect(() => { loadYear(currentYear) }, [loadYear])
   useEffect(() => { if (selectedYear !== currentYear && !recordsByYear[selectedYear] && !loadingYears[selectedYear]) loadYear(selectedYear) }, [loadYear, selectedYear, recordsByYear, loadingYears])
@@ -250,6 +262,10 @@ export default function StaffPayroll({ employee, personalOnly = false }) {
   const openDetails = async row => {
     setSelectedPayslip(null)
     setDetailError('')
+    if (isPortalPreview()) {
+      setSelectedPayslip(row)
+      return
+    }
     setDetailLoading(true)
     try {
       const detail = await (personalOnly ? facultyPayrollApi.getMyPayslip : facultyPayrollApi.getById)(row.payrollId ?? row.id)

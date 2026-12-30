@@ -339,7 +339,7 @@ public sealed class SubjectManagementRepository
             """, new { id, r.SemesterId, r.CourseId, r.BranchId, r.AcademicYearId }, cancellationToken: ct)))
             throw new ArgumentException("The academic placement of a common subject cannot be changed from the single subject editor.", "semesterId");
 
-        return await c.ExecuteScalarAsync<long>(Command("sp_sm_subject_save", new
+        var savedId = await c.ExecuteScalarAsync<long>(Command("sp_sm_subject_save", new
         {
             p_id = id,
             p_code = r.NormalizedSubjectCode,
@@ -361,6 +361,15 @@ public sealed class SubjectManagementRepository
             p_actor = actor,
             p_college = Scope()
         }, ct));
+        if (id <= 0 && savedId > 0)
+            await c.ExecuteAsync(new CommandDefinition("""
+                UPDATE subjects sub JOIN subject_semesters m ON m.subject_id=sub.subject_id
+                JOIN courses co ON co.course_id=m.course_id AND co.college_id=@college
+                SET sub.college_id=co.college_id
+                WHERE sub.subject_id=@savedId AND sub.college_id IS NULL AND UPPER(TRIM(sub.elective_type))='ELECTIVE'
+                  AND m.course_id=@CourseId AND m.branch_id=@BranchId AND m.semester_id=@SemesterId
+                """, new { savedId, college=Scope(), r.CourseId,r.BranchId,r.SemesterId }, cancellationToken:ct));
+        return savedId;
     }
     public async Task StatusAsync(long id, byte status, bool delete, long? actor, CancellationToken ct)
     {

@@ -13,10 +13,15 @@ export function hasModuleAction(access, module, action = 'view') {
   // predate the syllabus permission key. Mutations still require an explicit
   // syllabus_management grant from the role matrix.
   const permissions = access?.permissions
+  const permissionKeys = module === 'canteen-dashboard'
+    ? ['canteen-dashboard', 'canteen_dashboard']
+    : [module]
   if (module === 'syllabus_management' && action === 'view' && permissions && !Object.hasOwn(permissions, module)) {
     return access?.isSuperAdmin === true || permissions.subjects?.view === true
   }
-  return access?.isSuperAdmin === true || (access?.permissions?.[module]?.view === true && access.permissions[module][action] === true)
+  if (access?.isSuperAdmin === true) return true
+  const granted = permissionKeys.map(key => permissions?.[key]).find(value => value?.view === true)
+  return Boolean(granted && granted[action] === true)
 }
 export function authorizedCollegeIds(access, assignedCollegeId = '') {
   if (!access) return []

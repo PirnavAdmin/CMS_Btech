@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react'
 import { accountingApi as api } from '../../api/apiEndpoints.js'
 import { selectedCollegeId } from '../../utils/collegeScope.js'
+import Pagination from '../../components/common/Pagination.jsx'
+import { accountantPreviewData } from './accountantPreviewData.js'
+import { isPortalPreview } from '../../auth/portalPreview.js'
 import './accounting-panel.css'
 
 export const accountingScreens = {
@@ -60,12 +63,16 @@ function message(error) {
   return error.message || 'Accounting request failed. Please refresh.'
 }
 
-function useLoad(key, read) {
+function useLoad(key, read, previewData) {
   const [result, setResult] = useState(null)
   useEffect(() => {
     if (!key) return
     let active = true
     setResult(null)
+    if (isPortalPreview()) {
+      setResult({ key, data: previewData })
+      return () => { active = false }
+    }
     read().then(data => { if (active) setResult({ key, data }) })
       .catch(error => { if (active) setResult({ key, error: message(error) }) })
     return () => { active = false }
@@ -86,11 +93,10 @@ function Grid({ fields, rows, action }) {
 
 function Pages({ result, change }) {
   if (!result.totalCount) return null
-  return <div className="acct-actions">
-    <button type="button" className="acct-button" disabled={result.page <= 1} onClick={() => change(result.page - 1)}>Previous</button>
-    <span>Page {result.page} of {result.totalPages} · {result.totalCount} records</span>
-    <button type="button" className="acct-button" disabled={result.page >= result.totalPages} onClick={() => change(result.page + 1)}>Next</button>
-  </div>
+  const pageSize = result.pageSize || 25
+  return <Pagination currentPage={result.page} totalPages={result.totalPages} pageSize={pageSize} onPageChange={change}
+    recordCount={result.totalCount} firstRecord={(result.page - 1) * pageSize + 1}
+    lastRecord={Math.min(result.page * pageSize, result.totalCount)} />
 }
 
 function Picker({ label: title, value, choices, change, empty, required = false }) {
@@ -104,6 +110,46 @@ function Picker({ label: title, value, choices, change, empty, required = false 
   </label>
 }
 
+function sampleReport(name) {
+  const entries = [
+    { journalId: 2213, entryDate: `${new Date().getFullYear()}-12-30`, code: 'JRN-2026-041', description: 'Monthly tuition fee collection', accountCode: 'BANK-001', debit: 124000, credit: 0, budgetId: null, flowClass: 'OPERATING' },
+    { journalId: 2213, entryDate: `${new Date().getFullYear()}-12-30`, code: 'JRN-2026-041', description: 'Monthly tuition fee collection', accountCode: 'FEE-REV', debit: 0, credit: 124000, budgetId: null, flowClass: 'OPERATING' },
+  ]
+  const statements = {
+    'income-expenditure': { income: 124000, expenditure: 18500, surplus: 105500, rows: [{ code: 'FEE-REV', name: 'Tuition fee revenue', category: 'INCOME', debit: 0, credit: 124000 }, { code: 'LAB-EXP', name: 'Laboratory expenses', category: 'EXPENSE', debit: 18500, credit: 0 }] },
+    'balance-sheet': { assets: 624000, liabilities: 18000, equity: 500000, accumulatedResult: 106000, rows: [{ code: 'BANK-001', name: 'College operating account', category: 'ASSET', closing: 624000 }, { code: 'PAYABLES', name: 'Supplier payables', category: 'LIABILITY', closing: 18000 }] },
+    'cash-flow': { opening: 500000, operating: 105500, investing: -18500, financing: 0, netChange: 87000, closing: 587000, rows: [{ code: 'BANK-001', name: 'College operating account', opening: 500000, operating: 105500, investing: -18500, financing: 0, closing: 587000 }] },
+    'trial-balance': { openingDebit: 500000, openingCredit: 500000, debit: 142500, credit: 142500, closingDebit: 624000, closingCredit: 624000, rows: [{ code: 'BANK-001', name: 'College operating account', category: 'ASSET', opening: 500000, debit: 124000, credit: 0, closing: 624000 }, { code: 'FEE-REV', name: 'Tuition fee revenue', category: 'INCOME', opening: 0, debit: 0, credit: 124000, closing: 124000 }] },
+  }
+  if (name === 'cashbook' || name === 'general-ledger') return { currencyCode: 'INR', page: 1, pageSize: 25, totalPages: 1, totalCount: entries.length, items: entries }
+  return { hasPostings: true, currencyCode: 'INR', periodState: 'CLOSED', statement: statements[name] }
+}
+
+function sampleRegister(name, page) {
+  const sample = accountantPreviewData.accounting
+  const records = name === 'periods' ? sample.periods
+    : name === 'accounts' ? sample.accounts
+      : name === 'funds' ? sample.funds
+        : sample.items.filter(row => name === 'journals' ? row.code.startsWith('JRN-')
+          : name === 'budgets' ? row.code.startsWith('BUD-')
+            : name === 'investments' ? row.code.startsWith('INV-')
+              : name === 'observations' ? row.code.startsWith('AUD-') : false)
+  return { items: records.map(row => ({ ...row, version: row.version ?? 1 })), page, pageSize: 25, totalCount: records.length, totalPages: 1, currencyCode: 'INR', access: { canSubmit: false, canReview: false } }
+}
+
+function accountingExample(screen, field) {
+  if (screen === 'periods' && field === 'code') return 'e.g. FY2026-27'
+  if (screen === 'periods' && field === 'description') return 'e.g. Academic year 2026-2027'
+  if (field === 'description') return screen === 'cashbook' ? 'e.g. College fee deposit' : 'e.g. Monthly fee collection'
+  if (field === 'code') return screen === 'cashbook' ? 'e.g. TXN123456' : 'e.g. FIN2026001'
+  if (field === 'institution') return 'e.g. State Bank of India'
+  if (field === 'instrument') return 'e.g. Fixed deposit'
+  if (field === 'principal' || field === 'allocation') return 'e.g. 50000'
+  if (field === 'evidenceRef') return 'e.g. CH2026001'
+  if (field === 'ownerId') return 'e.g. Enter staff ID'
+  return undefined
+}
+
 function Report({ name }) {
   const [period, setPeriod] = useState('')
   const [account, setAccount] = useState('')
@@ -112,9 +158,9 @@ function Report({ name }) {
   const ledger = cash || name === 'general-ledger'
   const reportName = cash ? 'general-ledger' : name
   const ready = period && (!cash || account)
-  const refs = useLoad(name, () => Promise.all([api.options('periods'), ledger ? api.options('accounts') : []]))
+  const refs = useLoad(name, () => Promise.all([api.options('periods'), ledger ? api.options('accounts') : []]), [accountantPreviewData.accounting.periods, ledger ? accountantPreviewData.accounting.accounts : []])
   const periods = refs.data?.[0].filter(r => ['APPROVED','CLOSING','CLOSED'].includes(r.state)) || []
-  const result = useLoad(ready && [name, period, account, page].join('/'), () => api.report(reportName, period, page, account))
+  const result = useLoad(ready && [name, period, account, page].join('/'), () => api.report(reportName, period, page, account), sampleReport(name))
   if (refs.error) return <p role="alert">{refs.error}</p>
   if (!refs.data) return <p role="status">Loading fiscal periods…</p>
   if (!periods.length) return <p className="acct-empty">An approved fiscal period is required to view this report. Open General ledger / Fiscal periods to submit or review one.</p>
@@ -123,7 +169,7 @@ function Report({ name }) {
   if (cash && !accounts.length) return <p className="acct-empty">Set up an approved cash account in General ledger / Chart of accounts.</p>
   return <>
     <div className="acct-toolbar">
-      <Picker label="Fiscal period" choices={periods} value={period} change={v => { setPeriod(v); setPage(1) }} />
+      <Picker label="Report period" empty="Select period (e.g. December 2026)" choices={periods} value={period} change={v => { setPeriod(v); setPage(1) }} />
       {ledger && <Picker label={cash ? 'Cash account' : 'Account'} empty={cash ? 'Select' : 'All accounts'} choices={accounts}
         value={account} change={v => { setAccount(v); setPage(1) }} />}
     </div>
@@ -139,7 +185,7 @@ function Report({ name }) {
 }
 
 function Review({ name, record, access, rights, save, busy }) {
-  const detail = useLoad(String(record.id), () => Promise.all([api.history(record.id), name === 'journals' ? api.lines(record.id) : []]))
+  const detail = useLoad(String(record.id), () => Promise.all([api.history(record.id), name === 'journals' ? api.lines(record.id) : []]), [accountantPreviewData.accounting.events, name === 'journals' ? accountantPreviewData.accounting.journalLines : []])
   if (detail.error) return <p role="alert">{detail.error}</p>
   if (!detail.data) return <p role="status">Loading history…</p>
   const [events, lines] = detail.data
@@ -229,7 +275,7 @@ function Create({ name, busy, save }) {
   const refs = useLoad(name, async () => {
     const needed = name === 'budgets' ? ['periods','accounts','funds'] : name === 'journals' ? ['periods','accounts','budgets'] : []
     return Object.fromEntries(await Promise.all(needed.map(async key => [key,(await api.options(key)).filter(row => row.state === 'APPROVED')])))
-  })
+  }, { periods: accountantPreviewData.accounting.periods, accounts: accountantPreviewData.accounting.accounts, funds: accountantPreviewData.accounting.funds, budgets: accountantPreviewData.accounting.items.filter(row => row.code.startsWith('BUD-')) })
   if (refs.error) return <p role="alert">{refs.error}</p>
   if (!refs.data) return <p role="status">Loading approved records…</p>
   const { periods, accounts, funds, budgets } = refs.data
@@ -249,7 +295,7 @@ function Create({ name, busy, save }) {
     const type = /On$|^entryDate$/.test(key) ? 'date' : key === 'ownerId' ? 'number' : 'text'
     const optional = key === 'maturesOn' && fields.instrument === 'OTHER'
     return <label className="acct-field" key={key}>{title}{optional && ' (optional)'}
-      <input type={type} value={value} required={!optional} maxLength={inputLimits[key]} inputMode={amounts.has(key) ? 'decimal' : undefined}
+      <input type={type} value={value} required={!optional} maxLength={inputLimits[key]} inputMode={amounts.has(key) ? 'decimal' : undefined} placeholder={accountingExample(name,key)}
         pattern={key === 'code' ? '[A-Za-z0-9][A-Za-z0-9._\\/\\-]{0,63}' : undefined}
         onChange={e => update(key,e.target.value)} /></label>
   }
@@ -286,7 +332,7 @@ function Register({ name, rights, collegeId }) {
   const [selected, select] = useState(null)
   const [busy, setBusy] = useState(false)
   const [notice, notify] = useState(null)
-  const { data, error } = useLoad(name+'/'+page+'/'+revision, () => api.register(name,page))
+  const { data, error } = useLoad(name+'/'+page+'/'+revision, () => api.register(name,page), sampleRegister(name, page))
   async function save(operation) {
     if (busy) return
     setBusy(true)

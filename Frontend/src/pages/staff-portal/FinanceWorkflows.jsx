@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { accountingApi as api } from '../../api/apiEndpoints.js'
 import { selectedCollegeId } from '../../utils/collegeScope.js'
+import PaginatedTableRows from './PaginatedTableRows.jsx'
+import { accountantPreviewData } from './accountantPreviewData.js'
+import { isPortalPreview } from '../../auth/portalPreview.js'
 
 export const workflows = {
   'asset-register': ['Asset','Depreciation','Disposal'],
@@ -36,6 +39,23 @@ const labels = { code:'Code / unique reference',description:'Name or description
 const specific = { Asset:{date:'Acquisition date',amount:'Acquisition cost',reference:'Depreciation policy'},
   Deadline:{date:'Filing deadline'}, Tax:{category:'Classification (GST, TDS or other)',reference:'Applicability',date:'Effective from'},
   Statement:{category:'Direction'},Payment:{category:'Cash flow'},Deposit:{code:'Deposit reference'} }
+function workflowExample(screen, kind, field) {
+  if (kind === 'Tax' && field === 'code') return 'e.g. 36ABCDE1234F1Z5'
+  if (screen === 'tax-compliance' && kind === 'Transaction' && field === 'amount') return 'e.g. Enter TDS amount'
+  if (screen === 'tax-compliance' && ['Tax', 'Transaction'].includes(kind) && field === 'reference') return 'e.g. CH2026001'
+  if (screen === 'reconciliation' && kind === 'Statement' && field === 'code') return 'e.g. TXN20261230'
+  if (screen === 'reconciliation' && field === 'reference') return 'e.g. BANK123456'
+  if (screen === 'cashbook' && kind === 'Deposit' && field === 'code') return 'e.g. TXN123456'
+  if (screen === 'cashbook' && kind === 'Deposit' && field === 'amount') return 'e.g. 50000'
+  if (field === 'description') return screen === 'cashbook' ? 'e.g. College fee deposit' : 'e.g. Laboratory equipment purchase'
+  if (field === 'amount') return 'e.g. 15000'
+  if (field === 'reference') return 'e.g. INV2026001'
+  if (field === 'code') return 'e.g. FIN2026001'
+  if (field === 'rate') return 'e.g. 18'
+  if (field === 'life') return 'e.g. 60'
+  if (field === 'residual') return 'e.g. 5000'
+  return undefined
+}
 const money = n => n.toFixed(2)
 const save = (data,name) => {
   const a=document.createElement('a')
@@ -67,6 +87,10 @@ export default function FinanceWorkflows({screen,rights,collegeId}) {
   async function run(operation) {
     wait(true); fail('')
     try {
+      if (isPortalPreview()) {
+        set(accountantPreviewData.workflowBook)
+        return
+      }
       check()
       if(operation) { await operation(); edit(null); select(null) }
       check()
@@ -140,7 +164,7 @@ export default function FinanceWorkflows({screen,rights,collegeId}) {
       {kind==='Statement' && <p>{byKind(kind).filter(x=>matched(x.id)).length} matched · {byKind(kind).filter(x=>!matched(x.id)).length} unmatched approved lines</p>}
       {kind==='Tax' && byKind(kind).map(x=><p key={x.id}>{x.entry.code} · approved transactions {money(sum('Transaction',x.id))}</p>)}
       <div className="acct-toolbar">
-        <input id="acct-workflow-filter" name="workflowFilter" aria-label="Filter register" placeholder="Code, name or status" value={query} onChange={e=>search(e.target.value)}/>
+        <input id="acct-workflow-filter" name="workflowFilter" aria-label="Filter register" placeholder="e.g. Search financial records" value={query} onChange={e=>search(e.target.value)}/>
         {kind!=='Documents' && rights.create && access?.canSubmit && <button type="button" className="acct-button acct-button--primary" onClick={()=>edit({entry:{kind}})}><Plus size={14} aria-hidden="true" />New {kind}</button>}
         {['Grant','Tax','Transaction','Deadline'].includes(kind) && <button className={button} onClick={()=>{
           const report=rows.filter(x=>x.state==='APPROVED').map(x=>({...x,summary:summary(x),
@@ -177,20 +201,20 @@ export default function FinanceWorkflows({screen,rights,collegeId}) {
           const props={required:!['department','location','custodian'].includes(f),value:entry[f]??'',
             onChange:ev=>edit({...draft,entry:{...entry,[f]:numeric.has(f)&&ev.target.value!==''?Number(ev.target.value):ev.target.value}})}
           return <label key={f} className="acct-field">{label}
-            {opts?<select {...props}><option value="">{opts.length?'Select':'No approved options'}</option>
+            {opts?<select {...props}><option value="">{!opts.length?'No approved options':kind==='Bank'&&f==='link'?'Select bank account (e.g. SBI)':f==='period'?'Select fiscal period (e.g. December 2026)':'Select'}</option>
               {opts.map(([id,text])=><option key={id} value={id}>{text} · {id}</option>)}</select>:
-              <input {...props} type={['date','end'].includes(f)?'date':numeric.has(f)?'number':'text'} min={numeric.has(f)?0:undefined} step={f==='rate'?'any':['residual','amount'].includes(f)?'0.01':undefined}/>}
+              <input {...props} type={['date','end'].includes(f)?'date':numeric.has(f)?'number':'text'} min={numeric.has(f)?0:undefined} step={f==='rate'?'any':['residual','amount'].includes(f)?'0.01':undefined} placeholder={workflowExample(screen,kind,f)}/>}
             {f==='period' && !opts.length && 'Approve a fiscal period under General ledger first.'}
           </label>
         })}</div>
         <div><button className={button}>Save draft</button> <button type="button" className={button} onClick={()=>{edit(null);importRows('')}}>Cancel</button></div>
       </form>}
-      {!rows.length?<p>No records for this selection.</p>:<div className="acct-table-wrap"><table className="acct-table">
+      {!rows.length?<p>No records for this selection.</p>:<PaginatedTableRows rows={rows}><div className="acct-table-wrap"><table className="acct-table">
         <thead><tr>{['ID','Reference','Date','Amount','State','Details'].map(h=><th key={h}>{h}</th>)}</tr></thead>
         <tbody>{rows.map(x=><tr key={x.id}><td>{x.id}</td><td>{x.entry.code} · {x.entry.description}</td>
           <td>{x.entry.date.slice(0,10)}</td><td>{x.entry.amount?money(x.entry.amount):'—'}</td>
           <td>{x.state} {summary(x)}</td><td><button className={button} onClick={()=>select(x.id)}>Open {x.entry.code}</button></td></tr>)}</tbody>
-      </table></div>}
+      </table></div></PaginatedTableRows>}
       {details && <section className="book-form">
         <h3>{details.entry.code} · revision {details.revision} · creator {details.creator} {details.journalId && ' · Journal '+details.journalId}</h3>
         <dl className="book-totals">{[...fields[details.entry.kind],'description'].map(k=><div key={k}>
