@@ -181,7 +181,7 @@ export default function AccountantPayroll({ collegeId, rights, initialPayslips =
     {!dialog && message}
     {notice && <p role="status" className="acct-toast">{notice}</p>}
     {loading ? <p role="status">Loading payroll…</p> : <>
-      <div className="acct-summary-strip">{[['Gross', 'grossSalary'], ['Deductions', 'deductions'], ['Net', 'netSalary']].map(([label,key]) =>
+      <div className="acct-summary-strip acct-summary-cards">{[['Gross', 'grossSalary'], ['Deductions', 'deductions'], ['Net', 'netSalary']].map(([label,key]) =>
         <span key={key}>{label}<strong>{currency.format(filtered.reduce((sum, r) => sum + Number(r[key]), 0))}</strong></span>)}</div>
       <PaginatedTableRows rows={filtered} recordLabel="payroll records"><div className="acct-table-wrap"><table className="acct-table"><thead><tr>
         {(view === 'deductions' ? ['Employee','Payday','Gross salary','Deductions','Net salary','Status','Actions'] : ['Employee','Payday','Gross','Deductions','Net','Status','Actions']).map(label => <th key={label}>{label}</th>)}
