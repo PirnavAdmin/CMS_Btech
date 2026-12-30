@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertCircle, ArrowLeft, ArrowRight, BellRing, BookMarked, BookOpenCheck, CalendarCheck, CalendarDays, ChartNoAxesCombined, ClipboardCheck, ClipboardList, FileOutput, GraduationCap, LayoutDashboard, LibraryBig, MessageSquareText, NotebookTabs, Presentation, Send, ShieldCheck, Users, WalletCards } from 'lucide-react'
+import { AlertCircle, ArrowLeft, ArrowRight, BellRing, BookMarked, BookOpenCheck, CalendarCheck, CalendarDays, ChartNoAxesCombined, ClipboardCheck, ClipboardList, FileOutput, GraduationCap, LayoutDashboard, LibraryBig, MessageSquareText, NotebookTabs, Package, Presentation, Send, ShieldCheck, Users, WalletCards } from 'lucide-react'
 import { announcementsApi, facultyLeaveApi, hodApi, timetableEntryApi } from '../../api/apiEndpoints.js'
+import EmployeeInventoryPortal from '../../components/inventory/EmployeeInventoryPortal.jsx'
 import HodElectives from './HodElectives.jsx'
 import PaginatedTableRows from './PaginatedTableRows.jsx'
 import { HodLibraryCatalog, HodMarksEntry, HodMyPayslips, HodMyTimetable, HodSyllabusLibrary, HodTeachingAssignments, HodTeachingMaterials, HodTeachingSubjects } from './HodTeachingModules.jsx'
@@ -37,19 +38,21 @@ export default function HodWorkspace({ screen = 'dashboard', identity = {} }) {
   const department = identity.department || 'Department'
   const contentScreen = moduleOption || screen
   const electiveDepartment = identity.departmentId || localStorage.getItem('btech-user-department-id')
-  const apiScreens = ['dashboard', 'hod-faculty', 'hod-workload', 'hod-students', 'hod-dept-attendance', 'hod-exam-coordination', 'hod-academics', 'hod-approvals', 'hod-admin', 'hod-attendance', 'hod-exams', 'hod-timetable', 'hod-faculty-timetable', 'hod-faculty-leaves', 'hod-subjects', 'hod-assignments', 'hod-materials', 'hod-syllabus', 'hod-marks', 'hod-library', 'hod-payslips', 'hod-electives', 'hod-communications', ...ELECTIVE_OPTIONS.map(option => option.screen)]
+  const apiScreens = ['dashboard', 'hod-faculty', 'hod-workload', 'hod-students', 'hod-dept-attendance', 'hod-exam-coordination', 'hod-academics', 'hod-approvals', 'hod-admin', 'hod-inventory', 'hod-attendance', 'hod-exams', 'hod-timetable', 'hod-faculty-timetable', 'hod-faculty-leaves', 'hod-subjects', 'hod-assignments', 'hod-materials', 'hod-syllabus', 'hod-marks', 'hod-library', 'hod-payslips', 'hod-electives', 'hod-communications', ...ELECTIVE_OPTIONS.map(option => option.screen)]
   const isApiScreen = apiScreens.includes(contentScreen)
   const isModuleHub = screen === 'hod-faculty-hub' || screen === 'hod-electives'
   const hubOptions = screen === 'hod-faculty-hub' ? FACULTY_OPTIONS : ELECTIVE_OPTIONS
   const selectedOption = hubOptions.find(option => option.screen === moduleOption)
-  const screenIconModule = ({ dashboard: 'dashboard', 'hod-faculty-hub': 'faculty_directory', 'hod-electives': 'electives', 'hod-faculty': 'faculty_directory', 'hod-workload': 'faculty_directory', 'hod-elective-proposal': 'electives', 'hod-elective-capacity': 'faculty_directory', 'hod-elective-submit': 'administration', 'hod-elective-principal-review': 'administration', 'hod-elective-publish': 'electives', 'hod-elective-preferences': 'student_profiles', 'hod-elective-allocation': 'electives', 'hod-elective-results': 'results', 'hod-approvals': 'marks', 'hod-students': 'student_profiles', 'hod-dept-attendance': 'student_attendance', 'hod-exam-coordination': 'examinations', 'hod-communications': 'announcements', 'hod-faculty-timetable': 'timetable', 'hod-faculty-leaves': 'faculty_attendance', 'hod-subjects': 'subjects', 'hod-syllabus': 'syllabus_management', 'hod-attendance': 'student_attendance', 'hod-marks': 'marks', 'hod-exams': 'examinations', 'hod-timetable': 'timetable', 'hod-assignments': 'student_admissions', 'hod-library': 'library', 'hod-announcements': 'announcements', 'hod-materials': 'courses', 'hod-payslips': 'faculty_payroll', 'hod-academics': 'workspace_academic', 'hod-admin': 'administration' })[contentScreen]
+  const screenIconModule = ({ dashboard: 'dashboard', 'hod-faculty-hub': 'faculty_directory', 'hod-electives': 'electives', 'hod-faculty': 'faculty_directory', 'hod-workload': 'faculty_directory', 'hod-elective-proposal': 'electives', 'hod-elective-capacity': 'faculty_directory', 'hod-elective-submit': 'administration', 'hod-elective-principal-review': 'administration', 'hod-elective-publish': 'electives', 'hod-elective-preferences': 'student_profiles', 'hod-elective-allocation': 'electives', 'hod-elective-results': 'results', 'hod-approvals': 'marks', 'hod-students': 'student_profiles', 'hod-dept-attendance': 'student_attendance', 'hod-exam-coordination': 'examinations', 'hod-communications': 'announcements', 'hod-faculty-timetable': 'timetable', 'hod-faculty-leaves': 'faculty_attendance', 'hod-subjects': 'subjects', 'hod-syllabus': 'syllabus_management', 'hod-attendance': 'student_attendance', 'hod-marks': 'marks', 'hod-exams': 'examinations', 'hod-timetable': 'timetable', 'hod-assignments': 'student_admissions', 'hod-library': 'library', 'hod-announcements': 'announcements', 'hod-materials': 'courses', 'hod-payslips': 'faculty_payroll', 'hod-academics': 'workspace_academic', 'hod-admin': 'administration', 'hod-inventory': 'inventory' })[contentScreen]
   const screenIconName = ({ 'hod-syllabus': 'book-open-check' })[contentScreen]
-  const title = ({ dashboard: 'Department overview', 'hod-faculty-hub': 'Faculty', 'hod-electives': 'Electives', 'hod-faculty': 'Faculty coordination', 'hod-workload': 'Faculty workload', 'hod-elective-proposal': 'Elective proposal', 'hod-elective-capacity': 'Elective faculty & capacity', 'hod-elective-submit': 'Submit to Admin', 'hod-elective-principal-review': 'Admin review', 'hod-elective-publish': 'Publish electives', 'hod-elective-preferences': 'Student preferences', 'hod-elective-allocation': 'Elective allocation', 'hod-elective-results': 'Verify & publish results', 'hod-approvals': 'Approvals & reviews', 'hod-students': 'Student advising', 'hod-dept-attendance': 'Department attendance', 'hod-exam-coordination': 'Exam coordination', 'hod-communications': 'My announcements', 'hod-faculty-timetable': 'Faculty timetable', 'hod-faculty-leaves': 'Faculty leave requests', 'hod-subjects': 'My subjects', 'hod-syllabus': 'Syllabus library', 'hod-attendance': 'Student attendance', 'hod-marks': 'Marks entry', 'hod-exams': 'Exams', 'hod-timetable': 'My timetable', 'hod-assignments': 'Assignments', 'hod-library': 'Library', 'hod-announcements': 'Announcements', 'hod-materials': 'Study materials', 'hod-payslips': 'My payslips', 'hod-academics': 'Academic review', 'hod-admin': 'Reports to administration' })[contentScreen] || 'Department overview'
-  const ScreenIcon = ({ dashboard: LayoutDashboard, 'hod-faculty-hub': Users, 'hod-electives': NotebookTabs, 'hod-faculty': Users, 'hod-workload': ChartNoAxesCombined, 'hod-elective-proposal': NotebookTabs, 'hod-elective-capacity': Users, 'hod-elective-submit': Send, 'hod-elective-principal-review': ShieldCheck, 'hod-elective-publish': Send, 'hod-elective-preferences': GraduationCap, 'hod-elective-allocation': ChartNoAxesCombined, 'hod-elective-results': ClipboardCheck, 'hod-approvals': ShieldCheck, 'hod-students': GraduationCap, 'hod-dept-attendance': CalendarCheck, 'hod-exam-coordination': Presentation, 'hod-communications': MessageSquareText, 'hod-subjects': NotebookTabs, 'hod-syllabus': BookOpenCheck, 'hod-attendance': CalendarCheck, 'hod-marks': ClipboardList, 'hod-exams': Presentation, 'hod-timetable': CalendarDays, 'hod-assignments': ClipboardCheck, 'hod-library': LibraryBig, 'hod-announcements': BellRing, 'hod-materials': BookMarked, 'hod-payslips': WalletCards, 'hod-academics': BookOpenCheck, 'hod-admin': FileOutput })[contentScreen] || LayoutDashboard
+  const title = ({ dashboard: 'Department overview', 'hod-faculty-hub': 'Faculty', 'hod-electives': 'Electives', 'hod-faculty': 'Faculty coordination', 'hod-workload': 'Faculty workload', 'hod-elective-proposal': 'Elective proposal', 'hod-elective-capacity': 'Elective faculty & capacity', 'hod-elective-submit': 'Submit to Admin', 'hod-elective-principal-review': 'Admin review', 'hod-elective-publish': 'Publish electives', 'hod-elective-preferences': 'Student preferences', 'hod-elective-allocation': 'Elective allocation', 'hod-elective-results': 'Verify & publish results', 'hod-approvals': 'Approvals & reviews', 'hod-students': 'Student advising', 'hod-dept-attendance': 'Department attendance', 'hod-exam-coordination': 'Exam coordination', 'hod-communications': 'My announcements', 'hod-faculty-timetable': 'Faculty timetable', 'hod-faculty-leaves': 'Faculty leave requests', 'hod-subjects': 'My subjects', 'hod-syllabus': 'Syllabus library', 'hod-attendance': 'Student attendance', 'hod-marks': 'Marks entry', 'hod-exams': 'Exams', 'hod-timetable': 'My timetable', 'hod-assignments': 'Assignments', 'hod-library': 'Library', 'hod-announcements': 'Announcements', 'hod-materials': 'Study materials', 'hod-payslips': 'My payslips', 'hod-academics': 'Academic review', 'hod-admin': 'Reports to administration', 'hod-inventory': 'Department inventory' })[contentScreen] || 'Department overview'
+  const ScreenIcon = ({ dashboard: LayoutDashboard, 'hod-faculty-hub': Users, 'hod-electives': NotebookTabs, 'hod-faculty': Users, 'hod-workload': ChartNoAxesCombined, 'hod-elective-proposal': NotebookTabs, 'hod-elective-capacity': Users, 'hod-elective-submit': Send, 'hod-elective-principal-review': ShieldCheck, 'hod-elective-publish': Send, 'hod-elective-preferences': GraduationCap, 'hod-elective-allocation': ChartNoAxesCombined, 'hod-elective-results': ClipboardCheck, 'hod-approvals': ShieldCheck, 'hod-students': GraduationCap, 'hod-dept-attendance': CalendarCheck, 'hod-exam-coordination': Presentation, 'hod-communications': MessageSquareText, 'hod-subjects': NotebookTabs, 'hod-syllabus': BookOpenCheck, 'hod-attendance': CalendarCheck, 'hod-marks': ClipboardList, 'hod-exams': Presentation, 'hod-timetable': CalendarDays, 'hod-assignments': ClipboardCheck, 'hod-library': LibraryBig, 'hod-announcements': BellRing, 'hod-materials': BookMarked, 'hod-payslips': WalletCards, 'hod-academics': BookOpenCheck, 'hod-admin': FileOutput, 'hod-inventory': Package })[contentScreen] || LayoutDashboard
   const liveLabel = loadFailed ? 'Workspace unavailable' : isApiScreen ? 'College records' : 'Live data needed'
   return <main className={`hod-page${screen === 'dashboard' ? ' hod-page--dashboard' : ''}`}>
-    {screen !== 'dashboard' && <header className="hod-heading"><div className="hod-title-wrap"><span className="hod-title-icon">{screenIconModule ? <NavigationIcon moduleId={screenIconModule} icon={screenIconName} /> : <ScreenIcon size={22} />}</span><div><p className="hod-eyebrow">HOD WORKSPACE / {department.toUpperCase()}{screen === 'hod-faculty-hub' && moduleOption ? ' / FACULTY' : ''}</p><h1>{title}</h1><p>{selectedOption?.detail || (screen === 'hod-electives' ? 'Manage the elective workflow from proposal through result publication.' : screen === 'hod-faculty-hub' ? 'Coordinate teaching faculty, workload, reviews and department communication.' : 'Coordinate department teaching, review updates and send reports to administration.')}</p></div></div><div className="hod-heading-actions">{screen === 'hod-faculty-hub' && moduleOption && <button type="button" className="hod-module-back" onClick={() => setModuleOption('')}><ArrowLeft size={15} /> Back to Faculty</button>}<span className={`hod-live${loadFailed ? ' is-error' : ''}${!isApiScreen ? ' is-muted' : ''}`} role="status">{liveLabel}</span></div></header>}
-    {screen === 'hod-subjects'
+    {screen !== 'dashboard' && screen !== 'hod-inventory' && <header className="hod-heading"><div className="hod-title-wrap"><span className="hod-title-icon">{screenIconModule ? <NavigationIcon moduleId={screenIconModule} icon={screenIconName} /> : <ScreenIcon size={22} />}</span><div><p className="hod-eyebrow">HOD WORKSPACE / {department.toUpperCase()}{screen === 'hod-faculty-hub' && moduleOption ? ' / FACULTY' : ''}</p><h1>{title}</h1><p>{selectedOption?.detail || (screen === 'hod-electives' ? 'Manage the elective workflow from proposal through result publication.' : screen === 'hod-faculty-hub' ? 'Coordinate teaching faculty, workload, reviews and department communication.' : 'Coordinate department teaching, review updates and send reports to administration.')}</p></div></div><div className="hod-heading-actions">{screen === 'hod-faculty-hub' && moduleOption && <button type="button" className="hod-module-back" onClick={() => setModuleOption('')}><ArrowLeft size={15} /> Back to Faculty</button>}<span className={`hod-live${loadFailed ? ' is-error' : ''}${!isApiScreen ? ' is-muted' : ''}`} role="status">{liveLabel}</span></div></header>}
+    {screen === 'hod-inventory'
+      ? <HodDepartmentInventory identity={identity} onErrorChange={setLoadFailed} />
+      : screen === 'hod-subjects'
       ? <HodTeachingSubjects />
       : screen === 'hod-timetable'
         ? <HodMyTimetable />
@@ -184,6 +187,8 @@ function HodLiveModule({ screen, identity, department, onErrorChange }) {
     ['/staff-portal/hod-faculty-hub', 'Faculty workspace', 'Coordinate faculty & workload', Users],
     ['/staff-portal/hod-dept-attendance', 'Attendance', 'Review department attendance', CalendarCheck],
     ['/staff-portal/hod-electives', 'Electives', 'Manage proposal & allocation', NotebookTabs],
+    ['/staff-portal/hod-academics', 'Academic review', 'Review syllabus & faculty updates', BookOpenCheck],
+    ['/staff-portal/hod-inventory', 'Department inventory', 'Stationery, issued stock & supply requests', Package],
     ['/staff-portal/hod-admin', 'Admin reports', 'Submit updates to administration', Send],
   ]
   return <div className="hod-live">
@@ -243,6 +248,67 @@ function HodLiveModule({ screen, identity, department, onErrorChange }) {
     {(screen === 'hod-timetable' || screen === 'hod-faculty-timetable') && <section className="hod-card"><CardHead title="Department timetable" detail="Assign faculty to published sections and manage timetable setup" /><form className="hod-form hod-form-row" onSubmit={event => mutate(event, async () => { const source = data.rows[Number(form.sourceIndex || 0)]; if (!source) throw new Error('There is no published timetable slot to assign. Create the department timetable in Timetable Management first.'); await timetableEntryApi.create({ timetableId: Number(source.timetableId), timetableSlotId: Number(source.timetableSlotId), facultyId: Number(form.facultyId), subjectId: Number(source.subjectId), sectionId: Number(source.sectionId), dayOfWeek: form.dayOfWeek || source.dayOfWeek, classroom: form.classroom || source.classroomName || '', entryType: source.entryType || 'LECTURE' }) })}><label>Timetable slot<select required value={form.sourceIndex || ''} onChange={event => setForm({ ...form, sourceIndex: event.target.value })}><option value="">Choose a published slot</option>{data.rows.map((row, index) => <option key={`${row.timetableId}-${row.timetableSlotId}-${index}`} value={index}>{row.sectionName} · {row.subjectName} · {row.dayOfWeek} · {row.startTime}</option>)}</select></label><label>Faculty<select required value={form.facultyId || ''} onChange={event => setForm({ ...form, facultyId: event.target.value })}><option value="">Choose department faculty</option>{data.faculty.map(row => <option key={row.facultyId} value={row.facultyId}>{row.facultyName} · {row.facultyCode}</option>)}</select></label><label>Day<select value={form.dayOfWeek || ''} onChange={event => setForm({ ...form, dayOfWeek: event.target.value })}><option value="">Keep existing day</option>{['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map(day => <option key={day}>{day}</option>)}</select></label><label>Room<input value={form.classroom || ''} onChange={event => setForm({ ...form, classroom: event.target.value })} placeholder="Room or lab" /></label><button className="hod-primary" disabled={busy || !data.rows.length}>Assign class</button></form>{table(data.rows, [['Day', row => hodField(row, 'dayOfWeek')], ['Time', row => `${hodField(row, 'startTime')} – ${hodField(row, 'endTime')}`], ['Subject', row => hodField(row, 'subjectName')], ['Section', row => hodField(row, 'sectionName')], ['Faculty', row => hodField(row, 'facultyName')], ['Room', row => hodField(row, 'classroomName', 'classroom')]], 'No published timetable entries are available. Create the timetable structure in Timetable Management first.')}<p className="hod-help"><Link className="hod-secondary" to="/timetable">Open full timetable setup</Link></p></section>}
     {screen === 'hod-faculty-leaves' && <FacultyLeaveRequests data={data} identity={identity} departmentId={departmentId} busy={busy} mutate={mutate} />}
     {notice && <div className="hod-toast" role="status">{notice}<button type="button" aria-label="Dismiss" onClick={() => setNotice('')}>×</button></div>}
+  </div>
+}
+
+function HodDepartmentInventory({ identity, onErrorChange }) {
+  const [state, setState] = useState({ loading: true, error: '', deptName: '', deptCode: '' })
+  const loadDepartment = useCallback(async () => {
+    setState(current => ({ ...current, loading: true, error: '' }))
+    onErrorChange?.(false)
+    try {
+      const mappings = hodRows(await hodApi.myDepartments())
+      const storedId = Number(localStorage.getItem('btech-user-department-id') || identity.departmentId || 0)
+      const mapped = mappings.find(row => Number(row.departmentId) === storedId) || (mappings.length === 1 ? mappings[0] : null)
+      if (!mapped) {
+        if (!mappings.length) throw new Error('Your HOD account has no department mapping. Ask Admin to assign this account to a department.')
+        throw new Error('Your HOD account is mapped to multiple departments. Ask Admin to confirm the department assignment.')
+      }
+      const deptName = mapped.departmentName || identity.department || 'Department'
+      const deptCode = mapped.departmentCode || ''
+      setState({ loading: false, error: '', deptName, deptCode })
+    } catch (error) {
+      setState({ loading: false, error: error?.backendMessage || error?.message || 'Could not resolve your department.', deptName: '', deptCode: '' })
+      onErrorChange?.(true)
+    }
+  }, [identity.department, identity.departmentId, onErrorChange])
+
+  useEffect(() => { void loadDepartment() }, [loadDepartment])
+
+  if (state.loading) return <section className="hod-card" role="status"><CardHead title="Department inventory" detail="Loading your department workspace…" /></section>
+  if (state.error) return <section className="hod-card hod-loading has-error" role="alert">
+    <span className="hod-load-icon"><AlertCircle size={24} aria-hidden="true" /></span>
+    <div className="hod-load-copy">
+      <p className="hod-eyebrow">INVENTORY UNAVAILABLE</p>
+      <h2>We couldn’t load department inventory</h2>
+      <p>{state.error}</p>
+      <button className="hod-retry-button" type="button" onClick={() => void loadDepartment()}>Try again</button>
+    </div>
+  </section>
+
+  const locationKey = state.deptCode || state.deptName
+  const prefix = state.deptCode ? `${state.deptCode.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6)}-PR` : 'HOD-PR'
+  return <div className="hod-inventory-wrap">
+    <p className="hod-eyebrow hod-inventory-eyebrow">HOD WORKSPACE / {state.deptName.toUpperCase()}{state.deptCode ? ` (${state.deptCode})` : ''}</p>
+    <EmployeeInventoryPortal
+      key={`hod-inv-${locationKey}`}
+      defaultTab="issued"
+      visibleTabs={['issued', 'assets', 'requests', 'supplies']}
+      title="Department Inventory"
+      subtitle={`Track ${state.deptName} stationery, issued consumables, assigned Central Store assets, repairs, and supply requests to Admin.`}
+      assetsTabLabel="Department Assets"
+      issuedBannerNote={`Consumables issued by Admin (A4 paper, pens, markers, folders, printer toner) appear here with live location stock and transfer history. Fixed assets (PCs, projectors, printers, furniture) appear under Department Assets.`}
+      defaultDepartment={state.deptName}
+      defaultLocation={locationKey}
+      locationGroupLabel={`${locationKey} locations`}
+      requestPrefix={prefix}
+      suppliesNote="Request department stationery and consumables (A4 paper, pens, whiteboard markers, folders, printer toner) from the Central Store. Admin reviews your request and either issues stock from the Central Store or raises a Purchase Order."
+      requestModalSubtitle={`Submit a supply or purchase request for ${state.deptName}.`}
+      purposePlaceholder={`e.g. Monthly A4 paper reams, whiteboard markers, pens, and exam folders for ${state.deptCode || 'department'} office.`}
+      issuePlaceholder="e.g. Department printer paper jam sensor faulty, needs servicing."
+      returnPlaceholder="e.g. Reallocated to another room or replaced."
+      emptySuppliesHint="Click Request supplies at the top right to ask Admin Inventory for stationery, paper, markers, or equipment."
+    />
   </div>
 }
 

@@ -3,7 +3,7 @@ import { FiActivity, FiBookOpen, FiCalendar, FiClipboard, FiUserCheck, FiUsers }
 import { isLabAssistantIdentity } from '../../auth/labAssistantRole.js'
 import { resolveLocalStaffEmployee } from './staffLocalAttendanceService.js'
 import { STAFF_NAVIGATION, LAB_ASSISTANT_NAVIGATION } from './StaffPortalLayout.jsx'
-import { Award, BellRing, BookOpenCheck, BookMarked, BriefcaseBusiness, Building2, CalendarCheck, CalendarDays, ChartNoAxesCombined, ClipboardCheck, ClipboardList, FileBarChart2, FileOutput, GraduationCap, LibraryBig, LayoutDashboard, MessageSquareText, NotebookTabs, Presentation, Send, ShieldCheck, UsersRound, WalletCards } from 'lucide-react'
+import { Award, BellRing, BookOpenCheck, BookMarked, BriefcaseBusiness, Building2, CalendarCheck, CalendarDays, ChartNoAxesCombined, ClipboardCheck, ClipboardList, FileBarChart2, FileOutput, GraduationCap, LibraryBig, LayoutDashboard, MessageSquareText, NotebookTabs, Package, Presentation, Send, ShieldCheck, UsersRound, WalletCards } from 'lucide-react'
 
 const designationGroups = [
   { match: /librarian/i, keys: ['library-management', 'book-inventory', 'book-issue-return', 'maintenance-requests'] },
@@ -48,6 +48,7 @@ export const HOD_NAVIGATION = [
   { key: 'hod-exam-coordination', label: 'Exam Coordination', path: '/staff-portal/hod-exam-coordination', icon: Presentation, iconModule: 'examinations', tone: 'pink', desc: 'Coordinate department exam readiness, schedules and duties.' },
   { key: 'hod-academics', label: 'Academic Review', path: '/staff-portal/hod-academics', icon: BookOpenCheck, iconModule: 'workspace_academic', tone: 'purple', desc: 'Review syllabus coverage, lesson plans and assessment readiness.' },
   { key: 'hod-admin', label: 'Reports to Admin', path: '/staff-portal/hod-admin', icon: Send, iconModule: 'administration', tone: 'orange', desc: 'Send department reports and resource requests to Admin.' },
+  { key: 'hod-inventory', label: 'Department Inventory', path: '/staff-portal/hod-inventory', icon: Package, iconModule: 'inventory', tone: 'orange', desc: 'Department stationery stock, issued supplies, assigned assets and supply requests to Admin.' },
   { key: 'hod-attendance', label: 'Student Attendance', path: '/staff-portal/hod-attendance', icon: CalendarCheck, iconModule: 'student_attendance', tone: 'green', desc: 'Review student attendance by department subject and section.' },
   { ...STAFF_NAVIGATION[2], icon: CalendarCheck, iconModule: 'faculty_attendance', label: 'My Attendance', desc: 'Review your own attendance and monthly records.' },
   { key: 'hod-subjects', label: 'My Subjects', path: '/staff-portal/hod-subjects', icon: NotebookTabs, iconModule: 'subjects', tone: 'purple', desc: 'Review the subjects and sections assigned to your department.' },
