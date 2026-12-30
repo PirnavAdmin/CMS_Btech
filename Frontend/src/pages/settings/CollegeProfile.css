@@ -54,3 +54,69 @@
   .college-profile-identity { flex-wrap: wrap; }
   .college-campus-form { grid-template-columns: minmax(0, 1fr); }
 }
+
+.college-profile-campus-boundary { padding: 12px 14px; min-width: 0; }
+.college-profile-campus-boundary h2 { font-size: 18px; }
+.campus-tools, .campus-tools label, .campus-row-actions, .college-profile-campus-boundary .erp-btn {
+  display: flex; align-items: center; gap: 8px;
+}
+.campus-tools { margin: 0 0 10px; flex-wrap: wrap; }
+.campus-tools label, .campus-tools select, .college-campus-form select {
+  border: 1px solid var(--border); border-radius: 9px; padding: 0 12px;
+  color: var(--text-secondary); background: var(--surface); min-height: 36px; font: inherit; font-size: 13px;
+}
+.campus-tools label { flex: 1 1 260px; max-width: 310px; }
+.campus-tools label:focus-within, .campus-row-actions button:focus-visible { outline: 2px solid var(--brand, currentColor); outline-offset: 2px; }
+.campus-tools label input { color: var(--text-primary); min-width: 0; width: 100%; background: transparent; border: 0; outline: none; padding: 0; font: inherit; }
+.college-profile-campus-boundary .table-scroll { border: 1px solid var(--border); border-radius: 10px; }
+.college-profile-campus-boundary .campus-directory-table { min-width: 780px; }
+.college-profile-campus-boundary .campus-directory-table :is(td, th) { text-align: left; padding: 8px 12px; vertical-align: middle; }
+.college-profile-campus-boundary .campus-directory-table th { font-size: 12px; font-weight: 650; white-space: nowrap; }
+.campus-directory-table td { overflow-wrap: anywhere; max-width: 240px; }
+.campus-directory-table td strong { color: var(--text-primary); font-weight: 600; }
+.campus-directory-table td small { display: block; margin-top: 4px; font-size: 12px; }
+.campus-directory-table code { background: var(--surface-soft); padding: 3px 6px; border-radius: 5px; }
+.campus-directory-table tr:last-child td { border-bottom: 0; }
+.campus-directory-table tr > :last-child:has(.campus-row-actions) { position: sticky; right: 0; background: var(--surface); width: 100px; }
+.campus-status { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; font-size: 12px; font-weight: 600; border-radius: 30px; background: var(--surface-soft); }
+.campus-status::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.campus-status[data-active=true] { background: #dcfce7; color: #166534; }
+.campus-row-actions button { display: grid; place-items: center; width: 32px; height: 32px; color: var(--text-primary); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
+.campus-row-actions button:hover { background: var(--surface-soft); border-color: currentColor; }
+.campus-row-actions button.campus-remove { color: #c24141; }
+.campus-row-actions button.campus-remove:hover { background: #fff1f2; }
+.erp-btn.campus-danger { background: #b42318; color: white; }
+.campus-notice { background: #dcfce7; color: #166534; padding: 10px 14px; border-radius: 8px; font-size: 13px; }
+@media (max-width: 600px) {
+  .campus-tools :is(label, select) { max-width: none; width: 100%; }
+  .campus-row-actions button { width: 40px; height: 40px; }
+  .college-profile-campus-boundary .campus-directory-table :is(td, th) { padding: 10px; }
+}
+.campus-directory-table th:last-child:nth-child(7) { position: sticky; right: 0; background: var(--surface-soft); }
+.campus-directory-table :is(td, th):last-child:nth-child(7) { border-left: 1px solid var(--border); }
+
+.campus-tools h2 { margin-right: auto; font-size: 16px; }
+.campus-tools .erp-btn { min-height: 36px; padding: 7px 12px; }
+.campus-row-actions { flex-flow: row nowrap; justify-content: center; gap: 6px; min-width: max-content; }
+.campus-directory-table .campus-row-actions button { flex: none; padding: 0; }
+.college-profile-campus-boundary .campus-directory-table th { padding-block: 9px; }
+.college-profile-campus-boundary .campus-directory-table td:has(.campus-row-actions) { padding: 6px 8px; }
+@media (max-width: 850px) {
+  .campus-tools h2 { flex: 1 0 55%; }
+  .campus-tools label, .campus-tools select { order: 1; }
+  .campus-tools label { max-width: none; flex: 1 1 190px; min-width: 0; }
+  .campus-tools select { width: auto; }
+  .campus-tools .erp-btn { margin-left: auto; }
+}
+
+.campus-directory-table .campus-row-actions .campus-assign {
+  width: auto; padding: 0 9px; white-space: nowrap; font-size: 12px; font-weight: 600;
+  background: var(--surface-soft); color: var(--text-primary);
+}
+.campus-directory-table .campus-row-actions .campus-assign:disabled { opacity: .6; cursor: not-allowed; }
+@media (max-width: 760px) {
+  .campus-directory-table tr > :last-child:has(.campus-row-actions),
+  .campus-directory-table th:last-child:nth-child(7) { position: static; }
+}
+
+.college-profile-modal--notice .campus-assignment-error { color: var(--danger, #b42318); }

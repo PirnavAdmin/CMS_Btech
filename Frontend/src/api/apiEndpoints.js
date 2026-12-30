@@ -641,9 +641,9 @@ const listData = (response) => listResponse(response)
 
 export const campusApi = {
   status: async collegeId => request(withQuery(endpoint('/api/v1/campus-workspace/status'), { collegeId: requiredId(collegeId, 'College ID') })),
-  async list({ collegeId, isSuperAdmin, pageNumber, pageSize = 25, isActive }) {
+  async list({ collegeId, isSuperAdmin, pageNumber, pageSize = 25, isActive, search }) {
     const scope = requiredId(collegeId, 'College ID')
-    const params = { pageNumber, pageSize, isActive }
+    const params = { pageNumber, pageSize, isActive, search }
     const readCollegeDirectory = () => request(withQuery(endpoint('/api/v1/campuses'), { ...params, collegeId: scope }))
     let response
     if (isSuperAdmin) {
@@ -668,6 +668,12 @@ export const campusApi = {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(campus),
+  }),
+  update: (id, campus) => request(endpoint('/api/v1/campuses/' + requiredId(id, 'Campus ID')), {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(campus),
+  }),
+  setActive: (id, isActive) => request(endpoint('/api/v1/campuses/' + requiredId(id, 'Campus ID') + '/status'), {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ isActive }),
   }),
   assignExistingData: campusId => request(endpoint(`/api/v1/campuses/${encodeURIComponent(campusId)}/assign-existing-data`), { method: 'POST' }),
 }
@@ -2511,6 +2517,21 @@ export const facultyLeaveApi = {
   cancelOwnRequest: async leaveRequestId => facultyLeaveApi.cancelSelf(leaveRequestId),
 }
 const PLACEMENT_TRAINING_RESOURCES_URL = endpoint('/api/v1/placement-drive-papers')
+const studentPlacementsUrl = endpoint('/api/v1/student-portal/placements')
+export const studentPlacementsApi = {
+  overview: async () => {
+    const data = dataResponse(await request(studentPlacementsUrl, { cache: 'no-store' }))
+    if (!Array.isArray(data?.drives) || !Array.isArray(data?.applications)) {
+      throw new Error('The placement overview is incomplete. Please reload.')
+    }
+    return data
+  },
+  apply: async driveId => dataResponse(await request(
+    studentPlacementsUrl + '/drives/' + requiredId(driveId, 'Drive ID') + '/applications',
+    { method: 'POST' }
+  )),
+}
+
 export const placementTrainingResourcesApi = {
   list: async params => listData(await request(withQuery(PLACEMENT_TRAINING_RESOURCES_URL, params))),
   create: async form => dataResponse(await request(PLACEMENT_TRAINING_RESOURCES_URL, { method: 'POST', body: form })),

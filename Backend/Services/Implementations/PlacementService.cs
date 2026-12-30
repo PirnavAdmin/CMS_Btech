@@ -261,11 +261,12 @@ public sealed class PlacementService : IPlacementService
         {
             var drives = await session.StudentDrivesAsync(student, await session.AlreadyPlaced(student.StudentId));
             var applications = await session.StudentApplicationsAsync(student);
-            bool? eligible = drives.Any(drive => drive.Eligible == true) ? true
-                : drives.Any(drive => drive.Eligible == false) ? false : null;
+            var current = drives.Where(drive => !drive.IsPast).ToList();
+            bool? eligible = current.Any(drive => drive.Eligible == true) ? true
+                : current.Any(drive => drive.Eligible == false) ? false : null;
             var eligibility = new StudentPlacementEligibility(eligible, eligible switch
             {
-                true => "Eligible for at least one listed drive.",
+                true => "Eligible for at least one current drive.",
                 false => "No eligible drives among the evaluated opportunities.",
                 _ => "Eligibility has not been evaluated for the listed drives.",
             });
@@ -273,7 +274,7 @@ public sealed class PlacementService : IPlacementService
                 .Where(application => application.ApplicationStatus is "SHORTLISTED" or "SELECTED")
                 .Select(application => application.CompanyId).Distinct().Count();
             return new StudentPlacementOverview(drives, applications, eligibility,
-                new StudentPlacementStatistics(drives.Count, applications.Count, shortlisted));
+                new StudentPlacementStatistics(current.Count, applications.Count, shortlisted));
         }, ct);
 
     public Task<StudentPlacementReceipt> StudentApplyAsync(long userId, long collegeId, long driveId, CancellationToken ct)

@@ -5881,7 +5881,9 @@ function RolesAndDesignationsWorkspace() {
     })
   }
 
-  const handleToggleRowAll = (moduleId) => {
+  const handleToggleRowAll = (mod) => {
+    const moduleId = modulePermissionKey(mod)
+    if (mod.viewOnly) return handleTogglePermission(moduleId, 'view')
     if (!canEditAccess) return
     setEditingPermissionsRole((prev) => {
       const currentMod = prev.permissions?.[moduleId] || { view: false, create: false, edit: false, delete: false, export: false }
@@ -5910,17 +5912,17 @@ function RolesAndDesignationsWorkspace() {
       const categoryModules = visibleMatrixModules.filter((m) => m.category === category)
       const allCategoryActive = categoryModules.every((mod) => {
         const modPerm = prev.permissions?.[modulePermissionKey(mod)] || {}
-        return PERMISSION_ACTIONS.every((act) => modPerm[act.id])
+        return mod.viewOnly ? modPerm.view : PERMISSION_ACTIONS.every((act) => modPerm[act.id])
       })
       const nextVal = !allCategoryActive
       const updated = { ...prev.permissions }
       categoryModules.forEach((mod) => {
         updated[modulePermissionKey(mod)] = {
           view: nextVal,
-          create: nextVal,
-          edit: nextVal,
-          delete: nextVal,
-          export: nextVal,
+          create: !mod.viewOnly && nextVal,
+          edit: !mod.viewOnly && nextVal,
+          delete: !mod.viewOnly && nextVal,
+          export: !mod.viewOnly && nextVal,
         }
       })
       return {
@@ -5961,6 +5963,12 @@ function RolesAndDesignationsWorkspace() {
     const allowedPermissionKeys = new Set([...SYSTEM_MODULES, ...visibleMatrixModules].map(modulePermissionKey))
     const supportedPermissions = Object.fromEntries(Object.entries(editingPermissionsRole.permissions || {})
       .filter(([key]) => allowedPermissionKeys.has(key)))
+    for (const mod of visibleMatrixModules) {
+      const key = modulePermissionKey(mod)
+      if (mod.viewOnly && supportedPermissions[key]) {
+        supportedPermissions[key] = { view: grantEnabled(supportedPermissions[key].view), create: false, edit: false, delete: false, export: false }
+      }
+    }
     const payload = {
       name: editingPermissionsRole.name,
       roleName: editingPermissionsRole.name,
@@ -6001,7 +6009,7 @@ function RolesAndDesignationsWorkspace() {
       }
 
       // API Succeeded -> Update state, notify, close modal
-      setRoles((current) => current.map((r) => (r.id === editingPermissionsRole.id ? editingPermissionsRole : r)))
+      setRoles((current) => current.map((r) => (r.id === editingPermissionsRole.id ? { ...editingPermissionsRole, permissions: supportedPermissions } : r)))
       showSuccess(`Access permissions updated for role "${editingPermissionsRole.name}".`)
       setIsPermModalOpen(false)
     } catch (err) {
@@ -6777,7 +6785,8 @@ function RolesAndDesignationsWorkspace() {
 
   // Active permissions count in modal
   const totalPossiblePerms = useMemo(() => {
-    return new Set(visibleMatrixModules.map(modulePermissionKey)).size * PERMISSION_ACTIONS.length
+    return [...new Map(visibleMatrixModules.map(mod => [modulePermissionKey(mod), mod])).values()]
+      .reduce((sum, mod) => sum + (mod.viewOnly ? 1 : PERMISSION_ACTIONS.length), 0)
   }, [visibleMatrixModules])
 
   const grantedPermsCount = useMemo(() => {
@@ -8239,7 +8248,7 @@ function RolesAndDesignationsWorkspace() {
                     {moduleCategories.map(([category, modules]) => {
                       const allCatChecked = modules.every((mod) => {
                         const perm = editingPermissionsRole.permissions?.[modulePermissionKey(mod)] || {}
-                        return PERMISSION_ACTIONS.every((act) => perm[act.id])
+                        return mod.viewOnly ? perm.view : PERMISSION_ACTIONS.every((act) => perm[act.id])
                       })
 
                       return (
@@ -8271,7 +8280,7 @@ function RolesAndDesignationsWorkspace() {
                               delete: false,
                               export: false,
                             }
-                            const isAllRowActive = PERMISSION_ACTIONS.every((act) => modPerm[act.id])
+                            const isAllRowActive = mod.viewOnly ? modPerm.view : PERMISSION_ACTIONS.every((act) => modPerm[act.id])
 
                             return (
                               <tr key={mod.id} className="rbac-mod-item-row">
@@ -8283,7 +8292,8 @@ function RolesAndDesignationsWorkspace() {
                                 </td>
 
                                 {PERMISSION_ACTIONS.map((act) => {
-                                  const isChecked = Boolean(modPerm[act.id])
+                                  const available = !mod.viewOnly || act.id === 'view'
+                                  const isChecked = available && Boolean(modPerm[act.id])
                                   return (
                                     <td key={act.id} className="rbac-action-cell">
                                       <label className="rbac-custom-checkbox-wrapper" title={`${act.label} permission for ${mod.name}`}>
@@ -8291,7 +8301,7 @@ function RolesAndDesignationsWorkspace() {
                                           type="checkbox"
                                           checked={isChecked}
                                           aria-label={`${mod.name} ${act.label}`}
-                                          disabled={!canEditAccess || isSavingPerms}
+                                          disabled={!available || !canEditAccess || isSavingPerms}
                                           onChange={() => handleTogglePermission(permissionKey, act.id)}
                                         />
                                         <span className={`rbac-checkbox-custom-mark ${isChecked ? 'is-granted' : ''}`}>
@@ -8306,9 +8316,9 @@ function RolesAndDesignationsWorkspace() {
                                   <button
                                     type="button"
                                     className={`rbac-module-toggle-btn ${isAllRowActive ? 'is-all-granted' : ''}`}
-                                    disabled={!canEditAccess} onClick={() => handleToggleRowAll(permissionKey)}
+                                    disabled={!canEditAccess || isSavingPerms} onClick={() => handleToggleRowAll(mod)}
                                   >
-                                    {isAllRowActive ? 'All Granted' : 'Toggle All'}
+                                    {mod.viewOnly ? (isAllRowActive ? 'Revoke View' : 'Grant View') : isAllRowActive ? 'All Granted' : 'Toggle All'}
                                   </button>
                                 </td>
                               </tr>
