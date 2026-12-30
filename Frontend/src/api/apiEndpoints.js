@@ -2511,6 +2511,21 @@ export const facultyLeaveApi = {
   cancelOwnRequest: async leaveRequestId => facultyLeaveApi.cancelSelf(leaveRequestId),
 }
 const PLACEMENT_TRAINING_RESOURCES_URL = endpoint('/api/v1/placement-drive-papers')
+const studentPlacementsUrl = endpoint('/api/v1/student-portal/placements')
+export const studentPlacementsApi = {
+  overview: async () => {
+    const data = dataResponse(await request(studentPlacementsUrl, { cache: 'no-store' }))
+    if (!Array.isArray(data?.drives) || !Array.isArray(data?.applications)) {
+      throw new Error('The placement overview is incomplete. Please reload.')
+    }
+    return data
+  },
+  apply: async driveId => dataResponse(await request(
+    studentPlacementsUrl + '/drives/' + requiredId(driveId, 'Drive ID') + '/applications',
+    { method: 'POST' }
+  )),
+}
+
 export const placementTrainingResourcesApi = {
   list: async params => listData(await request(withQuery(PLACEMENT_TRAINING_RESOURCES_URL, params))),
   create: async form => dataResponse(await request(PLACEMENT_TRAINING_RESOURCES_URL, { method: 'POST', body: form })),
