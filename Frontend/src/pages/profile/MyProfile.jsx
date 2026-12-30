@@ -104,7 +104,7 @@ const validate = (form, addressOptional = false) => {
   if (form.pincode && !/^\d{6}$/.test(form.pincode)) errors.pincode = 'Enter a valid 6-digit PIN code.'
   if (form.permanentPincode && !/^\d{6}$/.test(form.permanentPincode)) errors.permanentPincode = 'Enter a valid 6-digit PIN code.'
   if (form.aadhaarNumber && !/^\d{12}$/.test(form.aadhaarNumber)) errors.aadhaarNumber = 'Enter a valid 12-digit Aadhaar number.'
-  if (form.panNumber && !/^[A-Z]{5}\d{4}[A-Z]$/.test(form.panNumber)) errors.panNumber = 'Enter a valid 10-character PAN number.'
+  if (form.panNumber && !/^[A-Z]{5}\d{4}[A-Z]$/.test(form.panNumber)) errors.panNumber = 'Enter a valid PAN number in format ABCDE1234F (5 letters, 4 digits, 1 letter).'
   const bankName = String(form.bankName || '').trim()
   if (bankName && !/^[A-Za-z][A-Za-z .&'-]{1,119}$/.test(bankName)) errors.bankName = 'Enter a valid bank name (letters only).'
   const bankAcc = String(form.bankAccountNumber || '').trim()
