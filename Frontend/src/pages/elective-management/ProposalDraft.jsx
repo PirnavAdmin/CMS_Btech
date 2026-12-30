@@ -12,7 +12,7 @@ export default function ProposalDraft({ data, year, done }) {
   const [catalog, setCatalog] = useState(null)
   const [semester, setSemester] = useState(String(p?.semesterId ?? ''))
   const [options, setOptions] = useState(() => (data?.options || []).map(o => ({
-    subjectId: o.subjectId, facultyId: o.facultyId, capacity: o.capacity,
+    subjectId: o.subjectId, facultyId: o.facultyId, capacity: o.capacity, minimumIntake: o.minimumIntake ?? 0,
     sections: data.sections.filter(q => q.subjectId === o.subjectId).map(({ sectionId, capacity }) => ({ sectionId, capacity })),
   })))
   const [error, setError] = useState('')
@@ -39,7 +39,7 @@ export default function ProposalDraft({ data, year, done }) {
       await api.save(p?.id, {
         departmentId, academicYearId, branchId, semesterId, title: form.get('title').trim(),
         opensAt: new Date(form.get('opensAt')).toISOString(), closesAt: new Date(form.get('closesAt')).toISOString(),
-        revision: p?.revision ?? 0, options,
+        branchIds: data?.branches?.map(b => b.branchId), revision: p?.revision ?? 0, options,
       })
       done()
     } catch (e) { setError(e.message); setBusy(false) }
