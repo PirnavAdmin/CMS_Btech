@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
+import { Download, Eye, Printer } from 'lucide-react'
 import { accountantApi as api } from './accountantApi.js'
 
 const currency = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' })
@@ -110,6 +111,40 @@ export default function AccountantPayroll({ collegeId, rights, initialPayslips =
       setTimeout(() => URL.revokeObjectURL(url), 1000)
     })
   }
+  function downloadPayslip(row) {
+    if (!payslips || !rights.payroll || !inScope(row)) return
+    run(async () => {
+      const { blob } = await api.downloadPayslip(row.payrollId)
+      if (!(blob instanceof Blob) || !blob.size) throw new Error('The payslip PDF was empty.')
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `payslip-${row.employeeId || row.payrollId}-${row.payrollMonth}.pdf`.replace(/[^a-z\d._-]+/gi, '-')
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    })
+  }
+  function printPayslip(row) {
+    if (!payslips || !rights.payroll || !inScope(row)) return
+    run(async () => {
+      const { blob } = await api.downloadPayslip(row.payrollId)
+      if (!(blob instanceof Blob) || !blob.size) throw new Error('The payslip PDF was empty.')
+      const url = URL.createObjectURL(blob)
+      const frame = document.createElement('iframe')
+      frame.title = `Payslip print preview for ${row.fullName}`
+      frame.style.cssText = 'position:fixed;width:0;height:0;right:0;bottom:0;border:0;visibility:hidden'
+      frame.onload = () => setTimeout(() => {
+        try {
+          frame.contentWindow?.focus()
+          frame.contentWindow?.print()
+        } finally {
+          setTimeout(() => { URL.revokeObjectURL(url); frame.remove() }, 60000)
+        }
+      }, 500)
+      frame.src = url
+      document.body.appendChild(frame)
+    })
+  }
   if (!rights.payroll) return <p role="alert">Payroll register access is unavailable for this college.</p>
   const filtered = rows.filter(row => [row.fullName, row.employeeId, row.department, row.status]
     .some(value => String(value || '').toLowerCase().includes(query.toLowerCase().trim())))
@@ -138,13 +173,20 @@ export default function AccountantPayroll({ collegeId, rights, initialPayslips =
         <td>{r.fullName}<small>{r.employeeId} · {r.department}</small></td><td>{r.payDate}</td>
         <td>{currency.format(r.grossSalary)}</td><td>{currency.format(r.deductions)}</td><td>{currency.format(r.netSalary)}</td>
         <td>{r.status}<small>{r.holdReason || r.paymentReference}</small></td>
-        <td>{Object.keys(actions).filter(key => key !== 'create' && (!payslips || key === 'detail') && allowed(key,r,rights))
-          .map(key => <button className="acct-inline-button" key={key} disabled={busy} onClick={() => open(key,r)}>{actions[key]}</button>)}</td>
+        <td><div className="acct-inline-actions">
+          {!payslips && <button type="button" className="acct-inline-button" disabled={busy} onClick={() => open('detail', r)}>Details</button>}
+          {(payslips || /paid|released/i.test(String(r.status))) ? <>
+            <button type="button" className="acct-inline-button" aria-label={`View payslip for ${r.fullName}`} disabled={busy || loading} onClick={() => open('detail', r)}><Eye size={13} /> View payslip</button>
+            <button type="button" className="acct-inline-button" aria-label={`Download payslip for ${r.fullName}`} disabled={busy || loading} onClick={() => downloadPayslip(r)}><Download size={13} /> Download payslip</button>
+            <button type="button" className="acct-inline-button" aria-label={`Print payslip for ${r.fullName}`} disabled={busy || loading} onClick={() => printPayslip(r)}><Printer size={13} /> Print payslip</button>
+          </> : Object.keys(actions).filter(key => key !== 'create' && key !== 'detail' && allowed(key,r,rights))
+            .map(key => <button className="acct-inline-button" key={key} disabled={busy} onClick={() => open(key,r)}>{actions[key]}</button>)}
+        </div></td>
       </tr>)}</tbody></table></div>
       {!filtered.length && !error && <p className="acct-empty">No matching payroll records.</p>}
     </>}
     {dialog && <div className="acct-modal-scrim"><section className="acct-modal" role="dialog" aria-modal="true" aria-label={actions[action]}>
-      <h2>{actions[action]}</h2>
+      <h2>{payslips && action === 'detail' ? 'Payslip details' : actions[action]}</h2>
       <form className="acct-form" onSubmit={submit}>
         {row && <p>{row.fullName} · {row.employeeId} · {month} · {row.status} · Net {currency.format(row.netSalary)}</p>}
         {action === 'detail' && <p>Payday {row.payDate} · Revision {row.revisionNo} · {row.holdReason || row.paymentReference || 'No reference'} {row.paidAt}</p>}
