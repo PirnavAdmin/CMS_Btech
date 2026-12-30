@@ -2591,7 +2591,7 @@ export const facultyPayrollApi = {
 }
 
 export const facultyMasterApi = {
-  getSemesters: async () => listData(await request(endpoint('/api/semester'))),
+  getSemesters: async params => listData(await request(withQuery(endpoint('/api/semester'), params))),
   getColleges: async () => listData(await request(endpoint('/api/v1/colleges'))),
   getSubjects: async params => listData(await request(withQuery(endpoint('/api/v1/subjects'), params))),
 }

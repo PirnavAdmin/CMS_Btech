@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   academicYearApi,
   branchApi,
-  courseStructureApi,
   electiveProposalApi,
+  facultyMasterApi,
   facultyApi,
   subjectApi,
 } from '../../api/apiEndpoints.js'
@@ -44,7 +44,7 @@ const steps = [
 
 export default function HodElectives({ departmentId, screen = 'hod-elective-proposal', onOpen = () => {} }) {
   const scopeId = Number(departmentId) || 0
-  const [catalog, setCatalog] = useState({ years: [], branches: [], structures: [], subjects: [], faculty: [] })
+  const [catalog, setCatalog] = useState({ years: [], branches: [], semesters: [], subjects: [], faculty: [] })
   const [catalogError, setCatalogError] = useState('')
   const [proposals, setProposals] = useState([])
   const [selectedId, setSelectedId] = useState('')
@@ -62,11 +62,14 @@ export default function HodElectives({ departmentId, screen = 'hod-elective-prop
   const currentStage = field(proposal, 'stage', 'Stage') || 'Draft'
   const revision = Number(field(proposal, 'revision', 'Revision') || 0)
   const stepIndex = Math.max(0, steps.findIndex(([key]) => key === screen))
-  const semesterOptions = useMemo(() => catalog.structures.filter(row => {
+  const semesterOptions = useMemo(() => catalog.semesters.filter(row => {
     const branch = field(row, 'branchId', 'BranchId')
     const year = field(row, 'academicYearId', 'AcademicYearId')
-    return (!branch || String(branch) === String(draft.branchId)) && (!year || String(year) === String(draft.academicYearId))
-  }), [catalog.structures, draft.branchId, draft.academicYearId])
+    const status = field(row, 'status', 'Status')
+    return (!branch || String(branch) === String(draft.branchId)) &&
+      (!year || String(year) === String(draft.academicYearId)) &&
+      (status === undefined || Number(status) === 1 || String(status).toLowerCase() === 'active')
+  }), [catalog.semesters, draft.branchId, draft.academicYearId])
   const electiveSubjects = useMemo(() => catalog.subjects.filter(row => {
     const electiveType = String(field(row, 'electiveType', 'ElectiveType', 'elective', 'Elective') || '').toLowerCase()
     if (electiveType && !electiveType.includes('elective')) return false
@@ -87,11 +90,11 @@ export default function HodElectives({ departmentId, screen = 'hod-elective-prop
 
   const loadCatalog = useCallback(async () => {
     const calls = await Promise.allSettled([
-      academicYearApi.getAll(), branchApi.getAll(), courseStructureApi.getAll(),
+      academicYearApi.getAll(), branchApi.getAll(), facultyMasterApi.getSemesters(),
       subjectApi.list({}), facultyApi.getAll({ departmentId: scopeId }),
     ])
     const values = calls.map(result => result.status === 'fulfilled' ? rows(result.value) : [])
-    setCatalog({ years: values[0], branches: values[1], structures: values[2], subjects: values[3], faculty: values[4] })
+    setCatalog({ years: values[0], branches: values[1], semesters: values[2], subjects: values[3], faculty: values[4] })
     const failed = calls.filter(result => result.status === 'rejected')
     setCatalogError(failed.length ? 'Some lookup APIs could not be loaded. Refresh the page and check access to the lookup endpoints.' : '')
   }, [scopeId])
@@ -193,7 +196,7 @@ export default function HodElectives({ departmentId, screen = 'hod-elective-prop
         <label>Academic year<select value={draft.academicYearId} disabled={!canEdit || busy} onChange={event => updateDraft('academicYearId', event.target.value)}><option value="">Choose academic year</option>{catalog.years.map(row => { const id = field(row, 'academicYearId', 'id', 'Id'); return <option key={id} value={id}>{field(row, 'academicYearName', 'name', 'Name') || id}</option> })}</select></label>
         <label>Department<input value={scopeId ? `${field(proposal, 'departmentName', 'DepartmentName') || 'Mapped HOD department'} · ${scopeId}` : ''} readOnly /></label>
         <label>Branch<select value={draft.branchId} disabled={!canEdit || busy} onChange={event => { updateDraft('branchId', event.target.value); updateDraft('semesterId', ''); updateDraft('options', []) }}><option value="">Choose department branch</option>{departmentBranches.map(row => { const id = field(row, 'branchId', 'BranchId', 'id', 'Id'); return <option key={id} value={id}>{field(row, 'branchName', 'name', 'Name') || id}</option> })}</select></label>
-        <label>Semester<select value={draft.semesterId} disabled={!canEdit || busy || !draft.branchId} onChange={event => { updateDraft('semesterId', event.target.value); updateDraft('options', []) }}><option value="">Choose semester</option>{semesterOptions.map(row => { const id = field(row, 'semesterId', 'SemesterId', 'id', 'Id'); return <option key={id} value={id}>{field(row, 'semesterName', 'name', 'Name') || `Semester ${field(row, 'semesterNumber', 'SemesterNumber') || id}`}</option> })}</select></label>
+        <label>Semester<select value={draft.semesterId} disabled={!canEdit || busy || !draft.branchId} onChange={event => { updateDraft('semesterId', event.target.value); updateDraft('options', []) }}><option value="">{draft.branchId && !semesterOptions.length ? 'No semesters available for this selection' : 'Choose semester'}</option>{semesterOptions.map(row => { const id = field(row, 'semesterId', 'SemesterId'); return <option key={id} value={id}>{field(row, 'semesterName', 'SemesterName', 'name', 'Name') || `Semester ${field(row, 'semesterNumber', 'SemesterNumber') || id}`}</option> })}</select></label>
         <label>Proposal title<input maxLength="150" value={draft.title} disabled={!canEdit || busy} onChange={event => updateDraft('title', event.target.value)} /></label>
         <label>Preference opens<input type="datetime-local" value={draft.opensAt} disabled={!canEdit || busy} onChange={event => updateDraft('opensAt', event.target.value)} /></label>
         <label>Preference closes<input type="datetime-local" value={draft.closesAt} disabled={!canEdit || busy} onChange={event => updateDraft('closesAt', event.target.value)} /></label>
