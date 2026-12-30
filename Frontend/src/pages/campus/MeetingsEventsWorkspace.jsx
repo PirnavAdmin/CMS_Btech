@@ -15,7 +15,7 @@ import * as api from '../../services/scopedModulesService'
 import academicService from '../../services/academicService'
 import roomService from '../../services/roomService'
 import { loadExaminationData } from '../../services/examinationWorkspaceService'
-import { localDay, validateActivity } from '../../utils/meetingSchedule'
+import { MAX_EVENT_CAPACITY, localDay, validateActivity } from '../../utils/meetingSchedule'
 import { CampusServiceEmpty, CampusServiceViews } from './CampusServiceUI'
 import './MeetingsEventsWorkspace.css'
 
@@ -30,7 +30,6 @@ const createOptions = [
   ['meeting', 'Meeting', FiVideo],
   ['event', 'Campus event', FiFlag],
   ['announcement', 'Announcement', FiBell],
-  ['holiday', 'Holiday', FiCalendar],
 ]
 const defaultFilters = { query: '', kind: '', category: '', audience: '', department: '', status: '', from: '', to: '', eventId: '' }
 const pageSize = 10
@@ -43,15 +42,16 @@ const dateTime = value => value && Number.isFinite(new Date(value).getTime()) ? 
 const time = value => value && Number.isFinite(new Date(value).getTime()) ? new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'
 const text = value => value == null || value === '' ? '—' : value
 const isCancelled = row => ['CANCELLED', 'ARCHIVED'].includes(api.statusCode(row.status))
-const localNowMinute = () => {
-  const d = new Date()
+const localNowMinute = (minutesAhead = 0) => {
+  const d = new Date(Date.now() + minutesAhead * 60000)
   d.setMinutes(d.getMinutes() - d.getTimezoneOffset())
   return d.toISOString().slice(0, 16)
 }
 const formatDayLabel = value => value && Number.isFinite(new Date(`${value}T12:00`).getTime()) ? new Date(`${value}T12:00`).toLocaleDateString([], { dateStyle: 'medium' }) : '—'
+const createStatuses = { meeting: ['SCHEDULED'], event: ['DRAFT', 'PUBLISHED'] }
 const statusOptions = {
-  meeting: ['SCHEDULED', 'ONGOING', 'COMPLETED', 'CANCELLED'],
-  event: ['DRAFT', 'PUBLISHED', 'ONGOING', 'COMPLETED', 'CANCELLED'],
+  meeting: [...createStatuses.meeting, 'ONGOING', 'COMPLETED', 'CANCELLED'],
+  event: [...createStatuses.event, 'ONGOING', 'COMPLETED', 'CANCELLED'],
   announcement: ['ACTIVE', 'SCHEDULED', 'DRAFT', 'ARCHIVED'],
 }
 const announcementCategories = ['Holiday', 'Academic', 'Examination', 'Events', 'Important', 'General']
@@ -210,7 +210,18 @@ function Workspace({ academic }) {
       })
       return
     }
-    setEditor({ kind, form: { title: '', start: `${selectedDate}T09:00`, end: `${selectedDate}T10:00`, category: kind === 'event' ? 'OTHER' : '', status: kind === 'event' ? 'DRAFT' : 'SCHEDULED', eventId: filters.eventId || '', participantType: 'STUDENT' } })
+    let start = selectedDate + 'T09:00'
+    let end = selectedDate + 'T10:00'
+    if ((kind === 'meeting' || kind === 'event') && start < localNowMinute()) {
+      start = localNowMinute(15)
+      end = localNowMinute(75)
+      if (kind === 'meeting' && start.slice(0, 10) !== end.slice(0, 10)) {
+        const tomorrow = end.slice(0, 10)
+        start = tomorrow + 'T09:00'
+        end = tomorrow + 'T10:00'
+      }
+    }
+    setEditor({ kind, form: { title: '', start, end, category: kind === 'event' ? 'OTHER' : '', status: kind === 'event' ? 'DRAFT' : 'SCHEDULED', eventId: filters.eventId || '', participantType: 'STUDENT' } })
   }
   const edit = row => {
     if (!canAction(path, 'edit')) return
@@ -367,7 +378,7 @@ function Workspace({ academic }) {
             : createMenu}
         </div>} />
       {tab === 'calendar' ? <Calendar date={selectedDate} onDate={setSelectedDate} view={view} days={days} items={activities} onView={setDetail} /> : <>
-        {visibleRecords.length ? <div className="meetings-table-scroll campus-service-scroll" role="region" aria-label={`${tabTitle} records`}><table className="meetings-table campus-service-table" role="table"><thead role="rowgroup"><tr role="row">{columns[tab].map(([key, name]) => <th key={key} scope="col" role="columnheader" aria-label={name} aria-sort={key === dateColumn ? dateOrder : undefined}>{key === dateColumn ? <DateSort dateOrder={dateOrder} onToggle={toggleDateOrder}>{name}</DateSort> : name}</th>)}<th scope="col" role="columnheader">Actions</th></tr></thead>
+        {visibleRecords.length ? <div className="meetings-table-scroll campus-service-scroll" role="region" aria-label={`${tabTitle} records`}><table data-tab={tab} className="meetings-table campus-service-table" role="table"><thead role="rowgroup"><tr role="row">{columns[tab].map(([key, name]) => <th key={key} className={`meetings-cell--${key}`} scope="col" role="columnheader" aria-label={name} aria-sort={key === dateColumn ? dateOrder : undefined}>{key === dateColumn ? <DateSort dateOrder={dateOrder} onToggle={toggleDateOrder}>{name}</DateSort> : name}</th>)}<th scope="col" role="columnheader">Actions</th></tr></thead>
           <tbody role="rowgroup">{visibleRecords.map(row => <tr role="row" key={`${row.kind || 'reg'}-${row.id}`}>
             {columns[tab].map(([key, name], index) => <td key={key} role="cell" className={`meetings-cell meetings-cell--${key}`}>
               {index > 0 && <span className="meetings-cell__label" aria-hidden="true">{name}</span>}
@@ -545,9 +556,30 @@ function ActivityEditor({ editor, onClose: closeEditor, onSave, busy: saving, de
     closeEditor()
   }
   const [submittedErrors, setErrors] = useState({})
-  const errors = kind === 'event'
-    ? { ...submittedErrors, deadline: validateActivity(form, kind).deadline }
-    : submittedErrors
+  const availableStatuses = old ? statusOptions[kind] : createStatuses[kind]
+  const creatingAnnouncement = kind === 'announcement' && !old
+  const creatingSchedule = !old && (kind === 'meeting' || kind === 'event')
+  const minStartTime = creatingSchedule ? localNowMinute() : undefined
+  const minPublishTime = creatingAnnouncement ? localNowMinute() : undefined
+  const errors = { ...submittedErrors }
+  if (kind === 'meeting') {
+    const validation = validateActivity(form, kind, minStartTime)
+    errors.start = validation.start
+    if (form.title || submittedErrors.title) errors.title = validation.title
+    errors.category = validation.category
+  }
+  if (kind === 'event') {
+    const validation = validateActivity(form, kind, minStartTime)
+    if (form.title || submittedErrors.title) errors.title = validation.title
+    errors.start = validation.start
+    errors.capacity = validation.capacity
+    errors.deadline = validation.deadline
+  }
+  if (kind === 'announcement') {
+    const validation = validateActivity(form, kind, minPublishTime)
+    if (form.title || submittedErrors.title) errors.title = validation.title
+    if (creatingAnnouncement) errors.publishedOn = validation.publishedOn
+  }
   const [error, setError] = useState('')
   const [validationIssues, setValidationIssues] = useState([])
   const [examSchedules, setExamSchedules] = useState({ loading: false, error: '', rows: [] })
@@ -604,7 +636,7 @@ function ActivityEditor({ editor, onClose: closeEditor, onSave, busy: saving, de
   const submit = async event => {
     event.preventDefault()
     if (lock.current || pdfError) return
-    const found = ['meeting', 'event', 'announcement'].includes(kind) ? validateActivity(form, kind) : {}
+    const found = ['meeting', 'event', 'announcement'].includes(kind) ? validateActivity(form, kind, creatingAnnouncement || creatingSchedule ? localNowMinute() : undefined) : {}
     if (isExamAnnouncement && !form.examScheduleId) found.examScheduleId = 'Select one active exam schedule session.'
     if (kind === 'registration' && registrations.some(row => String(row.eventId) === String(form.eventId) && !isCancelled(row) && (form.participantType === 'STUDENT' ? String(row.studentId) === String(form.studentId) : String(row.userId) === String(form.userId)))) found.participant = 'This participant is already registered.'
     setErrors(found)
@@ -644,13 +676,17 @@ function ActivityEditor({ editor, onClose: closeEditor, onSave, busy: saving, de
     <form id="meeting-event-form" onSubmit={submit} className="meetings-form"><fieldset disabled={busy}>
       {['meeting', 'event'].includes(kind) && <>
         <div className="meetings-full">{field('title', `${kind === 'event' ? 'Event' : 'Meeting'} Title *`, { required: true, maxLength: kind === 'event' ? 200 : 250 })}</div>
-        {field('start', 'Start Date & Time *', { type: 'datetime-local', required: true })}{field('end', 'End Date & Time *', { type: 'datetime-local', required: true, min: form.start })}
+        {field('start', 'Start Date & Time *', { type: 'datetime-local', required: true, min: minStartTime })}{field('end', 'End Date & Time *', { type: 'datetime-local', required: true, min: form.start })}
         {kind === 'event' ? <label>Category<select value={form.category || 'OTHER'} onChange={event => set('category', event.target.value)}>{['TECHNICAL', 'CULTURAL', 'SPORTS', 'WORKSHOP', 'SEMINAR', 'OTHER'].map(item => <option key={item}>{item}</option>)}</select></label> : field('category', 'Meeting Category', { maxLength: 50 })}
         {kind === 'event' && <label>Responsible Department<select value={form.departmentId || ''} onChange={event => set('departmentId', event.target.value)}><option value="">Select department</option>{departments.map(item => <option key={item.departmentId || item.id} value={item.departmentId || item.id}>{item.name || item.departmentName}</option>)}</select></label>}
         <label>Venue / Room<input list="meeting-rooms" value={form.venue || ''} maxLength={250} onChange={event => { const room = rooms.find(item => (item.roomName || item.roomNumber) === event.target.value); setForm(current => ({ ...current, venue: event.target.value, roomId: room?.roomId || room?.id || '' })) }} /><datalist id="meeting-rooms">{rooms.map(item => <option key={item.roomId || item.id} value={item.roomName || item.roomNumber} />)}</datalist></label>
         <label>Organizer / Chair<select value={form.organizerId || form.organizerUserId || ''} onChange={event => set(kind === 'meeting' ? 'organizerId' : 'organizerUserId', event.target.value)}><option value="">Select faculty / staff</option>{people.faculty.filter(item => item.userId).map(item => <option key={item.userId} value={item.userId}>{item.fullName || item.facultyName || item.name}</option>)}</select></label>
-        {kind === 'event' && <>{field('capacity', 'Maximum Capacity', { type: 'number', min: 1, step: 1 })}{field('deadline', 'Registration Deadline', { type: 'datetime-local' })}</>}
-        <label>Status<select value={form.status} onChange={event => set('status', event.target.value)}>{statusOptions[kind].map(item => <option key={item} value={item}>{label(item)}</option>)}</select></label>
+        {kind === 'event' && <>
+          {/* Keep one overflow digit so oversized pastes cannot be truncated to a valid capacity. */}
+          {field('capacity', 'Maximum Capacity', { inputMode: 'numeric', maxLength: String(MAX_EVENT_CAPACITY).length + 1 })}
+          {field('deadline', 'Registration Deadline', { type: 'datetime-local' })}
+        </>}
+        <label>Status<select disabled={availableStatuses.length === 1} value={form.status} onChange={event => set('status', event.target.value)}>{availableStatuses.map(item => <option key={item} value={item}>{label(item)}</option>)}</select></label>
         <label className="meetings-full">{kind === 'meeting' ? 'Agenda / Discussion Topics' : 'Event Description'}<textarea rows={3} maxLength={kind === 'meeting' ? 1000 : 16000} value={form[kind === 'meeting' ? 'agenda' : 'description'] || ''} onChange={event => set(kind === 'meeting' ? 'agenda' : 'description', event.target.value)} /></label>
       </>}
       {kind === 'announcement' && <>
@@ -725,7 +761,7 @@ function ActivityEditor({ editor, onClose: closeEditor, onSave, busy: saving, de
           {pdfError && <small id="announcement-pdf-error" role="alert">{pdfError}</small>}
         </div>
         <div>
-          {field('publishedOn', 'Publish Date & Time *', { type: 'datetime-local', required: true })}
+          {field('publishedOn', 'Publish Date & Time *', { type: 'datetime-local', required: true, min: minPublishTime })}
           <div className="meetings-preset-row">
             <button type="button" onClick={() => set('publishedOn', localNowMinute())}>Now</button>
             <button type="button" onClick={() => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); set('publishedOn', d.toISOString().slice(0, 16)) }}>Tomorrow 9 AM</button>
