@@ -344,6 +344,26 @@ describe('campus screens with institutional data',()=>{
     expect(options.method).toBe('PUT')
     expect(JSON.parse(options.body)).toMatchObject({ departmentId: 3, organizerUserId: 9, eventCode: 'EVT-7', startAt: '2026-11-11T09:00', endAt: '2026-11-12T10:00', bannerPath: '/banner.png', status: 'PUBLISHED', maxParticipants: 40, registrationFee: 75, certificateEnabled: true })
   })
+  it('allows campus event deadlines across months and checks the start time inline', async () => {
+    transport.mockResolvedValue(response([]))
+    render(<MemoryRouter><MeetingsEventsWorkspace /></MemoryRouter>)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Create' }).disabled).toBe(false))
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Campus event' }))
+    const start = screen.getByLabelText('Start Date & Time *')
+    const deadline = screen.getByLabelText('Registration Deadline')
+    expect(deadline.max).toBe('')
+    fireEvent.change(start, { target: { value: '2026-12-01T09:00' } })
+    for (const value of ['2026-11-30T11:19', '2026-12-01T08:59']) {
+      fireEvent.change(deadline, { target: { value } })
+      expect(deadline.value).toBe(value)
+      expect(deadline.getAttribute('aria-invalid')).toBe('false')
+    }
+    fireEvent.change(deadline, { target: { value: '2027-01-01T11:19' } })
+    expect(deadline.getAttribute('aria-invalid')).toBe('true')
+    fireEvent.change(start, { target: { value: '2027-01-01T11:19' } })
+    expect(deadline.getAttribute('aria-invalid')).toBe('false')
+  })
   it('keeps a meeting draft until discard is confirmed on a backdrop click', async () => {
     transport.mockResolvedValue(response([]))
     render(<MemoryRouter><MeetingsEventsWorkspace /></MemoryRouter>)

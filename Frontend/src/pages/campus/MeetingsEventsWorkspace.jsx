@@ -544,7 +544,10 @@ function ActivityEditor({ editor, onClose: closeEditor, onSave, busy: saving, de
     if (hasChanges) return setDiscardOpen(true)
     closeEditor()
   }
-  const [errors, setErrors] = useState({})
+  const [submittedErrors, setErrors] = useState({})
+  const errors = kind === 'event'
+    ? { ...submittedErrors, deadline: validateActivity(form, kind).deadline }
+    : submittedErrors
   const [error, setError] = useState('')
   const [validationIssues, setValidationIssues] = useState([])
   const [examSchedules, setExamSchedules] = useState({ loading: false, error: '', rows: [] })
@@ -646,7 +649,7 @@ function ActivityEditor({ editor, onClose: closeEditor, onSave, busy: saving, de
         {kind === 'event' && <label>Responsible Department<select value={form.departmentId || ''} onChange={event => set('departmentId', event.target.value)}><option value="">Select department</option>{departments.map(item => <option key={item.departmentId || item.id} value={item.departmentId || item.id}>{item.name || item.departmentName}</option>)}</select></label>}
         <label>Venue / Room<input list="meeting-rooms" value={form.venue || ''} maxLength={250} onChange={event => { const room = rooms.find(item => (item.roomName || item.roomNumber) === event.target.value); setForm(current => ({ ...current, venue: event.target.value, roomId: room?.roomId || room?.id || '' })) }} /><datalist id="meeting-rooms">{rooms.map(item => <option key={item.roomId || item.id} value={item.roomName || item.roomNumber} />)}</datalist></label>
         <label>Organizer / Chair<select value={form.organizerId || form.organizerUserId || ''} onChange={event => set(kind === 'meeting' ? 'organizerId' : 'organizerUserId', event.target.value)}><option value="">Select faculty / staff</option>{people.faculty.filter(item => item.userId).map(item => <option key={item.userId} value={item.userId}>{item.fullName || item.facultyName || item.name}</option>)}</select></label>
-        {kind === 'event' && <>{field('capacity', 'Maximum Capacity', { type: 'number', min: 1, step: 1 })}{field('deadline', 'Registration Deadline', { type: 'datetime-local', max: form.start })}</>}
+        {kind === 'event' && <>{field('capacity', 'Maximum Capacity', { type: 'number', min: 1, step: 1 })}{field('deadline', 'Registration Deadline', { type: 'datetime-local' })}</>}
         <label>Status<select value={form.status} onChange={event => set('status', event.target.value)}>{statusOptions[kind].map(item => <option key={item} value={item}>{label(item)}</option>)}</select></label>
         <label className="meetings-full">{kind === 'meeting' ? 'Agenda / Discussion Topics' : 'Event Description'}<textarea rows={3} maxLength={kind === 'meeting' ? 1000 : 16000} value={form[kind === 'meeting' ? 'agenda' : 'description'] || ''} onChange={event => set(kind === 'meeting' ? 'agenda' : 'description', event.target.value)} /></label>
       </>}
