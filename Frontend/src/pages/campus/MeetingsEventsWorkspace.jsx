@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { FiArrowDown, FiArrowRight, FiArrowUp, FiBell, FiCalendar, FiCheckCircle, FiChevronDown, FiChevronLeft, FiChevronRight, FiFileText, FiFlag, FiMapPin, FiPlus, FiSearch, FiUpload, FiUsers, FiVideo, FiX } from 'react-icons/fi'
+import { useEffect, useId, useRef, useState } from 'react'
+import { FiAlertTriangle, FiArrowDown, FiArrowRight, FiArrowUp, FiBell, FiCalendar, FiCheckCircle, FiChevronDown, FiChevronLeft, FiChevronRight, FiFileText, FiFlag, FiMapPin, FiPlus, FiSearch, FiUpload, FiUsers, FiVideo, FiX } from 'react-icons/fi'
 import DashboardLayout from '../../layouts/DashboardLayout'
 import ViewDialog from '../../components/ViewDialog'
 import FilterPanel from '../../components/FilterPanel'
@@ -530,9 +530,20 @@ function Calendar({ date, onDate, view, days, items, onView }) {
   </div>
 }
 
-function ActivityEditor({ editor, onClose, onSave, busy: saving, departments, rooms, academics, people, events, registrations, lookupError, scope }) {
+function ActivityEditor({ editor, onClose: closeEditor, onSave, busy: saving, departments, rooms, academics, people, events, registrations, lookupError, scope }) {
   const { kind, old } = editor
   const [form, setForm] = useState(editor.form)
+  const [discardOpen, setDiscardOpen] = useState(false)
+  const keepEditing = useRef(null)
+  const descriptionId = useId()
+  const resumeEditing = () => setDiscardOpen(false)
+
+  function onClose() {
+    const hasChanges = kind === 'meeting' && !old &&
+      Object.keys(form).some(key => (form[key] ?? '') !== (editor.form[key] ?? ''))
+    if (hasChanges) return setDiscardOpen(true)
+    closeEditor()
+  }
   const [errors, setErrors] = useState({})
   const [error, setError] = useState('')
   const [validationIssues, setValidationIssues] = useState([])
@@ -625,7 +636,8 @@ function ActivityEditor({ editor, onClose, onSave, busy: saving, departments, ro
       : kind === 'announcement'
         ? `${old ? 'Edit' : 'Publish'} Announcement / Holiday`
         : `${old ? 'Edit' : 'Create'} ${kind === 'event' ? 'Campus Event' : 'Meeting'}`
-  return <ViewDialog title={title} icon={kind === 'announcement' ? FiBell : FiCalendar} maxWidth="820px" className={`meetings-dialog${kind === 'announcement' ? ' meetings-dialog--announcement' : ''}`} busy={busy} showExport={false} onClose={onClose} footerContent={<><button disabled={busy} onClick={onClose}>Cancel</button><button className="meetings-primary" disabled={busy || Boolean(pdfError)} type="submit" form="meeting-event-form">{busy ? 'Saving…' : old ? 'Save Changes' : kind === 'meeting' ? 'Save Meeting' : kind === 'event' ? 'Create Event' : kind === 'announcement' ? 'Publish Announcement' : 'Save'}</button></>}>
+  return <>
+  <ViewDialog title={title} icon={kind === 'announcement' ? FiBell : FiCalendar} maxWidth="820px" className={`meetings-dialog${kind === 'announcement' ? ' meetings-dialog--announcement' : ''}`} busy={busy} showExport={false} onClose={onClose} footerContent={<><button disabled={busy} onClick={onClose}>Cancel</button><button className="meetings-primary" disabled={busy || Boolean(pdfError)} type="submit" form="meeting-event-form">{busy ? 'Saving…' : old ? 'Save Changes' : kind === 'meeting' ? 'Save Meeting' : kind === 'event' ? 'Create Event' : kind === 'announcement' ? 'Publish Announcement' : 'Save'}</button></>}>
     <form id="meeting-event-form" onSubmit={submit} className="meetings-form"><fieldset disabled={busy}>
       {['meeting', 'event'].includes(kind) && <>
         <div className="meetings-full">{field('title', `${kind === 'event' ? 'Event' : 'Meeting'} Title *`, { required: true, maxLength: kind === 'event' ? 200 : 250 })}</div>
@@ -798,4 +810,22 @@ function ActivityEditor({ editor, onClose, onSave, busy: saving, departments, ro
       {kind === 'minute' && <>{field('title', 'Minutes Title', { maxLength: 250 })}<label className="meetings-full">Minutes *<textarea required rows={5} value={form.minutes || ''} onChange={event => set('minutes', event.target.value)} /></label></>}
     </fieldset>{lookupError && <p className="meetings-hint">{lookupError}</p>}{error && <p className="meetings-error" role="alert">{error}</p>}{validationIssues.length > 0 && <ul className="meetings-error" role="alert">{validationIssues.map((issue, index) => <li key={`${issue.code}-${index}`}>{issue.code === 'SCHEDULE_PERMISSION_CHECK' ? 'You do not have permission to create or edit meetings in this college.' : issue.message}</li>)}</ul>}</form>
   </ViewDialog>
+  {discardOpen && <ViewDialog
+    title="Discard meeting draft?"
+    role="alertdialog"
+    className="meeting-discard-dialog"
+    icon={FiAlertTriangle}
+    maxWidth="460px"
+    descriptionId={descriptionId}
+    initialFocusRef={keepEditing}
+    showExport={false}
+    onClose={resumeEditing}
+    footerContent={<>
+      <button ref={keepEditing} type="button" className="erp-btn erp-btn--secondary" onClick={resumeEditing}>Keep editing</button>
+      <button type="button" className="erp-btn erp-btn--danger" onClick={closeEditor}>Discard draft</button>
+    </>}
+  >
+    <p id={descriptionId}>The meeting details you entered will be lost. This cannot be undone.</p>
+  </ViewDialog>}
+  </>
 }
