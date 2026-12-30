@@ -9,7 +9,6 @@ import TablePagination from '../../components/TablePagination'
 import ScopedModuleNotice from '../../components/ScopedModuleNotice'
 import { ProjectSelect } from '../../components/SearchableSelect'
 import { useAcademic } from '../../context/AcademicContext'
-import academicService from '../../services/academicService'
 import { API_BASE_URL, authenticatedRequest, blobRequest } from '../../api/apiEndpoints'
 import { useScreenAccess } from '../../auth/ScreenAccess'
 import useScopedModule from '../../services/useScopedModule'
@@ -23,13 +22,14 @@ import '../staff-portal/staff-leave.css'
 import './PlacementWorkspace.css'
 
 const route = '/placement'
+const companyIndustries = ['IT', 'Core', 'Banking', 'Manufacturing', 'Other']
 const empty = { companies: [], drives: [], applications: [], interviews: [], offers: [], students: [], rules: [], eligibility: [], relatedErrors: {} }
 const tabs = [
   ['drives', 'Recruitment Drives', FiBriefcase], ['companies', 'Companies', FiLayers], ['applications', 'Applications', FiFileText],
   ['interviews', 'Interviews', FiCalendar], ['offers', 'Offers & Placements', FiAward],
 ]
 const emptyCopy = {
-  drives: 'Register at least one company first, then create a drive and configure eligibility rules.',
+  drives: 'Register at least one company first, then create a drive and set its registration dates.',
   companies: 'Add recruiting partner companies here so you can launch campus drives under them.',
   applications: 'Confirm student eligibility on an open drive, then submit or review student applications.',
   interviews: 'Shortlist eligible applications and schedule Aptitude, Technical, or HR rounds.',
@@ -57,10 +57,10 @@ export default function PlacementWorkspace({ embedded = false, initialTab = 'dri
 function PlacementContent({ academic, embedded = false, initialTab = 'drives' }) {
   const navigate = useNavigate()
   const { selectedCollegeId: collegeId, selectedAcademicYearId: academicYearId } = academic
-  const scope = { collegeId, academicYearId, enabled: Boolean(collegeId) }
+  const [tab, setTab] = useState(initialTab)
+  const scope = { collegeId, academicYearId, area: tab, enabled: Boolean(collegeId) }
   const { data, state, reload, mutate } = useScopedModule(api.loadPlacements, scope, empty)
   const { canAction } = useScreenAccess()
-  const [tab, setTab] = useState(initialTab)
   useEffect(() => {
     setTab(initialTab)
     setFilters({ query: '', companyId: '', driveId: '', branchId: '', date: '', round: '', batch: '', eligibility: '', status: '', placementStatus: '' })
@@ -151,9 +151,14 @@ function PlacementContent({ academic, embedded = false, initialTab = 'drives' })
     const result = await run(() => api.savePlacement(type, form, Boolean(old), scope, data), 'Record saved.')
     if (type === 'company' && !old && dialog.returnTo && result?.companyId) {
       setDialog({ ...dialog.returnTo, form: { ...dialog.returnTo.form, companyId: String(result.companyId) } })
-    } else if (type === 'drive' && !old && result?.driveId) {
-      setDialog({ mode: 'rules', row: { ...result, id: String(result.driveId), title: result.driveName } })
     } else setDialog(null)
+  }
+  const saveDriveStatus = async (row, nextStatus) => {
+    if (!canAction(route, 'edit')) throw new Error('You do not have permission to change drive status.')
+    await run(() => api.call(`placements/drives/${row.id}/registration-status`, {
+      method: 'PATCH', query: { collegeId: scope.collegeId }, body: { status: nextStatus },
+    }), 'Drive status updated.')
+    setDialog(null)
   }
   const openAction = (operation, row, type = singular[tab]) => setDialog({ mode: 'action', operation, row, type })
   const actionsFor = row => {
@@ -161,9 +166,8 @@ function PlacementContent({ academic, embedded = false, initialTab = 'drives' })
     const driveHasUsage = tab === 'drives' && (row.applicantsCount > 0 || data.eligibility.some(item => String(item.driveId) === String(row.id)))
     if (canEdit && (tab === 'companies' || (tab === 'drives' && !driveHasUsage) || (tab === 'applications' && !finalApplication(row)) || (tab === 'interviews' && row.interviewStatus === 'SCHEDULED'))) options.push(['edit', 'Edit'])
     if (tab === 'drives') {
-      options.push(['rules', 'Eligibility rules'], ['applications', 'Student applications'])
+      options.push(['applications', 'Student applications'])
       if (canCreate) options.push(['papers', 'Company question papers'])
-      if (canEdit) options.push(['evaluate', 'Verify eligibility'])
       if (canEdit && driveTransitions[status(row.driveStatus)]?.length) options.push(['status', 'Update status'])
       if (canDelete && status(row.driveStatus) === 'DRAFT' && !driveHasUsage) options.push(['delete', 'Delete draft'])
     }
@@ -234,7 +238,7 @@ function PlacementContent({ academic, embedded = false, initialTab = 'drives' })
   const embeddedMeta = {
     drives: {
       title: 'Recruitment Drives',
-      subtitle: 'Create campus recruitment drives, configure eligibility rules, and verify student eligibility.',
+      subtitle: 'Create campus recruitment drives, publish them, and open student registration.',
     },
     companies: {
       title: 'Partner Companies',
@@ -297,13 +301,8 @@ function PlacementContent({ academic, embedded = false, initialTab = 'drives' })
       })()}
       {canCreate && ready('companies') && !data.companies.length && tab === 'drives' && rows.length > 0 && (
         <div className="placement-prereq-banner" role="note">
-          <span><strong>Start here:</strong> Add at least one recruiting company first, then create a drive and configure its eligibility rules before opening student registration.</span>
+          <span><strong>Start here:</strong> Add at least one recruiting company first, then create and publish a drive before opening student registration.</span>
           <button type="button" onClick={() => newRecord('company')}><FiPlus /> Add First Company</button>
-        </div>
-      )}
-      {canEdit && ready('drives') && tab === 'drives' && data.drives.some(d => status(d.driveStatus) === 'DRAFT' && !data.rules.some(r => String(r.driveId) === String(d.id))) && (
-        <div className="placement-prereq-banner" role="note">
-          <span><FiInfo aria-hidden="true" /> <strong>Draft drives need eligibility rules.</strong> Open <em>More actions</em> to configure and verify eligibility before publishing.</span>
         </div>
       )}
       <section className="placement-panel" aria-label={viewTitle}>
@@ -345,10 +344,9 @@ function PlacementContent({ academic, embedded = false, initialTab = 'drives' })
         {ready(tab) && visible.length > 0 && <div className="placement-table-scroll campus-service-scroll" role="region" aria-label={`${viewTitle} table`} tabIndex={0}><table className="placement-table campus-service-table">
           <thead><tr>{tab === 'applications' && canEdit && shortlistableIds.length > 0 && <th scope="col"><input type="checkbox" aria-label="Select all shortlistable applications" checked={shortlistableIds.every(id => selectedAppIds.includes(id))} onChange={() => setSelectedAppIds(current => shortlistableIds.every(id => current.includes(id)) ? current.filter(id => !shortlistableIds.includes(id)) : [...new Set([...current, ...shortlistableIds])])} /></th>}{headings[tab].map(([key, title]) => <th key={key} scope="col">{title}</th>)}<th scope="col">Actions</th></tr></thead>
           <tbody>{ready(tab) && visible.map(row => {
-            const activeRulesCount = tab === 'drives' ? data.rules.filter(rule => String(rule.driveId) === String(row.id) && rule.status !== 0 && rule.status !== false).length : 0
             const driveReadyNote = tab === 'drives'
               ? status(row.driveStatus) === 'DRAFT'
-                ? (activeRulesCount ? 'Ready to publish' : 'Needs eligibility rule')
+                ? 'Ready to publish'
                 : status(row.driveStatus) === 'PUBLISHED' ? 'Open registration next' : ''
               : ''
             const rowActions = actionsFor(row)
@@ -397,11 +395,11 @@ function PlacementContent({ academic, embedded = false, initialTab = 'drives' })
           <TablePagination page={currentPage} totalPages={pages} onPageChange={setPage} />
         </footer>}
       </section>
-      {dialog?.mode === 'edit' && <PlacementEditor key={`${dialog.type}:${dialog.old?.id || 'new'}`} dialog={dialog} data={data} academic={academic} busy={state.saving} onSave={saveRecord} onRetry={() => reload().catch(() => {})}
+      {dialog?.mode === 'edit' && <PlacementEditor key={`${dialog.type}:${dialog.old?.id || 'new'}`} dialog={dialog} data={data} academic={academic} busy={state.saving} onSave={saveRecord} onSaveStatus={saveDriveStatus} onRetry={() => reload().catch(() => {})}
         onAddCompany={canCreate && dialog.type === 'drive' ? form => setDialog({ mode: 'edit', type: 'company', form: {}, returnTo: { ...dialog, form, localDates: true } }) : undefined}
         onClose={() => setDialog(dialog.returnTo || null)} />}
       {dialog?.mode === 'view' && <PlacementDetails dialog={dialog} data={data} scope={scope} canEdit={canEdit} onEdit={() => openEdit(dialog.type, dialog.row)} onClose={() => setDialog(null)} />}
-      {dialog?.mode === 'rules' && <EligibilityRules drive={dialog.row} data={data} academic={academic} scope={scope} run={run} canCreate={canCreate} canEdit={canEdit} canDelete={canDelete} busy={state.saving} onClose={() => setDialog(null)} />}
+      {dialog?.mode === 'rules' && <EligibilityRules drive={dialog.row} data={data} scope={scope} run={run} canCreate={canCreate} canEdit={canEdit} canDelete={canDelete} busy={state.saving} onClose={() => setDialog(null)} />}
       {dialog?.mode === 'evaluate' && <EligibilityReview drive={dialog.row} data={data} scope={scope} run={run} canEdit={canEdit} busy={state.saving} onClose={() => setDialog(null)} />}
       {dialog?.mode === 'action' && <PlacementAction dialog={dialog} data={data} scope={scope} run={run} allowed={dialog.operation === 'delete' ? canDelete : canEdit} busy={state.saving} onClose={() => setDialog(null)} />}
       {dialog?.mode === 'papers' && <DrivePapersDialog drive={dialog.row} canUpload={canCreate} onClose={() => setDialog(null)} />}
@@ -457,12 +455,20 @@ function DrivePapersDialog({ drive, canUpload, onClose }) {
   const download = async paper => {
     setError('')
     try {
-      const result = await blobRequest(`${API_BASE_URL}/api/v1/placement-drive-papers/${encodeURIComponent(paper.paperId)}/download`)
+      // The API returns PlacementTrainingResourceDto, whose identifier is
+      // resourceId (paperId was used by the older drive-paper response).
+      const paperId = paper.resourceId ?? paper.paperId ?? paper.id
+      if (!paperId) throw new Error('This question paper is missing its file ID. Refresh the list and try again.')
+      const result = await blobRequest(`${API_BASE_URL}/api/v1/placement-drive-papers/${encodeURIComponent(paperId)}/download`)
       const objectUrl = URL.createObjectURL(result.blob)
       const link = document.createElement('a')
       link.href = objectUrl; link.download = paper.fileName || paper.title || 'question-paper.pdf'
       document.body.appendChild(link); link.click(); link.remove(); window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000)
-    } catch (reason) { setError(describePaperError(reason)) }
+    } catch (reason) {
+      setError(reason?.status === 404
+        ? reason?.message || 'This question-paper file could not be found. Refresh the paper list and try again.'
+        : describePaperError(reason))
+    }
   }
   return <ViewDialog title="Company question papers" subtitle={`${drive.title || drive.driveName || 'Placement drive'} · ${drive.company || ''}`} icon={FiFileText} onClose={onClose} hideFooter showExport={false} className="placement-dialog">
     {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
@@ -477,7 +483,7 @@ function DrivePapersDialog({ drive, canUpload, onClose }) {
     </form>}
     <section aria-label="Uploaded company papers">
       <h3>Uploaded papers</h3>
-      {loading ? <p>Loading papers…</p> : papers.length ? papers.map(paper => <article key={paper.paperId} className="placement-paper-row"><div><strong>{paper.title}</strong><small>{paper.fileName} · {Math.max(1, Math.round(Number(paper.fileSizeBytes || 0) / 1024))} KB</small></div><button type="button" onClick={() => download(paper)}><FiDownload /> Download</button></article>) : <p>No question papers uploaded for this drive yet.</p>}
+      {loading ? <p>Loading papers…</p> : papers.length ? papers.map((paper, index) => <article key={paper.resourceId ?? paper.paperId ?? paper.id ?? `${paper.title}-${index}`} className="placement-paper-row"><div><strong>{paper.title}</strong><small>{paper.fileName} · {Math.max(1, Math.round(Number(paper.fileSize ?? paper.fileSizeBytes ?? 0) / 1024))} KB</small></div><button type="button" onClick={() => download(paper)}><FiDownload /> Download</button></article>) : <p>No question papers uploaded for this drive yet.</p>}
     </section>
   </ViewDialog>
 }
@@ -536,9 +542,10 @@ function Choice({ name, title, form, setForm, options, errors = {}, disabled, re
   </ProjectSelect></label>{errors[name] && <small className="placement-error" role="alert">{errors[name]}</small>}</div>
 }
 
-function PlacementEditor({ dialog, data, academic, busy, onSave, onClose, onAddCompany, onRetry }) {
+function PlacementEditor({ dialog, data, academic, busy, onSave, onSaveStatus, onClose, onAddCompany, onRetry }) {
   const { type, old } = dialog
   const activeCompanies = data.companies.filter(row => row.status !== 'Inactive')
+  const [statusError, setStatusError] = useState('')
   const [form, setForm] = useState(() => {
     const row = dialog.form
     const initApp = type === 'interview' && !old && row.applicationId ? data.applications.find(item => String(item.id) === String(row.applicationId)) : null
@@ -549,6 +556,8 @@ function PlacementEditor({ dialog, data, academic, busy, onSave, onClose, onAddC
       employmentType: type === 'drive' && !old ? (row.employmentType || 'FULL_TIME') : row.employmentType,
       driveType: type === 'drive' && !old ? (row.driveType || 'ON_CAMPUS') : row.driveType,
       currencyCode: type === 'drive' && !old ? (row.currencyCode || 'INR') : row.currencyCode,
+      driveStatus: type === 'drive' ? status(row.driveStatus || 'DRAFT') : row.driveStatus,
+      registrationStatus: type === 'drive' ? status(row.registrationStatus || 'REGISTRATION_CLOSED') : row.registrationStatus,
       status: type === 'company' && !old ? (row.status || 'Active') : row.status,
       selectionStatus: type === 'offer' && !old ? (row.selectionStatus || 'SELECTED') : row.selectionStatus,
       roundNumber: type === 'interview' && !old && !row.roundNumber && initApp ? String((initRounds.length ? Math.max(...initRounds) : 0) + 1) : row.roundNumber,
@@ -581,19 +590,26 @@ function PlacementEditor({ dialog, data, academic, busy, onSave, onClose, onAddC
   })
   const field = (name, title, props = {}) => <Field {...props} name={name} title={title} form={form} setForm={setSmartForm} errors={errors} />
   const choice = (name, title, options, props = {}) => <Choice {...props} name={name} title={title} options={options} form={form} setForm={setSmartForm} errors={errors} />
+  const currentDriveStatus = status(old?.registrationStatus || 'REGISTRATION_CLOSED')
+  const driveStatusOptions = ['REGISTRATION_CLOSED', 'REGISTRATION_OPEN']
+  const applyDriveStatus = async () => {
+    setStatusError('')
+    try { await onSaveStatus(old, form.registrationStatus) }
+    catch (error) { setStatusError(error?.message || 'Could not update the registration status.') }
+  }
   const selectedApplication = data.applications.find(row => String(row.id) === String(form.applicationId))
   const interviewDrive = data.drives.find(row => String(row.id) === String(selectedApplication?.driveId))
-  const eligible = data.eligibility.find(row => String(row.driveId) === String(form.driveId) && String(row.studentId) === String(form.studentId))
   const student = data.students.find(row => String(row.studentId || row.id) === String(form.studentId))
   const drive = data.drives.find(row => String(row.id) === String(form.driveId))
   const branch = academic.branches?.find(row => String(row.branchId || row.id) === String(student?.branchId))
   const semesterId = student?.semesterId || student?.currentSemesterId
   const semester = academic.semesters?.find(row => String(row.semesterId || row.id) === String(semesterId))
-  const eligibilityText = data.relatedErrors?.[`eligibility-${form.driveId}`] ? 'Unavailable' : eligible ? label(eligible.eligibilityStatus) : 'Not evaluated'
   const submit = async () => {
     const found = validatePlacementForm(type, form, data, Boolean(old))
-    if (!old && type === 'application' && drive && drive.driveStatus !== 'REGISTRATION_OPEN') found.driveId = 'Only Registration Open drives accept applications.'
-    if (!old && type === 'application' && eligible?.eligibilityStatus !== 'ELIGIBLE') found.studentId = 'Verify eligibility before submitting an application.'
+    if (!old && type === 'application' && !form.resumeFile) found.resumeFile = 'Attach the student resume file.'
+    if (!old && type === 'application' && drive?.applicationCloseAt && Date.now() > new Date(drive.applicationCloseAt).getTime() && !String(form.remarks || '').trim()) found.remarks = 'Explain why this application is being entered after registration closed.'
+    const course = String(student?.courseName || student?.course || '').replace(/[^a-z0-9]/gi, '').toUpperCase()
+    if (!old && type === 'application' && student && !course.startsWith('BTECH')) found.studentId = 'Only B.Tech students can apply.'
     setErrors(found)
     if (Object.keys(found).length) throw new Error(Object.values(found)[0])
     const payload = { ...form }
@@ -605,29 +621,39 @@ function PlacementEditor({ dialog, data, academic, busy, onSave, onClose, onAddC
   const title = `${old ? 'Edit' : type === 'offer' ? 'Record' : type === 'drive' ? 'New' : 'Add'} ${({ company: 'Company', drive: 'Recruitment Drive', application: 'Student Application', interview: 'Interview', offer: 'Selection Decision' })[type]}`
   return <PlacementForm title={title} busy={busy} onClose={onClose} onSubmit={submit} submitLabel={old ? 'Save Changes' : type === 'drive' ? 'Create Drive' : 'Save'}>
     {type === 'company' && <>
-      {field('name', 'Company Name *', { required: true, maxLength: 200 })}{field('industry', 'Industry')}
-      {field('contactPerson', 'Contact Person')}{field('contactEmail', 'Email', { type: 'email' })}
-      {field('contactPhone', 'Phone', { type: 'tel' })}{field('website', 'Website', { type: 'url' })}
-      {field('hq', 'Address')}{choice('status', 'Status *', ['Active', 'Inactive'], { required: true })}
+      {field('name', 'Company Name *', { required: true, minLength: 2, maxLength: 100, hint: '2–100 characters. Company names must be unique.' })}
+      {choice('industry', 'Industry *', companyIndustries, { required: true })}
+      {field('contactPerson', 'Contact Person *', { required: true, maxLength: 100, pattern: '[\\p{L} .]+', hint: 'Letters, spaces, and dots only.' })}
+      {field('contactEmail', 'Email *', { type: 'email', required: true, maxLength: 150 })}
+      {field('contactPhone', 'Phone *', { type: 'tel', required: true, maxLength: 30, hint: '10-digit Indian mobile, landline, or country code.' })}
+      {field('website', 'Company Website *', { type: 'url', required: true, maxLength: 500, hint: 'Enter the company website.' })}
+      {field('hq', 'Address', { maxLength: 250 })}{choice('status', 'Status *', ['Active', 'Inactive'], { required: true })}
     </>}
     {type === 'drive' && <>
+      {old && driveStatusOptions.length > 0 && <div className="placement-drive-status placement-full">
+        {choice('registrationStatus', 'Registration Status', driveStatusOptions, { disabled: status(old?.driveStatus) !== 'PUBLISHED' })}
+        <button type="button" disabled={busy || form.registrationStatus === currentDriveStatus} onClick={applyDriveStatus}>Save status</button>
+        {statusError && <p className="placement-error" role="alert">{statusError}</p>}
+      </div>}
       <div className="placement-company-field">{choice('companyId', 'Company *', data.companies.filter(row => row.status !== 'Inactive' || String(row.id) === String(form.companyId)).map(row => ({ value: row.id, label: row.name })), { required: true, searchable: true, hidePlaceholder: true })}
         {onAddCompany && <button type="button" onClick={() => onAddCompany(form)}>Add Company</button>}
       </div>
       {field('title', 'Drive Title *', { required: true, maxLength: 200 })}
       {field('role', 'Job Role *', { required: true, maxLength: 150, placeholder: 'e.g. Software Engineer' })}{choice('employmentType', 'Job Type *', ['FULL_TIME', 'INTERNSHIP', 'CONTRACT', 'APPRENTICESHIP'], { required: true })}
+      {field('jobApplicationUrl', 'Job Application URL *', { type: 'url', required: true, maxLength: 1000, placeholder: 'https://company.example/jobs/...' })}
+      {field('eligibilityCriteria', 'Eligibility Criteria *', { required: true, maxLength: 2000, placeholder: 'Describe the student eligibility requirements.' })}
       {field('driveStartAt', 'Drive Start *', { type: 'datetime-local', required: true, presets: [{ label: '09:30 AM', time: '09:30', days: 1 }, { label: '10:00 AM', time: '10:00', days: 1 }, { label: '02:00 PM', time: '14:00', days: 1 }, { label: '05:00 PM', time: '17:00', days: 1 }] })}
       {field('driveEndAt', 'Drive End', { type: 'datetime-local', min: form.driveStartAt, fallbackDate: form.driveStartAt, presets: [{ label: '05:00 PM', time: '17:00' }, { label: '06:00 PM', time: '18:00' }, { label: '+1 Day 6 PM', time: '18:00', days: 1 }] })}
-      {field('applicationOpenAt', 'Applications Open', { type: 'datetime-local', max: form.driveStartAt, presets: [{ label: 'Now', time: 'now' }, { label: '09:00 AM', time: '09:00' }] })}
-      {field('applicationCloseAt', 'Application Deadline', { type: 'datetime-local', min: form.applicationOpenAt, max: form.driveEndAt || form.driveStartAt, fallbackDate: form.driveEndAt || form.driveStartAt, presets: [{ label: '05:00 PM', time: '17:00' }, { label: '06:00 PM', time: '18:00' }, { label: '11:59 PM', time: '23:59' }] })}
-      {field('ctcMin', 'Minimum Annual CTC (₹)', { type: 'number', min: 0, step: '.01', placeholder: 'e.g. 450000 for 4.5 LPA', hint: placementLpaHint(form.ctcMin, form.currencyCode) })}{field('ctcMax', 'Maximum Annual CTC (₹)', { type: 'number', min: form.ctcMin || 0, step: '.01', placeholder: 'e.g. 650000 for 6.5 LPA', hint: placementLpaHint(form.ctcMax, form.currencyCode) })}
+      {field('applicationOpenAt', 'Registration Start *', { type: 'datetime-local', required: true, max: form.driveStartAt, presets: [{ label: 'Now', time: 'now' }, { label: '09:00 AM', time: '09:00' }] })}
+      {field('applicationCloseAt', 'Registration End *', { type: 'datetime-local', required: true, min: form.applicationOpenAt, max: form.driveEndAt || form.driveStartAt, fallbackDate: form.driveEndAt || form.driveStartAt, presets: [{ label: '05:00 PM', time: '17:00' }, { label: '06:00 PM', time: '18:00' }, { label: '11:59 PM', time: '23:59' }] })}
+      {field('ctcMin', 'Minimum Annual CTC (₹)', { type: 'number', min: 0, step: '.01', placeholder: 'Optional lower end', hint: placementLpaHint(form.ctcMin, form.currencyCode) })}{field('ctcMax', 'Maximum Annual CTC (₹) *', { type: 'number', min: form.ctcMin || 0, step: '.01', required: true, placeholder: 'e.g. 650000 for 6.5 LPA', hint: placementLpaHint(form.ctcMax, form.currencyCode) })}
       {field('monthlyStipend', 'Monthly Stipend (₹)', { type: 'number', min: 0, step: '.01', placeholder: 'Optional internship stipend' })}{field('vacancies', 'Vacancies', { type: 'number', min: 1, step: 1, placeholder: 'Openings count' })}
-      {choice('driveType', 'Recruitment Mode *', ['ON_CAMPUS', 'OFF_CAMPUS', 'POOLED', 'VIRTUAL'], { required: true })}{field('venue', 'Venue', { maxLength: 250, placeholder: 'e.g. Placement Seminar Hall' })}
+      {choice('driveType', 'Recruitment Mode *', ['ON_CAMPUS', 'OFF_CAMPUS', 'POOLED', 'VIRTUAL'], { required: true })}{field('venue', 'Venue *', { required: true, maxLength: 250, placeholder: 'e.g. Placement Seminar Hall' })}
       {field('jobLocation', 'Job Location', { maxLength: 250, placeholder: 'e.g. Hyderabad, Bengaluru' })}{field('meetingUrl', form.driveType === 'VIRTUAL' ? 'Meeting URL *' : 'Meeting URL', { type: 'url', required: form.driveType === 'VIRTUAL', placeholder: form.driveType === 'VIRTUAL' ? 'https://meet.google.com/...' : 'Required only for Virtual drives' })}
       <label className="placement-full">Selection Rounds<textarea rows={2} maxLength={1000} placeholder="e.g. Aptitude, Coding, Technical, HR" value={form.selectionRounds || ''} onChange={event => setForm(current => ({ ...current, selectionRounds: event.target.value }))} /><small>Enter the planned rounds separated by commas or new lines.</small></label>
       {field('driveCode', old ? 'Drive Code *' : 'Drive Code', { required: Boolean(old), maxLength: 50, placeholder: old ? '' : 'Auto-generated if blank' })}
       <label className="placement-full">Job Description<textarea rows={3} maxLength={10000} value={form.description || ''} onChange={event => setForm(current => ({ ...current, description: event.target.value }))} /></label>
-      <p className="placement-hint placement-full">{old ? 'Manage course, branch and academic criteria in Eligibility rules.' : 'The drive is saved as a draft. Configure eligibility rules next.'}</p>
+      <p className="placement-hint placement-full">{old ? 'Set the drive to Published, then open registration when students can apply.' : 'The drive is saved as a draft. Publish it when registration is ready.'}</p>
     </>}
     {type === 'application' && <>
       {(data.resourceErrors?.drives || data.resourceErrors?.students) && <div className="placement-hint placement-full" role="alert">
@@ -650,15 +676,13 @@ function PlacementEditor({ dialog, data, academic, busy, onSave, onClose, onAddC
             ['Semester / Batch', [semester?.semesterName || semester?.name || (semesterId ? `Semester ${semesterId}` : ''), student?.graduationYear || student?.batchName || student?.admissionYear || student?.academicYearName].filter(Boolean).join(' / ')],
             ['Company', drive?.company],
             ['Job Role', drive?.role],
-            ['Eligibility', form.driveId && form.studentId ? eligibilityText : 'Select a drive and student'],
           ].map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{clean(value)}</dd></div>)}
         </dl>
-        {eligible?.reason && <p className="placement-hint">{eligible.reason}</p>}
-        {!old && drive && drive.driveStatus !== 'REGISTRATION_OPEN' && <p className="placement-hint">This drive is currently {drive.status || label(drive.driveStatus)}. Only Registration Open drives accept applications.</p>}
-        {!old && drive && student && eligible?.eligibilityStatus !== 'ELIGIBLE' && !eligible?.reason && <p className="placement-hint">Only Eligible students can apply. Evaluate this student’s eligibility on the drive first.</p>}
+        {!old && student && !String(student.courseName || student.course || '').replace(/[^a-z0-9]/gi, '').toUpperCase().startsWith('BTECH') && <p className="placement-error">Only B.Tech students can apply.</p>}
+        {!old && drive && drive.applicationCloseAt && new Date(drive.applicationCloseAt) < new Date() && <p className="placement-hint">This registration has closed. Add a reason in Remarks to enter this application manually.</p>}
       </section>
-      {field('resumeUrl', 'Resume Document Path', { maxLength: 1000, placeholder: 'e.g. https://... or /uploads/resumes/cv.pdf' })}
-      {field('remarks', 'Remarks', { maxLength: 2000, placeholder: 'Optional recruiter / TPO notes' })}
+      <label className="placement-field placement-full"><span>Student Resume {old ? '' : '*'}</span><input type="file" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required={!old} onChange={event => setForm(current => ({ ...current, resumeFile: event.target.files?.[0] || null }))} />{form.resumeFile && <small>{form.resumeFile.name}</small>}{errors.resumeFile && <small className="placement-error">{errors.resumeFile}</small>}</label>
+      {field('remarks', !old && drive?.applicationCloseAt && Date.now() > new Date(drive.applicationCloseAt).getTime() ? 'Remarks *' : 'Remarks', { maxLength: 2000, required: !old && Boolean(drive?.applicationCloseAt && Date.now() > new Date(drive.applicationCloseAt).getTime()), placeholder: 'Required with a reason when entering after the registration closing date' })}
       <label className="placement-full">Cover Letter<textarea rows={3} maxLength={10000} placeholder="Optional applicant cover letter..." value={form.coverLetter || ''} onChange={event => setForm(current => ({ ...current, coverLetter: event.target.value }))} /></label>
     </>}
     {type === 'interview' && (() => {
@@ -750,50 +774,23 @@ function PlacementDetails({ dialog, data, scope, canEdit, onEdit, onClose }) {
   </ViewDialog>
 }
 
-const blankRule = {
-  ruleName: '', courseId: '', branchId: '', graduationYear: '', minCgpa: '', minPercentage: '',
-  minTenthPercentage: '', minTwelfthPercentage: '', maxActiveBacklogs: '', maxEducationGapYears: '',
-  allowAlreadyPlaced: false, description: '', status: true,
-}
+const blankRule = { ruleName: '', minCgpa: '', maxActiveBacklogs: '', description: '', status: true }
 
-function EligibilityRules({ drive, data, academic, scope, run, canCreate, canEdit, canDelete, busy, onClose }) {
+function EligibilityRules({ drive, data, scope, run, canCreate, canEdit, canDelete, busy, onClose }) {
   const [editing, setEditing] = useState(null)
-  const [lookups, setLookups] = useState({ courses: academic.courses || [], branches: academic.branches || [], loading: false, error: '' })
   const [error, setError] = useState('')
   const [deleting, setDeleting] = useState(null)
   const [pending, setPending] = useState(false)
   const lock = useRef(false)
   const rules = data.rules.filter(row => String(row.driveId) === String(drive.id))
   const lookupError = data.relatedErrors?.[`rules-${drive.id}`]
-  useEffect(() => {
-    let active = true
-    setLookups(current => ({ ...current, loading: true, error: '' }))
-    Promise.all([academicService.getCourses({}, false), academicService.getBranches(null, false)])
-      .then(([courses, branches]) => {
-        if (active) setLookups({ courses: Array.isArray(courses) ? courses : [], branches: Array.isArray(branches) ? branches : [], loading: false, error: '' })
-      })
-      .catch(failure => {
-        if (active) setLookups(current => ({ ...current, loading: false, error: failure?.message || 'Course and branch options could not be loaded.' }))
-      })
-    return () => { active = false }
-  }, [academic.selectedCollegeId])
-  const setForm = updater => setEditing(current => {
-    const next = updater(current)
-    return next.courseId !== current.courseId ? { ...next, branchId: '' } : next
-  })
-  const field = (name, title, props = {}) => <Field {...props} name={name} title={title} form={editing} setForm={setForm} />
+  const field = (name, title, props = {}) => <Field {...props} name={name} title={title} form={editing} setForm={setEditing} />
   const save = async event => {
     event.preventDefault()
     if (lock.current || !editing || !(editing.eligibilityRuleId ? canEdit : canCreate)) return
     lock.current = true; setPending(true); setError('')
     try {
-      const body = {
-        ruleName: editing.ruleName.trim(),
-        allowAlreadyPlaced: Boolean(editing.allowAlreadyPlaced),
-        description: editing.description || null,
-        status: Boolean(editing.status),
-      }
-      ;['courseId', 'branchId', 'graduationYear', 'minCgpa', 'minPercentage', 'minTenthPercentage', 'minTwelfthPercentage', 'maxActiveBacklogs', 'maxEducationGapYears'].forEach(key => { body[key] = numeric(editing[key]) })
+      const body = { ruleName: editing.ruleName.trim(), minCgpa: numeric(editing.minCgpa), maxActiveBacklogs: numeric(editing.maxActiveBacklogs), allowAlreadyPlaced: true, description: editing.description || null, status: Boolean(editing.status) }
       const path = `placements/drives/${drive.id}/eligibility-rules${editing.eligibilityRuleId ? `/${editing.eligibilityRuleId}` : ''}`
       await run(() => api.call(path, { method: editing.eligibilityRuleId ? 'PUT' : 'POST', query: { collegeId: scope.collegeId }, body }), 'Eligibility rule saved.')
       setEditing(null)
@@ -812,27 +809,17 @@ function EligibilityRules({ drive, data, academic, scope, run, canCreate, canEdi
   return <ViewDialog title={`Eligibility Rules · ${drive.title}`} icon={FiLayers} maxWidth="820px" className="placement-dialog" showExport={false} busy={busy || pending} onClose={onClose}
     footerContent={<><button disabled={pending || busy} onClick={onClose}>Done</button>{editing && <button className="placement-primary" type="submit" form="placement-rule-form" disabled={pending || busy}>{pending || busy ? 'Saving…' : 'Save Rule'}</button>}</>}>
     {lookupError && <p role="alert" className="placement-error">Eligibility rules could not be loaded. {lookupError.message}</p>}
+    <p className="placement-hint">All rules apply to B.Tech students from every branch. Add a CGPA minimum or backlog maximum only when the drive requires it.</p>
     {deleting ? <div><p>Remove eligibility rule “{deleting.ruleName}”?</p><button disabled={pending || busy} onClick={() => setDeleting(null)}>Keep Rule</button> <button disabled={pending || busy} onClick={remove}>Remove Rule</button></div> : <>
-      <div className="placement-table-scroll"><table className="placement-table placement-rule-table"><thead><tr><th>Rule</th><th>Course / Branch</th><th>Minimum</th><th>Backlogs</th><th>Status</th><th>Actions</th></tr></thead><tbody>
-        {rules.map(rule => {
-          const courseLabel = rule.courseId ? academic.courses?.find(item => String(item.courseId || item.id) === String(rule.courseId))?.courseName || academic.courses?.find(item => String(item.courseId || item.id) === String(rule.courseId))?.name || `#${rule.courseId}` : 'Any Course'
-          const branchLabel = rule.branchId ? academic.branches?.find(item => String(item.branchId || item.id) === String(rule.branchId))?.branchName || academic.branches?.find(item => String(item.branchId || item.id) === String(rule.branchId))?.name || `#${rule.branchId}` : 'Any Branch'
-          return <tr key={rule.eligibilityRuleId}><td>{rule.ruleName}</td><td>{courseLabel} / {branchLabel}</td><td>CGPA {clean(rule.minCgpa)} · {clean(rule.minPercentage)}%</td><td>{clean(rule.maxActiveBacklogs)}</td><td>{rule.status ? 'Active' : 'Inactive'}</td><td><div className="placement-row-actions">{canEdit && <button onClick={() => { setError(''); setEditing({ ...rule, allowAlreadyPlaced: Boolean(rule.allowAlreadyPlaced), status: Boolean(rule.status) }) }}>Edit</button>}{canDelete && <button onClick={() => setDeleting(rule)}>Remove</button>}</div></td></tr>
-        })}
+      <div className="placement-table-scroll"><table className="placement-table placement-rule-table"><thead><tr><th>Rule</th><th>Course / Branch</th><th>Minimum CGPA</th><th>Maximum Backlogs</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+        {rules.map(rule => <tr key={rule.eligibilityRuleId}><td>{rule.ruleName}</td><td>B.Tech · Any branch</td><td>{rule.minCgpa ?? 'No minimum'}</td><td>{rule.maxActiveBacklogs ?? 'No limit'}</td><td>{rule.status ? 'Active' : 'Inactive'}</td><td><div className="placement-row-actions">{canEdit && <button onClick={() => { setError(''); setEditing({ ...blankRule, ...rule, status: Boolean(rule.status) }) }}>Edit</button>}{canDelete && <button onClick={() => setDeleting(rule)}>Remove</button>}</div></td></tr>)}
         {!rules.length && <tr><td colSpan={6}>No eligibility rules saved.</td></tr>}
       </tbody></table></div>
       {!editing && canCreate && <button onClick={() => { setError(''); setEditing({ ...blankRule }) }}><FiPlus /> Add Rule</button>}
       {editing && <form id="placement-rule-form" className="placement-form" onSubmit={save}><fieldset disabled={busy || pending}>
         {field('ruleName', 'Rule Name *', { required: true, maxLength: 150 })}
-        <Choice name="courseId" title="Eligible Course" form={editing} setForm={setForm} disabled={lookups.loading} options={lookups.courses.map(row => ({ value: String(row.courseId || row.id), label: row.courseName || row.name || row.label })).filter(row => row.value && row.label)} />
-        <Choice name="branchId" title="Eligible Branch" form={editing} setForm={setForm} disabled={lookups.loading} options={formatBranchOptions(lookups.branches.filter(row => !editing.courseId || String(row.courseId ?? row.CourseId ?? '') === String(editing.courseId)), lookups.courses)} />
-        {lookups.error && <p role="alert" className="placement-error">{lookups.error}</p>}
-        {!lookups.loading && !lookups.error && !lookups.courses.length && <p className="placement-inline-hint">No courses are configured for this college.</p>}
-        {field('graduationYear', 'Passing Year', { type: 'number', min: 1900, max: 9999, step: 1 })}
-        {field('minCgpa', 'Minimum CGPA', { type: 'number', min: 0, max: 10, step: '.01' })}{field('minPercentage', 'Minimum Percentage', { type: 'number', min: 0, max: 100, step: '.01' })}
-        {field('minTenthPercentage', 'Minimum Class 10 Percentage', { type: 'number', min: 0, max: 100, step: '.01' })}{field('minTwelfthPercentage', 'Minimum Class 12 Percentage', { type: 'number', min: 0, max: 100, step: '.01' })}
-        {field('maxActiveBacklogs', 'Maximum Active Backlogs', { type: 'number', min: 0, step: 1 })}{field('maxEducationGapYears', 'Maximum Education Gap (Years)', { type: 'number', min: 0, step: 1 })}
-        <label className="placement-checkbox"><input type="checkbox" checked={editing.allowAlreadyPlaced} onChange={event => setEditing(current => ({ ...current, allowAlreadyPlaced: event.target.checked }))} />Allow already placed students</label>
+        {field('minCgpa', 'Minimum CGPA', { type: 'number', min: 0, max: 10, step: '.01' })}
+        {field('maxActiveBacklogs', 'Maximum Active Backlogs', { type: 'number', min: 0, step: 1 })}
         <label className="placement-checkbox"><input type="checkbox" checked={editing.status} onChange={event => setEditing(current => ({ ...current, status: event.target.checked }))} />Active rule</label>
         <label className="placement-full">Description<textarea rows={2} maxLength={1000} value={editing.description || ''} onChange={event => setEditing(current => ({ ...current, description: event.target.value }))} /></label>
         <button type="button" onClick={() => setEditing(null)}>Cancel Rule Edit</button>
@@ -975,7 +962,7 @@ function PlacementAction({ dialog, data, scope, run, allowed, busy, onClose }) {
     <p className="placement-full">{row.title || row.name || row.studentName || `Record ${row.id}`} {row.role && `· ${row.role}`}</p>
     {operation === 'delete' && <p className="placement-full">Delete this record?</p>}
     {operation === 'join' && <p className="placement-full">Confirm that this student has joined the company. The joining date is recorded by the server.</p>}
-    {operation === 'status' && <>{choice('status', 'Next Status *', transitions)}{field('reason', 'Reason', { required: form.status === 'WITHDRAWN', maxLength: 1000 })}</>}
+    {operation === 'status' && <>{choice('status', 'Next Status *', transitions)}{type !== 'drive' && field('reason', 'Reason', { required: form.status === 'WITHDRAWN', maxLength: 1000 })}</>}
     {operation === 'result' && <>
       {choice('interviewResult', 'Interview Result *', ['PASSED', 'FAILED', 'ON_HOLD'])}{field('completedAt', 'Completed At *', { type: 'datetime-local', required: true })}
       {field('score', 'Score', { type: 'number', min: 0, max: form.maxScore || undefined, step: '.01' })}{field('maxScore', 'Maximum Score', { type: 'number', min: '.01', step: '.01' })}

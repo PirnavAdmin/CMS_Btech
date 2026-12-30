@@ -116,6 +116,9 @@
 .placement-form fieldset { min-width: 0; border: 0; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
 .placement-paper-actions { display:flex; justify-content:flex-end; width:100%; margin-top:12px; }
 .placement-full { grid-column: 1 / -1; }
+.placement-drive-status { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-soft); }
+.placement-drive-status > .placement-error { grid-column: 1 / -1; margin: 0; }
+.placement-drive-status > button { min-height: 40px; }
 .placement-company-field { display: flex; align-items: flex-end; gap: 8px; min-width: 0; }
 .placement-company-field > label, .placement-company-field > .placement-field { flex: 1 1 0; min-width: 0; }
 .placement-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }

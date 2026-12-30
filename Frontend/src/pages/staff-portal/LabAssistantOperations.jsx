@@ -10,6 +10,7 @@ import EmployeeInventoryPortal from '../../components/inventory/EmployeeInventor
 import ViewDialog from '../../components/ViewDialog.jsx'
 import { inventoryApi } from '../inventory/inventoryApi.js'
 import { labAssistantApi } from './labAssistantApi.js'
+import { isPortalPreview } from '../../auth/portalPreview.js'
 import './lab-assistant-portal.css'
 import './lab-assistant-workflows.css'
 
@@ -101,6 +102,34 @@ const equipmentKey = item => `${item?.source || 'Lab'}:${item?.id}`
 const initialIssue = { equipmentId: '', priority: 'Medium', description: '', photo: null }
 const initialStock = { id: '', quantity: '1', reason: '' }
 const initialEquipment = { classroomId: '', assetCode: '', name: '', brand: '', model: '', serial: '', quantity: '1', condition: 'Good', availability: 'Available' }
+const laboratoryPreviewWorkspace = date => ({
+  laboratories: [
+    { id: 41, name: 'Computer Laboratory', room: 'B-110', building: 'Block B', capacity: 40, department: 'Computer Science', status: 'Active' },
+    { id: 42, name: 'Electronics Laboratory', room: 'E-204', building: 'Engineering Block', capacity: 32, department: 'Electronics', status: 'Active' },
+  ],
+  timetable: [
+    { id: 4101, classroomId: 41, date, day: 'Wednesday', time: '09:00 AM – 11:00 AM', subject: 'Database Management Systems Lab', batch: 'CSE-A', faculty: 'Dr. Ananya Rao', lab: 'Computer Laboratory', students: 38, status: 'Ready' },
+    { id: 4102, classroomId: 42, date, day: 'Wednesday', time: '01:00 PM – 03:00 PM', subject: 'Digital Systems Lab', batch: 'ECE-B', faculty: 'Prof. Ravi Teja', lab: 'Electronics Laboratory', students: 30, status: 'Scheduled' },
+  ],
+  equipment: [
+    { id: 4201, classroomId: 41, source: 'Lab', assetCode: 'LAB-PC-101', name: 'Desktop computer', brand: 'Dell', model: 'OptiPlex 7010', serial: 'DL-7010-041', quantity: 20, condition: 'Good', availability: 'Available', location: 'Computer Laboratory' },
+    { id: 4202, classroomId: 41, source: 'Lab', assetCode: 'LAB-PRJ-012', name: 'Projector', brand: 'Epson', model: 'EB-X06', serial: 'EP-X06-012', quantity: 1, condition: 'Needs Repair', availability: 'Unavailable', location: 'Computer Laboratory' },
+    { id: 4203, classroomId: 42, source: 'Lab', assetCode: 'ECE-PS-031', name: 'Bench power supply', brand: 'Aplab', model: 'L-3202', serial: 'AP-3202-031', quantity: 12, condition: 'Good', availability: 'In Use', location: 'Electronics Laboratory' },
+  ],
+  maintenance: [{ id: 4301, equipmentId: 4202, equipmentName: 'Projector', assetCode: 'LAB-PRJ-012', description: 'Display flickers after warm-up; lamp needs inspection.', priority: 'Medium', status: 'In Progress', reportedAt: '2026-12-28', location: 'Computer Laboratory' }],
+  stock: [
+    { id: 4401, classroomId: 41, item: 'Ethernet patch cable', name: 'Ethernet patch cable', available: 14, minimum: 10, unit: 'pcs', status: 'Available', source: 'Lab' },
+    { id: 4402, classroomId: 42, item: 'Jumper wire set', name: 'Jumper wire set', available: 6, minimum: 12, unit: 'sets', status: 'Low stock', source: 'Lab' },
+  ],
+  stockRequests: [{ id: 4501, classroomId: 42, item: 'Jumper wire set', quantity: 10, reason: 'Replenish for digital systems practicals', status: 'Pending', requestedAt: '2026-12-29' }],
+  practicals: [{ id: 4601, classroomId: 41, title: 'Database Management Systems Lab', subject: 'Database Management Systems Lab', status: 'Ready', checklist: ['Lab systems are powered on', 'Required software is available', 'Network access has been checked'], remarks: 'Ready for the morning session.' }],
+  safety: [
+    { id: 4701, classroomId: 41, item: 'Computer systems working condition', category: 'Equipment Safety', result: 'Safe', status: 'Pass', note: 'Systems checked before practical.' },
+    { id: 4702, classroomId: 41, item: 'Emergency exits accessibility', category: 'Fire and Emergency Safety', result: 'Safe', status: 'Pass', note: 'Exit path is clear.' },
+    { id: 4703, classroomId: 42, item: 'Electrical wiring condition', category: 'Electrical Safety', result: 'Safe', status: 'Pass', note: 'No visible damage.' },
+  ],
+  safetyHistory: [{ id: 4801, classroomId: 41, period: 'Daily', status: 'Completed', inspectedAt: '2026-12-29', inspectorName: 'Sirisha K.', remarks: 'All required checks passed.' }],
+})
 
 function Status({ value }) {
   return <span className={`la-status ${String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}>{value}</span>
@@ -224,7 +253,7 @@ function LabAssistantWorkspace({ screen, employee }) {
   const [equipmentDraft, setEquipmentDraft] = useState(initialEquipment)
   const [editingEquipmentId, setEditingEquipmentId] = useState(null)
   const [labIssueEquipment, setLabIssueEquipment] = useState(null)
-  const [adminScopeTab, setAdminScopeTab] = useState('admin') // 'admin' | 'supplies' | 'lab'
+  const [adminScopeTab, setAdminScopeTab] = useState(() => isPortalPreview() ? 'lab' : 'admin') // 'admin' | 'supplies' | 'lab'
   const [autoOpenSupplyModal, setAutoOpenSupplyModal] = useState(false)
   const [stockRequest, setStockRequest] = useState(null)
   const [selectedLab, setSelectedLab] = useState(null)
@@ -250,6 +279,12 @@ function LabAssistantWorkspace({ screen, employee }) {
     const controller = new AbortController()
     setLoading(true)
     setLoadError('')
+    if (isPortalPreview()) {
+      setData(laboratoryPreviewWorkspace(date))
+      setLoadedKey(workspaceKey)
+      setLoading(false)
+      return () => controller.abort()
+    }
     labAssistantApi.workspace(date, days, controller.signal).then(result => {
       if (controller.signal.aborted) return
       setData(result)
@@ -262,7 +297,7 @@ function LabAssistantWorkspace({ screen, employee }) {
     return () => controller.abort()
   }, [date, days, workspaceKey, revision])
   useEffect(() => {
-    setAdminScopeTab('admin')
+    setAdminScopeTab(isPortalPreview() ? 'lab' : 'admin')
     setAutoOpenSupplyModal(false)
     setLabIssueEquipment(null)
     setIssue(null)
@@ -312,6 +347,10 @@ function LabAssistantWorkspace({ screen, employee }) {
   }, [screen, workspace, inspectionLab])
 
   const runAction = async (operation, success, done) => {
+    if (isPortalPreview()) {
+      setMessage('Preview only. This action does not update laboratory records.')
+      return
+    }
     if (writing.current) return
     writing.current = true
     setBusy(true)
@@ -394,15 +433,15 @@ function LabAssistantWorkspace({ screen, employee }) {
   const isStockSuppliesTab = screen === 'stock-management' && adminScopeTab === 'supplies'
   const showLabConsumablesTab = screen === 'stock-management' && hasLocalStock
   const showInventoryTabs = screen === 'equipment-inventory' || screen === 'stock-management'
-  const showAdminStore = screen === 'maintenance-requests'
+  const showAdminStore = !isPortalPreview() && (screen === 'maintenance-requests'
     || (screen === 'equipment-inventory' && adminScopeTab === 'admin')
-    || (screen === 'stock-management' && (adminScopeTab === 'admin' || isStockSuppliesTab || !hasLocalStock))
+    || (screen === 'stock-management' && (adminScopeTab === 'admin' || isStockSuppliesTab || !hasLocalStock)))
   const showLegacyMaintenanceBelow = screen === 'maintenance-requests' && hasLabMaintenance
   const practicalSessions = workspace ? displayRows(workspace.timetable)
     .filter(session => !practicalLab || String(session.classroomId) === practicalLab) : []
   const dashboard = screen === 'dashboard'
   const [title, description] = panels[screen] || [`Good day, ${employee?.name || 'Staff member'}`, 'Prepare equipment for today’s practicals and keep every laboratory safe and ready for students.']
-  const controlsDisabled = busy || loading || Boolean(loadError)
+  const controlsDisabled = isPortalPreview() || busy || loading || Boolean(loadError)
   const selectedIssueEquipment = workspace?.equipment.find(item => equipmentKey(item) === String(issue?.equipmentId))
   const openAdminSupplyRequest = () => {
     setStockRequest(null)
@@ -429,6 +468,7 @@ function LabAssistantWorkspace({ screen, employee }) {
       </div>}
       {screen === 'stock-management' && !showAdminStore && hasLocalStock && <button className="la-button" type="button" disabled={controlsDisabled} onClick={() => setStockRequest(initialStock)}><FiPlus /> Request stock</button>}
     </header>
+    {isPortalPreview() && <p className="la-prerequisite-note" role="status">Sample laboratory records are shown for review. Write actions are disabled in this preview.</p>}
 
     {showInventoryTabs && <div className="la-laboratories-tabs" role="tablist" aria-label="Inventory view">
       <button type="button" role="tab" aria-selected={adminScopeTab === 'admin'} className={adminScopeTab === 'admin' ? 'is-active' : ''} onClick={() => { setAdminScopeTab('admin'); setQuery(''); setStatus('') }}>

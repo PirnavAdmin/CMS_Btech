@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { CalendarCheck2, CalendarDays, CheckCircle2, CircleHelp, ClipboardList, FileText, Plus, X } from 'lucide-react'
 import { accountantApi } from './accountantApi.js'
+import { isPortalPreview } from '../../auth/portalPreview.js'
 import PaginatedTableRows from './PaginatedTableRows.jsx'
 import { PayslipSection } from './StaffAttendanceLeave.jsx'
 import './accountant-attendance-hub.css'
@@ -31,6 +32,21 @@ export default function AccountantAttendanceHub({ rights = {} }) {
   const reload = async () => {
     const sequence=++loadSequence.current
     setLoading(true); setError('')
+    if (isPortalPreview()) {
+      const today = todayKey()
+      const currentMonth = today.slice(0, 7)
+      setAttendance({ today, employee: { facultyId: 8801, fullName: 'Manisha Rao' }, canPunchToday: false, records: [
+        { attendanceId: 88001, attendanceDate: `${currentMonth}-03`, status: 'PRESENT', checkIn: '08:42', checkOut: '17:10' },
+        { attendanceId: 88002, attendanceDate: `${currentMonth}-04`, status: 'PRESENT', checkIn: '08:37', checkOut: '17:05' },
+        { attendanceId: 88003, attendanceDate: `${currentMonth}-05`, status: 'LATE', checkIn: '09:14', checkOut: '17:02' },
+        { attendanceId: 88004, attendanceDate: today, status: 'PRESENT', checkIn: '08:40', checkOut: null },
+      ] })
+      setRequests([{ id: 88101, leaveRequestId: 88101, leaveTypeId: 1, leaveTypeName: 'Casual Leave', fromDate: `${currentMonth}-15`, toDate: `${currentMonth}-16`, days: 2, status: 'PENDING', reason: 'Personal leave' }])
+      setBalances([{ policyId: 1, leaveTypeId: 1, leaveTypeName: 'Casual Leave', entitlement: 12, used: 3, pending: 2 }, { policyId: 1, leaveTypeId: 2, leaveTypeName: 'Sick Leave', entitlement: 10, used: 1, pending: 0 }])
+      setTypes([{ leaveTypeId: 1, name: 'Casual Leave' }, { leaveTypeId: 2, name: 'Sick Leave' }])
+      setLoading(false)
+      return
+    }
     try {
       const [attendanceResult, requestResult, balanceResult, typeResult] = await Promise.allSettled([
         accountantApi.attendanceSelf(month), accountantApi.leaveRequests(), accountantApi.leaveBalances(), accountantApi.leaveTypes(),
@@ -64,11 +80,16 @@ export default function AccountantAttendanceHub({ rights = {} }) {
     event.preventDefault(); setError(''); setSuccess('')
     if(!mapped||!selectedBalance||!form.from||!form.to||form.to<form.from||!form.reason.trim()){setError('Select an available leave type, valid dates, and enter a reason.');return}
     setBusy(true)
+    if(isPortalPreview()) {
+      const days = Math.floor((new Date(`${form.to}T12:00:00`) - new Date(`${form.from}T12:00:00`)) / 86400000) + 1
+      setRequests(rows => [{ id: 88100 + rows.length + 1, leaveRequestId: 88100 + rows.length + 1, leaveTypeId: Number(form.balance), leaveTypeName: selectedBalance.leaveTypeName, fromDate: form.from, toDate: form.to, days, status: 'PENDING', reason: form.reason.trim() }, ...rows])
+      setShowForm(false); setForm({from:'',to:'',reason:'',balance:''}); setSuccess('Sample leave request added in this preview.'); setBusy(false); return
+    }
     try { await accountantApi.createLeaveRequest({ facultyId, policyId:String(first(selectedBalance,'policyId','PolicyId')), leaveTypeId:String(first(selectedBalance,'leaveTypeId','typeId','LeaveTypeId')), fromDate:form.from, toDate:form.to, days:0, appliedOn:collegeDate, reason:form.reason.trim() }); setShowForm(false); setForm({from:'',to:'',reason:'',balance:''}); setSuccess('Leave request submitted.'); await reload() }
     catch(e){setError(e?.message||'Leave request could not be submitted.')} finally{setBusy(false)}
   }
   const punch=async kind=>{if (!(kind==='in'?rights.checkIn:rights.checkOut)) return;setBusy(true);setError('');setSuccess('');try{if(kind==='in')await accountantApi.attendanceCheckIn();else await accountantApi.attendanceCheckOut();setSuccess(kind==='in'?'Check-in recorded.':'Check-out recorded.');await reload()}catch(e){setError(e?.message||'Attendance could not be updated.')}finally{setBusy(false)}}
-  const cancel=async row=>{const id=Number(first(row,'id','leaveRequestId','requestId'));if(!Number.isSafeInteger(id)||id<=0){setError('The API response did not include a valid leave request ID.');return}setBusy(true);setError('');setSuccess('');try{await accountantApi.cancelLeaveRequest(id);setSuccess('Leave request cancelled.');await reload()}catch(e){setError(e?.message||'Leave request could not be cancelled.')}finally{setBusy(false)}}
+  const cancel=async row=>{const id=Number(first(row,'id','leaveRequestId','requestId'));if(!Number.isSafeInteger(id)||id<=0){setError('The API response did not include a valid leave request ID.');return}if(isPortalPreview()){setRequests(items=>items.map(item=>Number(first(item,'id','leaveRequestId','requestId'))===id?{...item,status:'CANCELLED'}:item));setSuccess('Sample leave request cancelled in this preview.');return}setBusy(true);setError('');setSuccess('');try{await accountantApi.cancelLeaveRequest(id);setSuccess('Leave request cancelled.');await reload()}catch(e){setError(e?.message||'Leave request could not be cancelled.')}finally{setBusy(false)}}
   const currentMonth=attendanceRows.filter(row=>String(first(row,'attendanceDate','date')||'').startsWith(historyMonth))
   const present=currentMonth.filter(row=>/present|late/i.test(String(first(row,'status','Status')||''))).length
   return <main className="acct-attendance-hub">

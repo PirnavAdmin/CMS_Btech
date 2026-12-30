@@ -3,6 +3,8 @@ import { Plus } from 'lucide-react'
 import { accountingApi as api } from '../../api/apiEndpoints.js'
 import { selectedCollegeId } from '../../utils/collegeScope.js'
 import PaginatedTableRows from './PaginatedTableRows.jsx'
+import { accountantPreviewData } from './accountantPreviewData.js'
+import { isPortalPreview } from '../../auth/portalPreview.js'
 
 export const workflows = {
   'asset-register': ['Asset','Depreciation','Disposal'],
@@ -85,6 +87,10 @@ export default function FinanceWorkflows({screen,rights,collegeId}) {
   async function run(operation) {
     wait(true); fail('')
     try {
+      if (isPortalPreview()) {
+        set(accountantPreviewData.workflowBook)
+        return
+      }
       check()
       if(operation) { await operation(); edit(null); select(null) }
       check()

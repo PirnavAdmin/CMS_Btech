@@ -474,10 +474,53 @@
   align-items: start;
   gap: 16px;
 }
+.acct-fee-collection { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.acct-preview-note { padding: 9px 12px; border: 1px solid #bfd2e8; border-radius: 9px; background: #eef5fc; color: #244b78; font-size: 12px; font-weight: 650; }
+.acct-fee-collection > .acct-panel {
+  padding: 18px;
+  border-color: #d8e1ed;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 5px 18px rgba(20, 42, 72, 0.07);
+}
+.acct-fee-collection .acct-panel__title h2 { color: #17365d; }
+.acct-fee-collection .acct-panel__icon {
+  border-color: #d5dfed;
+  background: #eef3f9;
+  color: #244b78;
+}
 .acct-form { display: grid; gap: 14px; }
 .acct-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .acct-form .acct-field input,
 .acct-form .acct-field select { min-height: 40px; }
+.acct-fee-payment-form { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px 14px; }
+.acct-fee-payment-form > .acct-field:first-child,
+.acct-fee-payment-form > .acct-balance-callout,
+.acct-fee-payment-form > .acct-form-grid,
+.acct-fee-payment-form > .acct-field:last-of-type,
+.acct-fee-payment-form > .acct-button,
+.acct-fee-payment-form > .acct-form-footnote { grid-column: 1 / -1; }
+.acct-fee-payment-form > .acct-form-grid { gap: 14px; }
+.acct-fee-payment-form > .acct-button--primary { background: #17365d; border-color: #17365d; }
+.acct-fee-payment-form > .acct-button--primary:hover:not(:disabled) { background: #102947; border-color: #102947; }
+.acct-fee-records-panel .acct-table-wrap { overflow-x: auto; }
+.acct-fee-records-panel .acct-table { table-layout: fixed; }
+.acct-fee-records-panel .acct-table th,
+.acct-fee-records-panel .acct-table td { padding: 8px 6px; font-size: 11.5px; overflow-wrap: anywhere; }
+.acct-fee-records-panel .acct-table th { white-space: normal; line-height: 1.3; }
+.acct-fee-records-panel .acct-table th:nth-child(1), .acct-fee-records-panel .acct-table td:nth-child(1) { width: 15%; }
+.acct-fee-records-panel .acct-table th:nth-child(2), .acct-fee-records-panel .acct-table td:nth-child(2) { width: 13%; }
+.acct-fee-records-panel .acct-table th:nth-child(3), .acct-fee-records-panel .acct-table td:nth-child(3) { width: 14%; }
+.acct-fee-records-panel .acct-table th:nth-child(4), .acct-fee-records-panel .acct-table td:nth-child(4) { width: 8%; }
+.acct-fee-records-panel .acct-table th:nth-child(5), .acct-fee-records-panel .acct-table td:nth-child(5) { width: 8%; }
+.acct-fee-records-panel .acct-table th:nth-child(6), .acct-fee-records-panel .acct-table td:nth-child(6) { width: 7%; }
+.acct-fee-records-panel .acct-table th:nth-child(7), .acct-fee-records-panel .acct-table td:nth-child(7) { width: 9%; }
+.acct-fee-records-panel .acct-table th:nth-child(8), .acct-fee-records-panel .acct-table td:nth-child(8) { width: 9%; }
+.acct-fee-records-panel .acct-table th:nth-child(9), .acct-fee-records-panel .acct-table td:nth-child(9) { width: 8%; }
+.acct-fee-records-panel .acct-table th:nth-child(10), .acct-fee-records-panel .acct-table td:nth-child(10) { width: 9%; }
+.acct-fee-records-panel .acct-table td:nth-child(2),
+.acct-fee-records-panel .acct-table td:nth-child(3),
+.acct-fee-records-panel .acct-table td:nth-child(8) { white-space: normal; }
 
 .acct-balance-callout {
   display: flex;
@@ -525,6 +568,24 @@
 .acct-summary-strip { display: flex; gap: 24px; flex-wrap: wrap; padding: 10px 0; }
 .acct-summary-strip span { display: grid; gap: 4px; color: var(--text-muted); font-size: 11.5px; }
 .acct-summary-strip strong { color: var(--text-primary); font-size: 15px; }
+.acct-summary-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  padding: 10px 0;
+}
+.acct-summary-cards span {
+  gap: 5px;
+  min-width: 0;
+  padding: 10px 13px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--surface-soft);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+.acct-summary-cards strong { font-size: 17px; font-weight: 750; font-variant-numeric: tabular-nums; }
 
 .acct-modal-scrim {
   position: fixed;
@@ -681,6 +742,89 @@
   box-shadow: 0 1px 4px rgba(24, 21, 16, 0.16);
 }
 
+.acct-payroll-views {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-soft);
+}
+.acct-workflow-tabs .acct-payroll-views button {
+  padding: 7px 12px;
+}
+
+.acct-staff-section-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding: 9px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.acct-staff-section-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 6px 11px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 650;
+  text-decoration: none;
+}
+.acct-staff-section-nav a:hover {
+  background: var(--surface-soft);
+  color: var(--text-primary);
+}
+.acct-staff-section {
+  display: grid;
+  gap: 14px;
+  scroll-margin-top: 16px;
+}
+.acct-workspace--staff-accounts { gap: 10px; }
+.acct-workspace--staff-accounts .acct-staff-section { gap: 10px; }
+.acct-workspace--staff-accounts .acct-staff-section-nav { padding: 6px 8px; gap: 6px; }
+.acct-workspace--staff-accounts .acct-staff-section-nav a { min-height: 30px; padding: 4px 9px; font-size: 12px; }
+.acct-workspace--staff-accounts .acct-staff-metrics {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+#root .staff-portal-shell .acct-workspace--staff-accounts .acct-staff-metrics .acct-metric {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 10px;
+  min-height: 76px;
+  height: auto !important;
+  padding: 10px 12px;
+  text-align: left !important;
+}
+.acct-workspace--staff-accounts .acct-staff-metrics .acct-metric__icon { flex-basis: 34px; width: 34px; height: 34px; }
+.acct-workspace--staff-accounts .acct-staff-metrics .acct-metric strong { font-size: 19px; }
+.acct-workspace--staff-accounts .acct-staff-directory-panel { padding: 14px; }
+.acct-workspace--staff-accounts .acct-staff-directory-panel .acct-panel__head { margin-bottom: 10px; }
+.acct-workspace--staff-accounts .acct-staff-directory-panel .acct-table th,
+.acct-workspace--staff-accounts .acct-staff-directory-panel .acct-table td { padding-top: 9px; padding-bottom: 9px; }
+.acct-workspace--staff-accounts .acct-staff-section-title { margin: 0; font-size: 17px; }
+.acct-payroll-deductions { padding: 15px; }
+.acct-payroll-deductions .acct-panel__head { gap: 10px; margin-bottom: 10px; }
+.acct-payroll-deductions .acct-panel__head > div > p { margin-top: 2px; font-size: 12px; }
+.acct-payroll-controls--deductions { padding: 0; border: 0; background: transparent; }
+.acct-payroll-deductions .acct-summary-strip { gap: 18px; padding: 7px 0; }
+.acct-payroll-deductions .acct-summary-cards { gap: 9px; padding: 7px 0; }
+.acct-payroll-deductions .acct-table th,
+.acct-payroll-deductions .acct-table td { padding-top: 8px; padding-bottom: 8px; }
+.acct-staff-section-title {
+  margin: 2px 0 0;
+  color: var(--text-primary);
+  font-size: 19px;
+}
+
 #root .staff-portal-shell .acct-workflow-tabs .acct-payroll-search {
   flex: 1 1 280px;
   min-width: 240px;
@@ -750,21 +894,29 @@
 
 @media (max-width: 1050px) {
   .acct-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .acct-workspace--staff-accounts .acct-staff-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .acct-two-col { grid-template-columns: 1fr; }
 }
 @media (max-width: 700px) {
   .acct-workspace { gap: 14px; }
   .acct-metrics,
   .acct-metrics--three { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .acct-workspace--staff-accounts .acct-staff-metrics { grid-template-columns: 1fr; }
   .acct-metric { padding: 13px; gap: 10px; }
   .acct-panel { padding: 14px; }
   .acct-search { min-width: 150px; flex: 1; }
   .acct-toolbar { width: 100%; }
   .acct-form-grid { grid-template-columns: 1fr; }
+  .acct-fee-payment-form { grid-template-columns: 1fr; }
+  .acct-fee-payment-form > * { grid-column: 1; }
+  .acct-fee-payment-form > .acct-form-grid { grid-column: 1; grid-template-columns: 1fr; }
+  .acct-fee-records-panel .acct-table { min-width: 760px; }
   .acct-office-banner { height: 156px; }
   .acct-office-banner__greeting { left: 18px; width: 78%; }
   .acct-receipt dl { grid-template-columns: 1fr; }
   .acct-profile-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .acct-summary-cards { grid-template-columns: 1fr; gap: 7px; }
+  .acct-summary-cards span { padding: 9px 11px; }
 }
 @media print {
   body * { visibility: hidden !important; }

@@ -98,12 +98,12 @@ function StaffPortalWorkspace({ screen, search = '' }) {
   const { canView, loading, access, status, collegeId } = useScreenAccess()
   const identity = getStaffEmployeeIdentity()
   // Resolve the live assignment before an unknown deep link redirects to the default screen.
-  if (loading && (isAccountantStaff(identity) || !['dashboard', 'profile', 'my-profile'].includes(screen))) return <main role="status">Loading your workspace...</main>
+  if (loading && !isPortalPreview() && (isAccountantStaff(identity) || !['dashboard', 'profile', 'my-profile'].includes(screen))) return <main role="status">Loading your workspace...</main>
   // Legacy snapshots lack designation. Require both live roles and the login designation.
   const legacyCollector = access && !Object.hasOwn(access, 'staffDesignation') &&
     access.roleCodes?.includes('NON_TEACHING') && access.roleCodes.includes('ACCOUNTANT_FEE_COLLECTOR') &&
     /^accountant$/i.test(identity.designation)
-  const designation = legacyCollector ? identity.designation : access?.staffDesignation
+  const designation = isPortalPreview() ? identity.designation : legacyCollector ? identity.designation : access?.staffDesignation
   if (designation && (isAccountantStaff(identity) || /^accountant$/i.test(designation))) {
     Object.assign(identity, { designation, assignedRole: designation, roleDisplayName: designation })
   }

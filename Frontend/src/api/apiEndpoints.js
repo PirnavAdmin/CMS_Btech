@@ -626,10 +626,6 @@ const withQuery = (url, params = {}) => {
 }
 // Reuse authenticated transport in the campus and examination integrations.
 export { request as authenticatedRequest }
-export const studentPlacementsApi = {
-  overview: async () => dataResponse(await request(endpoint('/api/v1/student-portal/placements'))),
-  apply: async driveId => dataResponse(await request(endpoint(`/api/v1/student-portal/placements/drives/${requiredId(driveId, 'Drive ID')}/applications`), { method: 'POST' })),
-}
 export const platformLogoUrl = endpoint('/api/platform-branding/logo')
 export const platformLogoUpdated = 'platform-logo-updated'
 export const uploadPlatformLogo = async file => {
@@ -2525,6 +2521,15 @@ export const placementTrainingResourcesApi = {
   studentList: async params => listData(await request(withQuery(`${PLACEMENT_TRAINING_RESOURCES_URL}/student`, params))),
   download: id => blobRequest(`${PLACEMENT_TRAINING_RESOURCES_URL}/${requiredId(id, 'Resource ID')}/download`),
   studentDownload: id => blobRequest(`${PLACEMENT_TRAINING_RESOURCES_URL}/student/${requiredId(id, 'Resource ID')}/download`),
+}
+
+const STUDENT_PLACEMENTS_URL = endpoint('/api/v1/student-portal/placements')
+export const studentPlacementsApi = {
+  overview: async () => normalizeRecord(await request(STUDENT_PLACEMENTS_URL)),
+  apply: async driveId => normalizeRecord(await request(
+    `${STUDENT_PLACEMENTS_URL}/drives/${requiredId(driveId, 'Placement drive ID')}/applications`,
+    { method: 'POST' },
+  )),
 }
 
 export const facultyPayrollApi = {

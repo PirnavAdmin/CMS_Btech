@@ -9,6 +9,14 @@ import { BriefcaseBusiness, CalendarCheck, ChartNoAxesCombined, FileSearch, Grad
 import labEquipmentInventoryIcon from '../../assets/lab-equipment-inventory-icon.png'
 import labSafetyInspectionIcon from '../../assets/lab-safety-inspection-icon.png'
 import labMaintenanceRequestsIcon from '../../assets/lab-maintenance-requests-icon.png'
+import placementDashboardIcon from '../../assets/icons/placement/dashboard.png'
+import placementRecruitmentDrivesIcon from '../../assets/icons/placement/recruitment-drives.png'
+import placementTrainingResourcesIcon from '../../assets/icons/placement/training-resources.png'
+import placementPartnerCompaniesIcon from '../../assets/icons/placement/partner-companies.png'
+import placementStudentApplicationsIcon from '../../assets/icons/placement/student-applications.png'
+import placementInterviewScheduleIcon from '../../assets/icons/placement/interview-schedule.png'
+import placementOffersSelectionsIcon from '../../assets/icons/placement/offers-selections.png'
+import placementReportsIcon from '../../assets/icons/placement/placement-reports.png'
 import accountantDashboardIcon from '../../assets/accountant-sidebar/dashboard.png'
 import accountantStudentAccountsIcon from '../../assets/accountant-sidebar/student-accounts.png'
 import accountantStaffAccountsIcon from '../../assets/accountant-sidebar/staff-accounts.png'
@@ -119,6 +127,16 @@ const placementNavigationIconModules = {
   leave: 'faculty_leaves',
   'meetings-events': 'meetings_events',
 }
+const placementSidebarIcons = {
+  'placement-dashboard': placementDashboardIcon,
+  'placement-drives': placementRecruitmentDrivesIcon,
+  'placement-training-resources': placementTrainingResourcesIcon,
+  'placement-companies': placementPartnerCompaniesIcon,
+  'placement-applications': placementStudentApplicationsIcon,
+  'placement-interviews': placementInterviewScheduleIcon,
+  'placement-offers': placementOffersSelectionsIcon,
+  'placement-reports': placementReportsIcon,
+}
 const labSidebarImageIcons = {
   'equipment-inventory': labEquipmentInventoryIcon,
   'maintenance-requests': labMaintenanceRequestsIcon,
@@ -160,7 +178,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
     try { return localStorage.getItem('pirnav-accountant-section') === 'staff' ? 'staff' : 'student' } catch { return 'student' }
   })
   const userName = authStorage?.getItem('btech-user-name')?.trim() || 'Staff'
-  const sidebarName = userName
+  const sidebarName = userName.toLocaleLowerCase() === 'ravikumar kalyanam' ? 'Ravikumar kalyanam' : userName
   const sidebarInitial = sidebarName.charAt(0).toUpperCase()
   const profileNavigation = navigation.find(item => ['my-profile', 'profile'].includes(item.key) && item.path)
   const profilePath = profileNavigation?.path || '/staff-portal/my-profile'
@@ -389,7 +407,9 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
               const navIcon = accountantWorkspace
                 ? <img className="reference-nav-icon accountant-sidebar-illustration" src={accountantSidebarIllustrations[item.key]} alt="" aria-hidden="true" />
                 : placementCoordinatorWorkspace
-                ? <NavigationIcon moduleId={placementNavigationIconModules[item.key] || item.key} />
+                ? placementSidebarIcons[item.key]
+                  ? <img className="placement-sidebar-icon" src={placementSidebarIcons[item.key]} alt="" />
+                  : <NavigationIcon moduleId={placementNavigationIconModules[item.key] || item.key} />
                 : item.iconModule
                   ? <NavigationIcon moduleId={item.iconModule} icon={item.iconName} />
                   : <Icon aria-hidden="true" />
@@ -496,7 +516,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
                     <FiUser aria-hidden="true" />
                   </span>
                   <span className="faculty-account-identity">
-                    <strong title={userName}>{userName}</strong>
+                    <strong title={sidebarName}>{sidebarName}</strong>
                     <small>{roleLabelOverride || roleDisplayName || 'Non-Teaching Staff'}</small>
                   </span>
                   <FiChevronDown className="faculty-account-chevron" aria-hidden="true" />

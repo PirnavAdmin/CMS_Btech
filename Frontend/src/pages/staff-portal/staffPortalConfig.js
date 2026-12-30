@@ -1,4 +1,5 @@
 import { getAuthStorage, getUserRoleDisplayName } from '../../auth/auth.js'
+import { isPortalPreview } from '../../auth/portalPreview.js'
 import { FiActivity, FiBookOpen, FiCalendar, FiClipboard, FiUserCheck, FiUsers } from 'react-icons/fi'
 import { isLabAssistantIdentity } from '../../auth/labAssistantRole.js'
 import { resolveLocalStaffEmployee } from './staffLocalAttendanceService.js'
@@ -101,7 +102,9 @@ export function getStaffEmployeeIdentity() {
   const departmentName = read('btech-user-department') || departmentRecord?.name || departmentRecord?.departmentName || ''
   const designationName = read('btech-user-designation') || designationRecord?.title || designationRecord?.name || read('btech-user-assigned-role')
   let permissions = null
-  try { permissions = JSON.parse(read('btech-user-permissions') || 'null') } catch { permissions = null }
+  if (!isPortalPreview()) {
+    try { permissions = JSON.parse(read('btech-user-permissions') || 'null') } catch { permissions = null }
+  }
   const resolved = resolveLocalStaffEmployee({
     employeeId: read('btech-employee-id') || read('btech-employee-user-id'), userId: read('btech-user-id'), email: read('btech-user-email'),
     name: read('btech-user-name'), designation: designationName,
