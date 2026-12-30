@@ -97,7 +97,7 @@ const validate = (form, addressOptional = false) => {
   if (!name) errors.fullName = 'Full name is required.'
   else if (!/^[A-Za-z][A-Za-z .'-]{2,79}$/.test(name)) errors.fullName = 'Enter a valid full name.'
   if (!email) errors.email = 'Email address is required.'
-  else if (!/^\S+@\S+\.\S+$/.test(email)) errors.email = 'Enter a valid email address.'
+  else if (/\.\./.test(email) || !/^[A-Za-z0-9](?:[A-Za-z0-9._+-]{0,62}[A-Za-z0-9])?@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z]{2,})+$/.test(email)) errors.email = 'Enter a valid email address.'
   if (!/^[6-9]\d{9}$/.test(form.mobile)) errors.mobile = 'Enter a valid 10-digit Indian mobile number.'
   if (!addressOptional && !form.houseNumber.trim()) errors.houseNumber = 'House number is required.'
   if (form.dateOfBirth && new Date(form.dateOfBirth) >= new Date()) errors.dateOfBirth = 'Date of birth must be in the past.'
