@@ -79,7 +79,22 @@ export function activeSidebarEntry(pathname, role, entries = sidebarEntries()) {
 
 export function activeSidebarChild(entry, pathname) {
   const path = cleanPath(pathname)
+  const raw = typeof pathname === 'string' ? pathname.split('#')[0] : ''
+  const queryIndex = raw.indexOf('?')
+  const query = queryIndex >= 0 ? raw.slice(queryIndex) : ''
+  const category = query ? new URLSearchParams(query).get('category') : null
   return (entry.children || []).flatMap(child => [child.path, ...(child.aliases || [])]
-    .filter(prefix => matches(path, prefix)).map(prefix => ({ child, length: prefix.length })))
+    .flatMap(prefix => {
+      const prefixPath = cleanPath(prefix)
+      const prefixQueryIndex = typeof prefix === 'string' ? prefix.indexOf('?') : -1
+      const prefixQuery = prefixQueryIndex >= 0 ? prefix.slice(prefixQueryIndex) : ''
+      const prefixCategory = prefixQuery ? new URLSearchParams(prefixQuery).get('category') : null
+      if (prefixCategory) {
+        return category && prefixCategory === category && matches(path, prefixPath)
+          ? [{ child, length: prefixPath.length + prefixQuery.length + 1000 }]
+          : []
+      }
+      return matches(path, prefixPath) ? [{ child, length: prefixPath.length }] : []
+    }))
     .sort((a, b) => b.length - a.length)[0]?.child.id || null
 }

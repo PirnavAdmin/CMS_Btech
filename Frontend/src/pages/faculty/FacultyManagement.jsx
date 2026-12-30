@@ -2665,11 +2665,15 @@ function FacultyManagementWorkspace({ staffType = null }) {
     const localLeft = localUntil > Date.now() ? Math.ceil((localUntil - Date.now()) / 1000) : 0
     return Math.max(localLeft, Number(member.retryAfterSeconds || 0))
   }
+  const queryParams = new URLSearchParams(location.search)
+  const categoryParam = queryParams.get('category')
+  const directoryCategory = ['Teaching', 'Non-Teaching'].includes(categoryParam) ? categoryParam : null
+  const requestedApiCategory = staffType || directoryCategory
   useEffect(() => {
     let active = true
     setLoadingFaculty(true); setLoadError(''); setAllocationLoadError('')
     Promise.all([
-      facultyService.list(),
+      facultyService.list({ ...(requestedApiCategory ? { employeeCategory: requestedApiCategory } : {}), pageSize: 200 }),
       facultyService.getSubjectAllocations().then(allocations => ({ allocations }), error => ({ allocationError: error }))
     ])
       .then(([members, allocationResult]) => {
@@ -2691,7 +2695,7 @@ function FacultyManagementWorkspace({ staffType = null }) {
       .catch(error => { if(active) setLoadError(error.message || 'Unable to load faculty records.') })
       .finally(() => { if (active) setLoadingFaculty(false) })
     return () => { active = false }
-  }, [selectedCollegeId, reloadDirectory, scopeRecords, setFaculty])
+  }, [selectedCollegeId, reloadDirectory, requestedApiCategory, scopeRecords, setFaculty])
   useEffect(() => {
     let active = true
     setDepartmentLoading(true)
@@ -2803,8 +2807,6 @@ function FacultyManagementWorkspace({ staffType = null }) {
       .catch(error => { if (active) setLoadError(error.message || 'Unable to load teaching allocations for this faculty member.') })
     return () => { active = false }
   }, [targetId, faculty, scopeRecords, staffType])
-  const queryParams = new URLSearchParams(location.search)
-  const categoryParam = queryParams.get('category')
   const [selectedCategory, setSelectedCategory] = useState(
     categoryParam === 'Non-Teaching' ? 'Non-Teaching' : 'Teaching'
   )
@@ -2845,7 +2847,6 @@ function FacultyManagementWorkspace({ staffType = null }) {
 
   const teachingFaculty = useMemo(() => faculty.filter(f => employeeCategoryOf(f) === 'Teaching'), [faculty])
   const nonTeachingFaculty = useMemo(() => faculty.filter(f => employeeCategoryOf(f) === 'Non-Teaching'), [faculty])
-  const directoryCategory = ['Teaching', 'Non-Teaching'].includes(categoryParam) ? categoryParam : null
   const activeCategory = staffType || directoryCategory || selectedCategory || 'Teaching'
   const categoryFaculty = activeCategory === 'Non-Teaching' ? nonTeachingFaculty : teachingFaculty
 
