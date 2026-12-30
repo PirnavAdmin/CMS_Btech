@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { accountingApi as api } from '../../api/apiEndpoints.js'
 import { selectedCollegeId } from '../../utils/collegeScope.js'
+import Pagination from '../../components/common/Pagination.jsx'
 import './accounting-panel.css'
 
 export const accountingScreens = {
@@ -86,11 +87,10 @@ function Grid({ fields, rows, action }) {
 
 function Pages({ result, change }) {
   if (!result.totalCount) return null
-  return <div className="acct-actions">
-    <button type="button" className="acct-button" disabled={result.page <= 1} onClick={() => change(result.page - 1)}>Previous</button>
-    <span>Page {result.page} of {result.totalPages} · {result.totalCount} records</span>
-    <button type="button" className="acct-button" disabled={result.page >= result.totalPages} onClick={() => change(result.page + 1)}>Next</button>
-  </div>
+  const pageSize = result.pageSize || 25
+  return <Pagination currentPage={result.page} totalPages={result.totalPages} pageSize={pageSize} onPageChange={change}
+    recordCount={result.totalCount} firstRecord={(result.page - 1) * pageSize + 1}
+    lastRecord={Math.min(result.page * pageSize, result.totalCount)} />
 }
 
 function Picker({ label: title, value, choices, change, empty, required = false }) {
@@ -102,6 +102,19 @@ function Picker({ label: title, value, choices, change, empty, required = false 
         : <option key={item.id} value={item.id}>{item.code} · {item.description} (#{item.id})</option>)}
     </select>
   </label>
+}
+
+function accountingExample(screen, field) {
+  if (screen === 'periods' && field === 'code') return 'e.g. FY2026-27'
+  if (screen === 'periods' && field === 'description') return 'e.g. Academic year 2026-2027'
+  if (field === 'description') return screen === 'cashbook' ? 'e.g. College fee deposit' : 'e.g. Monthly fee collection'
+  if (field === 'code') return screen === 'cashbook' ? 'e.g. TXN123456' : 'e.g. FIN2026001'
+  if (field === 'institution') return 'e.g. State Bank of India'
+  if (field === 'instrument') return 'e.g. Fixed deposit'
+  if (field === 'principal' || field === 'allocation') return 'e.g. 50000'
+  if (field === 'evidenceRef') return 'e.g. CH2026001'
+  if (field === 'ownerId') return 'e.g. Enter staff ID'
+  return undefined
 }
 
 function Report({ name }) {
@@ -123,7 +136,7 @@ function Report({ name }) {
   if (cash && !accounts.length) return <p className="acct-empty">Set up an approved cash account in General ledger / Chart of accounts.</p>
   return <>
     <div className="acct-toolbar">
-      <Picker label="Fiscal period" choices={periods} value={period} change={v => { setPeriod(v); setPage(1) }} />
+      <Picker label="Report period" empty="Select period (e.g. December 2026)" choices={periods} value={period} change={v => { setPeriod(v); setPage(1) }} />
       {ledger && <Picker label={cash ? 'Cash account' : 'Account'} empty={cash ? 'Select' : 'All accounts'} choices={accounts}
         value={account} change={v => { setAccount(v); setPage(1) }} />}
     </div>
@@ -249,7 +262,7 @@ function Create({ name, busy, save }) {
     const type = /On$|^entryDate$/.test(key) ? 'date' : key === 'ownerId' ? 'number' : 'text'
     const optional = key === 'maturesOn' && fields.instrument === 'OTHER'
     return <label className="acct-field" key={key}>{title}{optional && ' (optional)'}
-      <input type={type} value={value} required={!optional} maxLength={inputLimits[key]} inputMode={amounts.has(key) ? 'decimal' : undefined}
+      <input type={type} value={value} required={!optional} maxLength={inputLimits[key]} inputMode={amounts.has(key) ? 'decimal' : undefined} placeholder={accountingExample(name,key)}
         pattern={key === 'code' ? '[A-Za-z0-9][A-Za-z0-9._\\/\\-]{0,63}' : undefined}
         onChange={e => update(key,e.target.value)} /></label>
   }

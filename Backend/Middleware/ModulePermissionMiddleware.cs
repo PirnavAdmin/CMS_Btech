@@ -399,6 +399,17 @@ public sealed class ModulePermissionMiddleware
                 granted = 1;
             if (roleCodes.Contains("LIBRARIAN") && module == "library")
                 granted = 1;
+            // Teaching and other employee self-service routes are actor-bound in the
+            // controller/service. Grant only the exact reads and response actions below;
+            // this does not grant meeting or leave management permissions.
+            if (!roleCodes.Contains("STUDENT") &&
+                module == "meetings_events" &&
+                IsEmployeeMeetingSelfService(context.Request))
+                granted = 1;
+            if (!roleCodes.Contains("STUDENT") &&
+                module == "faculty_leaves" &&
+                IsEmployeeLeaveSelfService(context.Request))
+                granted = 1;
             // Faculty mentoring is a self-service, college-scoped read endpoint.
             // It uses the faculty assignment scope in the stored procedure rather
             // than the placement administration permission matrix.
@@ -411,7 +422,6 @@ public sealed class ModulePermissionMiddleware
             // and ForeignRecordScopeFilter verifies ownership on detail reads, restricting
             // rows to the authenticated employee. Never grant payroll writes here.
             if (!roleCodes.Contains("STUDENT") &&
-                !roleCodes.Overlaps(new[] { "SUPER_ADMIN", "COLLEGE_ADMIN", "PRINCIPAL", "HOD" }) &&
                 module == "faculty_payroll" &&
                 HttpMethods.IsGet(context.Request.Method) &&
                 (path.Equals("/api/v1/faculty-payroll/payslips", StringComparison.OrdinalIgnoreCase) ||
@@ -513,6 +523,36 @@ public sealed class ModulePermissionMiddleware
             (HttpMethods.IsPost(method) && isSelfQuery &&
                 path.Equals("/api/v1/faculty-leave/requests", StringComparison.OrdinalIgnoreCase)) ||
             (HttpMethods.IsPut(method) && path.Equals("/api/v1/faculty-leave/self/cancel", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static bool IsEmployeeMeetingSelfService(HttpRequest request)
+    {
+        var path = request.Path.Value ?? string.Empty;
+        if (HttpMethods.IsGet(request.Method))
+            return path.Equals("/api/v1/teaching-faculty/me/meetings", StringComparison.OrdinalIgnoreCase) ||
+                path.Equals("/api/v1/teaching-faculty/me/events", StringComparison.OrdinalIgnoreCase);
+        if (HttpMethods.IsPatch(request.Method))
+        {
+            const string prefix = "/api/v1/teaching-faculty/me/meetings/";
+            return path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) &&
+                path[prefix.Length..].EndsWith("/response", StringComparison.OrdinalIgnoreCase);
+        }
+        return false;
+    }
+
+    private static bool IsEmployeeLeaveSelfService(HttpRequest request)
+    {
+        var path = request.Path.Value ?? string.Empty;
+        var isSelf = string.Equals(request.Query["self"].ToString(), "true", StringComparison.OrdinalIgnoreCase);
+        if (HttpMethods.IsGet(request.Method))
+            return path.Equals("/api/v1/faculty-leave/requests", StringComparison.OrdinalIgnoreCase) ||
+                path.Equals("/api/v1/faculty-leave/balances", StringComparison.OrdinalIgnoreCase) ||
+                path.Equals("/api/v1/faculty-leave/types", StringComparison.OrdinalIgnoreCase) ||
+                path.Equals("/api/v1/faculty-leave/policies", StringComparison.OrdinalIgnoreCase);
+        if (HttpMethods.IsPost(request.Method))
+            return isSelf && path.Equals("/api/v1/faculty-leave/requests", StringComparison.OrdinalIgnoreCase);
+        return HttpMethods.IsPut(request.Method) &&
+            path.Equals("/api/v1/faculty-leave/self/cancel", StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool IsStudentPlacementRequest(string method, string path) =>

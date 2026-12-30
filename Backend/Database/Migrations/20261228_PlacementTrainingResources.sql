@@ -41,8 +41,10 @@ CREATE TABLE IF NOT EXISTS placement_training_resources (
         REFERENCES colleges (college_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT fk_placement_training_resources_company FOREIGN KEY (company_id, college_id)
         REFERENCES companies (company_id, college_id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    -- Keep drive_id valid for restricted audiences. MySQL rejects cascading
+    -- actions on this column because the visibility CHECK also references it.
     CONSTRAINT fk_placement_training_resources_drive FOREIGN KEY (drive_id)
-        REFERENCES placement_drives (drive_id) ON DELETE SET NULL ON UPDATE CASCADE,
+        REFERENCES placement_drives (drive_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT fk_placement_training_resources_created_by FOREIGN KEY (created_by)
         REFERENCES users (user_id) ON DELETE SET NULL ON UPDATE CASCADE,
     CONSTRAINT fk_placement_training_resources_updated_by FOREIGN KEY (updated_by)

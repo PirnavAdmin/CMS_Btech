@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { CheckCircle2, CircleAlert, CreditCard, Eye, FileText, PackageCheck, Plus, RefreshCw, Search, X } from 'lucide-react'
 import { inventoryApi } from '../inventory/inventoryApi.js'
+import PaginatedTableRows from './PaginatedTableRows.jsx'
 
 const money = value => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(Number(value) || 0)
 const dateText = value => {
@@ -339,7 +340,7 @@ export default function InventoryPayablesPanel({ rights = {}, collegeId, adminVi
           type="search"
           autoComplete="off"
           aria-label="Search inventory invoices and payments"
-          placeholder="Search invoice or PO"
+          placeholder="e.g. Search invoice or PO"
           value={search}
           onChange={event => setSearch(event.target.value)}
         />
@@ -351,7 +352,7 @@ export default function InventoryPayablesPanel({ rights = {}, collegeId, adminVi
     {!loading && tab === 'invoices' && <>
       {filteredReceivable.length > 0 && <div className="acct-subblock">
         <h3 className="acct-subheading">Received purchase orders ready to bill</h3>
-        <div className="acct-table-wrap"><table className="acct-table">
+        <PaginatedTableRows rows={filteredReceivable} recordLabel="purchase orders"><div className="acct-table-wrap"><table className="acct-table">
           <thead><tr><th>PO No.</th><th>Vendor</th><th>Status</th><th className="is-num">GRNs</th><th className="is-num">PO Total</th><th className="is-num">Billed</th><th className="is-num">Unbilled</th><th>Action</th></tr></thead>
           <tbody>{filteredReceivable.map(order => <tr key={order.purchaseOrderId}>
             <td><strong>{order.orderNumber}</strong></td>
@@ -363,10 +364,10 @@ export default function InventoryPayablesPanel({ rights = {}, collegeId, adminVi
             <td className="is-num"><strong>{money(order.remaining)}</strong></td>
             <td>{canCreateInvoice ? <button type="button" className="acct-inline-button" onClick={() => openInvoiceModal(order)}>Enter invoice</button> : '—'}</td>
           </tr>)}</tbody>
-        </table></div>
+        </table></div></PaginatedTableRows>
       </div>}
 
-      {filteredInvoices.length > 0 ? <div className="acct-table-wrap"><table className="acct-table">
+      {filteredInvoices.length > 0 ? <PaginatedTableRows rows={filteredInvoices} recordLabel="invoices"><div className="acct-table-wrap"><table className="acct-table">
         <thead><tr><th>Invoice</th><th>PO</th><th>Vendor</th><th>Date</th><th className="is-num">Total</th><th className="is-num">Paid</th><th className="is-num">Balance</th><th>Status</th><th>Admin notes</th><th>Actions</th></tr></thead>
         <tbody>{filteredInvoices.map(inv => {
           const bal = Number(inv.balance ?? Math.max(0, Number(inv.total || 0) - Number(inv.paid || 0)))
@@ -389,10 +390,10 @@ export default function InventoryPayablesPanel({ rights = {}, collegeId, adminVi
             </td>
           </tr>
         })}</tbody>
-      </table></div> : <div className="acct-empty"><FileText size={20} /><span>No PO-linked supplier invoices submitted yet.</span></div>}
+      </table></div></PaginatedTableRows> : <div className="acct-empty"><FileText size={20} /><span>No PO-linked supplier invoices submitted yet.</span></div>}
     </>}
 
-    {!loading && tab === 'payments' && (filteredPaymentReqs.length ? <div className="acct-table-wrap"><table className="acct-table">
+    {!loading && tab === 'payments' && (filteredPaymentReqs.length ? <PaginatedTableRows rows={filteredPaymentReqs} recordLabel="payment requests"><div className="acct-table-wrap"><table className="acct-table">
       <thead><tr><th>Payment ID</th><th>Invoice</th><th>Vendor</th><th>Date</th><th className="is-num">Amount</th><th>Method</th><th>Reference</th><th>Status</th><th>Admin notes</th></tr></thead>
       <tbody>{filteredPaymentReqs.map(row => <tr key={row.paymentRequestId}>
         <td><strong>PAY-{row.paymentRequestId}</strong></td>
@@ -405,9 +406,9 @@ export default function InventoryPayablesPanel({ rights = {}, collegeId, adminVi
         <td><StatusBadge value={row.status} /></td>
         <td>{row.notes || '—'}</td>
       </tr>)}</tbody>
-    </table></div> : <div className="acct-empty"><CreditCard size={20} /><span>No supplier payment requests submitted yet.</span></div>)}
+    </table></div></PaginatedTableRows> : <div className="acct-empty"><CreditCard size={20} /><span>No supplier payment requests submitted yet.</span></div>)}
 
-    {!loading && tab === 'history' && (filteredPayments.length ? <div className="acct-table-wrap"><table className="acct-table">
+    {!loading && tab === 'history' && (filteredPayments.length ? <PaginatedTableRows rows={filteredPayments} recordLabel="payments"><div className="acct-table-wrap"><table className="acct-table">
       <thead><tr><th>Payment ID</th><th>Invoice</th><th>Vendor</th><th>Date</th><th className="is-num">Amount</th><th>Method</th><th>Bank / UTR reference</th></tr></thead>
       <tbody>{filteredPayments.map(row => <tr key={row.paymentId || row.paymentRequestId}>
         <td><strong>PAY-{row.paymentId || row.paymentRequestId}</strong></td>
@@ -418,7 +419,7 @@ export default function InventoryPayablesPanel({ rights = {}, collegeId, adminVi
         <td>{row.method || '—'}</td>
         <td>{row.reference || '—'}</td>
       </tr>)}</tbody>
-    </table></div> : <div className="acct-empty"><CreditCard size={20} /><span>No verified supplier payments yet.</span></div>)}
+    </table></div></PaginatedTableRows> : <div className="acct-empty"><CreditCard size={20} /><span>No verified supplier payments yet.</span></div>)}
 
     {invoiceModal && <Modal title="Record supplier invoice" onClose={() => !busy && setInvoiceModal(null)}>
       <form className="acct-form" onSubmit={submitInvoice}>
@@ -452,7 +453,7 @@ export default function InventoryPayablesPanel({ rights = {}, collegeId, adminVi
           <label className="acct-field"><span>Supplier invoice number *</span><input id="acct-inv-number" name="invoiceNumber" required maxLength={80} value={invoiceForm.invoiceNumber} onChange={e => setInvoiceForm(f => ({ ...f, invoiceNumber: e.target.value }))} placeholder="e.g. INV-2026-041" /></label>
           <label className="acct-field"><span>Invoice date *</span><input id="acct-inv-date" name="invoiceDate" type="date" required value={invoiceForm.invoiceDate} onChange={e => setInvoiceForm(f => ({ ...f, invoiceDate: e.target.value }))} /></label>
         </div>
-        <label className="acct-field"><span>Invoice total (₹) *</span><input id="acct-inv-total" name="invoiceTotal" type="number" required min="0.01" step="0.01" max={selectedOrder?.remaining || undefined} value={invoiceForm.total} onChange={e => setInvoiceForm(f => ({ ...f, total: e.target.value }))} /></label>
+        <label className="acct-field"><span>Invoice total (₹) *</span><input id="acct-inv-total" name="invoiceTotal" type="number" required min="0.01" step="0.01" max={selectedOrder?.remaining || undefined} value={invoiceForm.total} onChange={e => setInvoiceForm(f => ({ ...f, total: e.target.value }))} placeholder="e.g. 15000" /></label>
         <p className="acct-form-footnote">Sent to Admin Inventory → Accounts &amp; Payments → Invoice verification. Payment unlocks after Admin verification.</p>
         <div className="acct-modal-actions">
           <button type="button" className="acct-button acct-button--secondary" disabled={busy} onClick={() => setInvoiceModal(null)}>Cancel</button>
@@ -478,7 +479,7 @@ export default function InventoryPayablesPanel({ rights = {}, collegeId, adminVi
           </select>
         </label>
         <div className="acct-form-grid">
-          <label className="acct-field"><span>Amount (₹) *</span><input id="acct-pay-amount" name="paymentAmount" type="number" required min="0.01" step="0.01" max={selectedPayInvoice ? Number(selectedPayInvoice.balance ?? (Number(selectedPayInvoice.total || 0) - Number(selectedPayInvoice.paid || 0))) : undefined} value={paymentForm.amount} onChange={e => setPaymentForm(f => ({ ...f, amount: e.target.value }))} /></label>
+          <label className="acct-field"><span>Amount (₹) *</span><input id="acct-pay-amount" name="paymentAmount" type="number" required min="0.01" step="0.01" max={selectedPayInvoice ? Number(selectedPayInvoice.balance ?? (Number(selectedPayInvoice.total || 0) - Number(selectedPayInvoice.paid || 0))) : undefined} value={paymentForm.amount} onChange={e => setPaymentForm(f => ({ ...f, amount: e.target.value }))} placeholder="e.g. 15000" /></label>
           <label className="acct-field"><span>Payment date *</span><input id="acct-pay-date" name="paymentDate" type="date" required value={paymentForm.paymentDate} onChange={e => setPaymentForm(f => ({ ...f, paymentDate: e.target.value }))} /></label>
         </div>
         <div className="acct-form-grid">

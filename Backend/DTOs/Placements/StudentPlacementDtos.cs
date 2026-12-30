@@ -24,6 +24,7 @@ public sealed class StudentPlacementDrive
     public string Status { get; init; } = "";
     public bool? Eligible { get; init; }
     public bool CanApply { get; init; }
+    public bool IsPast { get; init; }
     public string? ApplyLabel { get; init; }
 }
 
@@ -36,6 +37,32 @@ public sealed class StudentPlacementApplication
     public string JobTitle { get; init; } = "";
     public string ApplicationStatus { get; init; } = "";
     public DateTime AppliedAt { get; init; }
+    public List<StudentInterviewSummary> Interviews { get; } = new();
+    public StudentOfferSummary? Selection { get; set; }
+}
+
+public sealed class StudentInterviewSummary
+{
+    public long ApplicationId { get; init; }
+    public long InterviewId { get; init; }
+    public string RoundName { get; init; } = "";
+    public DateTime ScheduledAt { get; init; }
+    public string InterviewMode { get; init; } = "";
+    public string InterviewStatus { get; init; } = "";
+    public string? Venue { get; init; }
+    public string? MeetingUrl { get; init; }
+}
+
+public sealed class StudentOfferSummary
+{
+    public long ApplicationId { get; init; }
+    public string SelectionStatus { get; init; } = "";
+    public string OfferStatus { get; init; } = "";
+    public string? OfferedJobTitle { get; init; }
+    public decimal? OfferedCtc { get; init; }
+    public string? CurrencyCode { get; init; }
+    public string? JobLocation { get; init; }
+    public DateTime? ExpectedJoiningDate { get; init; }
 }
 
 public sealed record StudentPlacementReceipt(long ApplicationId, long DriveId, string ApplicationStatus);
