@@ -37,10 +37,16 @@ const BLANK_FORM = {
 
 const numOrBlank = (val) => (val === '' || val == null ? '' : Number(val))
 
-const validateRegulation = (v) => {
+const validateRegulation = (v, existingRows = []) => {
   const code = String(v.regulationCode || '').trim().toUpperCase()
   if (!/^[A-Z0-9][A-Z0-9_-]{1,19}$/.test(code)) {
     return 'Regulation Code must be 2–20 uppercase letters, numbers, hyphens, or underscores (e.g. R22).'
+  }
+  const duplicate = existingRows.find(
+    (r) => String(r.regulationCode || '').trim().toUpperCase() === code && Number(r.regulationId) !== Number(v.regulationId || 0)
+  )
+  if (duplicate) {
+    return `Regulation Code ${code} already exists.`
   }
   if (!String(v.regulationName || '').trim()) {
     return 'Regulation Name is required.'
@@ -66,6 +72,9 @@ const validateRegulation = (v) => {
   const totalSemesters = Number(v.totalSemesters)
   if (!Number.isInteger(totalSemesters) || totalSemesters < 1 || totalSemesters > 16) {
     return 'Total Semesters must be between 1 and 16.'
+  }
+  if (totalSemesters < durationYears) {
+    return `Total Semesters (${totalSemesters}) cannot be less than Duration (${durationYears} Years).`
   }
   const minAtt = Number(v.minAttendancePercent)
   const condMin = Number(v.condonationMinPercent)
@@ -186,7 +195,7 @@ export default function CollegeRegulationsSettings() {
   const handleSave = async (event) => {
     event.preventDefault()
     if (!canEdit || !collegeId || !editing || saving) return
-    const validationErr = validateRegulation(editing)
+    const validationErr = validateRegulation(editing, rows)
     if (validationErr) {
       setFormError(validationErr)
       return
@@ -228,6 +237,43 @@ export default function CollegeRegulationsSettings() {
       await load()
     } catch (err) {
       setFormError(err?.message || 'Unable to save academic regulation.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleSetDefault = async (row) => {
+    if (!canEdit || !collegeId || !row || row.isDefault || row.status !== 'Active' || saving) return
+    setSaving(true)
+    try {
+      await globalSettingsApi.updateRegulation(row.regulationId, {
+        regulationCode: row.regulationCode,
+        regulationName: row.regulationName,
+        effectiveFromYear: Number(row.effectiveFromYear),
+        effectiveToYear: row.effectiveToYear ?? null,
+        totalCredits: Number(row.totalCredits),
+        durationYears: Number(row.durationYears),
+        totalSemesters: Number(row.totalSemesters),
+        minAttendancePercent: Number(row.minAttendancePercent),
+        condonationMinPercent: Number(row.condonationMinPercent),
+        internalPassPercent: Number(row.internalPassPercent),
+        externalPassPercent: Number(row.externalPassPercent),
+        overallPassPercent: Number(row.overallPassPercent),
+        gradingScale: row.gradingScale || '10-Point CGPA',
+        minCreditsForPromotionPercent: Number(row.minCreditsForPromotionPercent),
+        maxBacklogsForPromotion: Number(row.maxBacklogsForPromotion),
+        maxSupplementaryAttempts: Number(row.maxSupplementaryAttempts),
+        allowGraceMarks: Boolean(row.allowGraceMarks),
+        maxGraceMarks: row.allowGraceMarks ? Number(row.maxGraceMarks) : 0,
+        isDefault: true,
+        status: 'Active',
+        description: String(row.description || '').trim(),
+      }, collegeId)
+      showSuccess(`${row.regulationCode} is now the default regulation.`)
+      setViewing(null)
+      await load()
+    } catch (err) {
+      showError(err?.message || 'Unable to set default regulation.')
     } finally {
       setSaving(false)
     }
@@ -356,8 +402,8 @@ export default function CollegeRegulationsSettings() {
                       <td style={{ whiteSpace: 'nowrap' }}>{row.minAttendancePercent}% <small style={{ color: 'var(--text-muted)' }}>(Cond. {row.condonationMinPercent}%)</small></td>
                       <td style={{ whiteSpace: 'nowrap' }}>{row.overallPassPercent}% · {row.gradingScale}</td>
                       <td>
-                        <span className={`erp-badge ${row.status === 'Active' ? 'erp-badge--success' : 'erp-badge--neutral'}`}>
-                          {row.status}
+                        <span className={`reg-status-badge ${row.status === 'Active' ? 'reg-status-badge--active' : 'reg-status-badge--inactive'}`}>
+                          ● {row.status}
                         </span>
                       </td>
                       <td>
@@ -367,6 +413,17 @@ export default function CollegeRegulationsSettings() {
                           </button>
                           {canEdit && (
                             <>
+                              {!row.isDefault && row.status === 'Active' && (
+                                <button
+                                  type="button"
+                                  className="erp-btn erp-btn--secondary"
+                                  disabled={saving}
+                                  aria-label={`Set ${row.regulationCode} as default`}
+                                  onClick={() => handleSetDefault(row)}
+                                >
+                                  <Star size={14} aria-hidden="true" /> Set Default
+                                </button>
+                              )}
                               <button type="button" className="erp-btn erp-btn--secondary" aria-label={`Edit ${row.regulationCode}`} onClick={() => openEdit(row)}>
                                 <Edit2 size={14} aria-hidden="true" /> Edit
                               </button>
@@ -397,27 +454,80 @@ export default function CollegeRegulationsSettings() {
             title={`${viewing.regulationCode} · ${viewing.regulationName}`}
             subtitle={viewing.isDefault ? 'Default Regulation' : `${viewing.status} Regulation`}
             icon={BookOpenCheck}
-            maxWidth="760px"
+            maxWidth="780px"
             showExport={false}
             onClose={() => setViewing(null)}
-            footerActions={canEdit && <button type="button" className="erp-btn erp-btn--primary" onClick={() => { const r = viewing; setViewing(null); openEdit(r) }}>Edit Regulation</button>}
+            footerActions={
+              canEdit && (
+                <>
+                  {!viewing.isDefault && viewing.status === 'Active' && (
+                    <button type="button" className="erp-btn erp-btn--secondary" disabled={saving} onClick={() => handleSetDefault(viewing)}>
+                      <Star size={14} aria-hidden="true" /> Set as Default
+                    </button>
+                  )}
+                  <button type="button" className="erp-btn erp-btn--primary" onClick={() => { const r = viewing; setViewing(null); openEdit(r) }}>
+                    <Edit2 size={14} aria-hidden="true" /> Edit Regulation
+                  </button>
+                </>
+              )
+            }
           >
-            <dl style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '12px' }}>
-              <div><dt>Regulation Code</dt><dd>{viewing.regulationCode}</dd></div>
-              <div><dt>Batch Scope</dt><dd>{viewing.effectiveFromYear} – {viewing.effectiveToYear || 'Ongoing'}</dd></div>
-              <div><dt>Total Credits</dt><dd>{viewing.totalCredits}</dd></div>
-              <div><dt>Program Duration</dt><dd>{viewing.durationYears} Years ({viewing.totalSemesters} Semesters)</dd></div>
-              <div><dt>Attendance Eligibility</dt><dd>{viewing.minAttendancePercent}%</dd></div>
-              <div><dt>Condonation Floor</dt><dd>{viewing.condonationMinPercent}%</dd></div>
-              <div><dt>Pass Marks (Int / Ext / Total)</dt><dd>{viewing.internalPassPercent}% / {viewing.externalPassPercent}% / {viewing.overallPassPercent}%</dd></div>
-              <div><dt>Grading Scale</dt><dd>{viewing.gradingScale}</dd></div>
-              <div><dt>Credit Promotion Norm</dt><dd>{viewing.minCreditsForPromotionPercent}% min credits</dd></div>
-              <div><dt>Max Backlogs for Promotion</dt><dd>{viewing.maxBacklogsForPromotion}</dd></div>
-              <div><dt>Max Supplementary Attempts</dt><dd>{viewing.maxSupplementaryAttempts}</dd></div>
-              <div><dt>Grace Marks</dt><dd>{viewing.allowGraceMarks ? `Up to ${viewing.maxGraceMarks} marks` : 'Not allowed'}</dd></div>
-              <div><dt>Status</dt><dd>{viewing.status}{viewing.isDefault ? ' (Default)' : ''}</dd></div>
-              {viewing.description && <div style={{ gridColumn: '1 / -1' }}><dt>Notes</dt><dd>{viewing.description}</dd></div>}
-            </dl>
+            <div className="reg-view-shell">
+              <div className="reg-view-banner">
+                <div className="reg-view-banner-meta">
+                  <span className="reg-view-code">{viewing.regulationCode}</span>
+                  <span className={`reg-status-badge ${viewing.status === 'Active' ? 'reg-status-badge--active' : 'reg-status-badge--inactive'}`}>
+                    ● {viewing.status}
+                  </span>
+                  {viewing.isDefault && (
+                    <span className="reg-default-pill">
+                      <Star size={11} aria-hidden="true" /> Default for New Admissions
+                    </span>
+                  )}
+                </div>
+                <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                  Batch Applicability: <strong>{viewing.effectiveFromYear} – {viewing.effectiveToYear || 'Ongoing'}</strong>
+                </span>
+              </div>
+
+              <section className="reg-view-section">
+                <h3 className="reg-view-section-title">Curriculum &amp; Batch Structure</h3>
+                <dl className="reg-view-grid">
+                  <div className="reg-view-tile"><dt>Regulation Code</dt><dd>{viewing.regulationCode}</dd></div>
+                  <div className="reg-view-tile"><dt>Batch Scope</dt><dd>{viewing.effectiveFromYear} – {viewing.effectiveToYear || 'Ongoing'}</dd></div>
+                  <div className="reg-view-tile"><dt>Program Duration</dt><dd>{viewing.durationYears} Years ({viewing.totalSemesters} Semesters)</dd></div>
+                  <div className="reg-view-tile"><dt>Total Credits</dt><dd>{viewing.totalCredits} Credits</dd></div>
+                  <div className="reg-view-tile"><dt>Grading Scale</dt><dd>{viewing.gradingScale}</dd></div>
+                </dl>
+              </section>
+
+              <section className="reg-view-section">
+                <h3 className="reg-view-section-title">Attendance &amp; Promotion Norms</h3>
+                <dl className="reg-view-grid">
+                  <div className="reg-view-tile"><dt>Attendance Eligibility</dt><dd>{viewing.minAttendancePercent}%</dd></div>
+                  <div className="reg-view-tile"><dt>Condonation Floor</dt><dd>{viewing.condonationMinPercent}%</dd></div>
+                  <div className="reg-view-tile"><dt>Credit Promotion Norm</dt><dd>{viewing.minCreditsForPromotionPercent}% min credits</dd></div>
+                  <div className="reg-view-tile"><dt>Max Backlogs for Promotion</dt><dd>{viewing.maxBacklogsForPromotion} Backlogs</dd></div>
+                </dl>
+              </section>
+
+              <section className="reg-view-section">
+                <h3 className="reg-view-section-title">Examination &amp; Grace Rules</h3>
+                <dl className="reg-view-grid">
+                  <div className="reg-view-tile"><dt>Internal / External Pass</dt><dd>{viewing.internalPassPercent}% / {viewing.externalPassPercent}%</dd></div>
+                  <div className="reg-view-tile"><dt>Overall Pass</dt><dd>{viewing.overallPassPercent}%</dd></div>
+                  <div className="reg-view-tile"><dt>Max Supplementary Attempts</dt><dd>{viewing.maxSupplementaryAttempts}</dd></div>
+                  <div className="reg-view-tile"><dt>Grace Marks</dt><dd>{viewing.allowGraceMarks ? `Up to ${viewing.maxGraceMarks} marks` : 'Not allowed'}</dd></div>
+                </dl>
+              </section>
+
+              {viewing.description && (
+                <section className="reg-view-section">
+                  <h3 className="reg-view-section-title">Regulation Notes</h3>
+                  <div className="reg-view-notes">{viewing.description}</div>
+                </section>
+              )}
+            </div>
           </ViewDialog>
         )}
 
@@ -447,6 +557,7 @@ export default function CollegeRegulationsSettings() {
             )}
             <form id="regulation-editor-form" onSubmit={handleSave} noValidate>
               <fieldset className="ns-form-grid ns-form-editable" disabled={saving}>
+                <div className="reg-form-section">Curriculum &amp; Batch Applicability</div>
                 <label htmlFor="reg-code">
                   <span>Regulation Code *</span>
                   <input id="reg-code" type="text" required maxLength={20} placeholder="e.g. R22, R24"
@@ -481,7 +592,16 @@ export default function CollegeRegulationsSettings() {
                   <span>Duration (Years) *</span>
                   <input id="reg-duration" type="number" min={1} max={8} required
                     value={editing.durationYears}
-                    onChange={e => setEditing(prev => ({ ...prev, durationYears: numOrBlank(e.target.value) }))} />
+                    onChange={e => {
+                      const nextYears = numOrBlank(e.target.value)
+                      setEditing(prev => ({
+                        ...prev,
+                        durationYears: nextYears,
+                        ...(Number.isInteger(nextYears) && nextYears >= 1 && nextYears <= 8 && Number(prev.totalSemesters) === Number(prev.durationYears) * 2
+                          ? { totalSemesters: nextYears * 2 }
+                          : {}),
+                      }))
+                    }} />
                 </label>
                 <label htmlFor="reg-semesters">
                   <span>Total Semesters *</span>
@@ -498,6 +618,7 @@ export default function CollegeRegulationsSettings() {
                     <option value="4-Point GPA">4-Point GPA</option>
                   </select>
                 </label>
+                <div className="reg-form-section">Attendance &amp; Promotion Norms</div>
                 <label htmlFor="reg-min-att">
                   <span>Minimum Attendance (%) *</span>
                   <input id="reg-min-att" type="number" min={0} max={100} required
@@ -510,6 +631,7 @@ export default function CollegeRegulationsSettings() {
                     value={editing.condonationMinPercent}
                     onChange={e => setEditing(prev => ({ ...prev, condonationMinPercent: numOrBlank(e.target.value) }))} />
                 </label>
+                <div className="reg-form-section">Examination &amp; Grading Rules</div>
                 <label htmlFor="reg-int-pass">
                   <span>Internal Pass (%) *</span>
                   <input id="reg-int-pass" type="number" min={0} max={100} required
