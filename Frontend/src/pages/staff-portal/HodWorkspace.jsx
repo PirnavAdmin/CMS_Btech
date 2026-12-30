@@ -69,7 +69,7 @@ export default function HodWorkspace({ screen = 'dashboard', identity = {} }) {
                 : screen === 'hod-payslips'
                   ? <HodMyPayslips />
       : screen === 'hod-electives' && electiveDepartment
-        ? <HodElectives key={electiveDepartment} departmentId={electiveDepartment} screen={ELECTIVE_OPTIONS.some(option => option.screen === contentScreen) ? contentScreen : ELECTIVE_OPTIONS[0].screen} onOpen={setModuleOption} />
+        ? <HodElectives key={electiveDepartment} departmentId={electiveDepartment} departmentName={identity.department} screen={ELECTIVE_OPTIONS.some(option => option.screen === contentScreen) ? contentScreen : ELECTIVE_OPTIONS[0].screen} onOpen={setModuleOption} />
       : ELECTIVE_OPTIONS.some(option => option.screen === contentScreen)
         ? <ProposalWorkspace key={`${getUserCollegeId()}-${contentScreen}`} screen={contentScreen} academicYearId={hodScope(identity).academicYearId} />
       : contentScreen === 'hod-communications'

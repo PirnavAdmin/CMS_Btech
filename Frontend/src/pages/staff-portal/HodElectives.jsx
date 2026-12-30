@@ -50,7 +50,7 @@ const steps = [
   ['hod-elective-allocation', 'Allocation'], ['hod-elective-results', 'Results'],
 ]
 
-export default function HodElectives({ departmentId, screen = 'hod-elective-proposal', onOpen = () => {} }) {
+export default function HodElectives({ departmentId, departmentName = '', screen = 'hod-elective-proposal', onOpen = () => {} }) {
   const scopeId = Number(departmentId) || 0
   const [catalog, setCatalog] = useState({ years: [], branches: [], semesters: [], subjects: [], faculty: [] })
   const [picker, setPicker] = useState(null)
@@ -83,7 +83,7 @@ export default function HodElectives({ departmentId, screen = 'hod-elective-prop
   }), [catalog.semesters, draft.branchId, draft.academicYearId])
   const electiveSubjects = useMemo(() => catalog.subjects.filter(row =>
     isElectiveSubject(row) &&
-    (!row.departmentId || String(row.departmentId) === String(scopeId)) &&
+    String(row.departmentId) === String(scopeId) &&
     (!row.academicYearId || String(row.academicYearId) === String(draft.academicYearId)) &&
     String(row.branchId) === String(draft.branchId) &&
     String(row.semesterId) === String(draft.semesterId)
@@ -100,19 +100,48 @@ export default function HodElectives({ departmentId, screen = 'hod-elective-prop
     return [...terms.values()]
   }, [catalog.subjects, scopeId])
   const departmentFaculty = useMemo(() => catalog.faculty.filter(row => {
-    const department = field(row, 'departmentId', 'DepartmentId')
-    return !department || String(department) === String(scopeId)
+    const department = field(row, 'departmentId', 'DepartmentId', 'department_id')
+    return department != null && String(department) === String(scopeId)
   }), [catalog.faculty, scopeId])
   const departmentBranches = useMemo(() => catalog.branches.filter(row => {
-    const department = field(row, 'departmentId', 'DepartmentId')
-    return !department || String(department) === String(scopeId)
+    const department = field(row, 'departmentId', 'DepartmentId', 'department_id')
+    return department != null && String(department) === String(scopeId)
   }), [catalog.branches, scopeId])
   const branch = departmentBranches.find(row => String(row.branchId ?? row.id) === String(draft.branchId))
   const term = semesterOptions.find(row => String(row.semesterId) === String(draft.semesterId))
   const year = catalog.years.find(row => String(row.academicYearId ?? row.id) === String(draft.academicYearId))
   const courseId = Number(branch?.courseId ?? term?.courseId)
+  useEffect(() => {
+    if (selectedId || draft.branchId || !departmentBranches.length) return
+    const hodBranch = departmentBranches.find(row => String(field(row, 'branchCode', 'BranchCode', 'shortName', 'ShortName', 'code') || '').trim().toUpperCase() === 'CSE') || departmentBranches[0]
+    const id = field(hodBranch, 'branchId', 'BranchId', 'id', 'Id')
+    if (id) setDraft(current => current.branchId || selectedId ? current : { ...current, branchId: String(id) })
+  }, [selectedId, draft.branchId, departmentBranches])
   const canAddSubject = Boolean(scopeId && branch && term && year && courseId > 0 &&
     String(branch.departmentId ?? branch.DepartmentId) === String(scopeId))
+  const allDepartmentBranchIds = departmentBranches.map(row => Number(field(row, 'branchId', 'BranchId', 'id', 'Id'))).filter(id => Number.isInteger(id) && id > 0)
+  const hasMatchingTerm = branchId => Number(term?.semesterNumber) > 0 && catalog.semesters.some(row =>
+    Number(row.branchId) === Number(branchId) && Number(row.courseId) === courseId &&
+    Number(row.academicYearId) === Number(draft.academicYearId) &&
+    Number(row.semesterNumber) === Number(term.semesterNumber) &&
+    !Number(row.isArchived) && (Number(row.status) === 1 || String(row.status).toLowerCase() === 'active'))
+  const mappedDepartmentBranchIds = allDepartmentBranchIds.filter(hasMatchingTerm)
+  const selectedBranchIds = new Set([Number(draft.branchId), ...(draft.branchIds ?? []).map(Number)].filter(Number.isFinite))
+  const allSubBranchesSelected = Boolean(draft.branchId) && mappedDepartmentBranchIds.length > 0 &&
+    mappedDepartmentBranchIds.every(id => selectedBranchIds.has(id))
+  const selectPrimaryBranch = value => {
+    if (value === '__all_sub_branches__') {
+      const primary = Number(draft.branchId) || mappedDepartmentBranchIds[0]
+      if (!primary) return
+      updateDraft('branchId', String(primary))
+      updateDraft('branchIds', mappedDepartmentBranchIds.filter(id => id !== primary))
+      return
+    }
+    updateDraft('branchIds', [])
+    updateDraft('branchId', value)
+    updateDraft('semesterId', '')
+    updateDraft('options', [])
+  }
   const subjectMap = useMemo(() => new Map(catalog.subjects.map(row => [String(optionId(row)), row])), [catalog.subjects])
   const facultyMap = useMemo(() => new Map(catalog.faculty.map(row => [String(facultyId(row)), row])), [catalog.faculty])
 
@@ -208,12 +237,6 @@ export default function HodElectives({ departmentId, screen = 'hod-elective-prop
   const updateOption = (index, key, value) => setDraft(current => ({
     ...current, options: current.options.map((item, rowIndex) => rowIndex === index ? { ...item, [key]: value } : item),
   }))
-  const hasMatchingTerm = branchId => Number(term?.semesterNumber) > 0 && catalog.semesters.some(row =>
-    Number(row.branchId) === Number(branchId) && Number(row.courseId) === courseId &&
-    Number(row.academicYearId) === Number(draft.academicYearId) &&
-    Number(row.semesterNumber) === Number(term.semesterNumber) &&
-    !Number(row.isArchived) && (Number(row.status) === 1 || String(row.status).toLowerCase() === 'active'))
-
   const saveProposal = (submitAfterSave = false) => {
     if (!draft.academicYearId || !draft.branchId || !draft.semesterId || !draft.title.trim() || !draft.opensAt || !draft.closesAt) {
       setError('Select an academic year, branch, and semester, then enter a group name and preference dates.'); return
@@ -279,8 +302,8 @@ export default function HodElectives({ departmentId, screen = 'hod-elective-prop
     : isProposalSetup ? <>
       {screen === 'hod-elective-proposal' && <div className="hod-elective-form-grid">
         <label>Academic year<select value={draft.academicYearId} disabled={!canEdit || busy} onChange={event => setDraft(current => ({ ...current, academicYearId: event.target.value, branchIds: [], semesterId: '', options: [] }))}><option value="">Choose academic year</option>{catalog.years.map(row => { const id = field(row, 'academicYearId', 'id', 'Id'); return <option key={id} value={id}>{field(row, 'academicYearName', 'name', 'Name') || id}</option> })}</select></label>
-        <label>Department<input value={scopeId ? `${field(proposal, 'departmentName', 'DepartmentName') || 'Mapped HOD department'} · ${scopeId}` : ''} readOnly /></label>
-        <label>Branch<select value={draft.branchId} disabled={!canEdit || busy} onChange={event => { updateDraft('branchIds', []); updateDraft('branchId', event.target.value); updateDraft('semesterId', ''); updateDraft('options', []) }}><option value="">Choose department branch</option>{departmentBranches.map(row => { const id = field(row, 'branchId', 'BranchId', 'id', 'Id'); return <option key={id} value={id}>{field(row, 'branchName', 'name', 'Name') || id}</option> })}</select></label>
+        <label>HOD Department<input value={scopeId ? `${departmentName || field(proposal, 'departmentName', 'DepartmentName') || 'Mapped HOD department'} · ${scopeId}` : ''} readOnly /></label>
+        <label>Sub branch<select value={allSubBranchesSelected ? '__all_sub_branches__' : draft.branchId} disabled={!canEdit || busy} onChange={event => selectPrimaryBranch(event.target.value)}><option value="">Choose department branch</option><option value="__all_sub_branches__" disabled={!draft.academicYearId || !draft.semesterId}>All sub branches</option>{departmentBranches.map(row => { const id = field(row, 'branchId', 'BranchId', 'id', 'Id'); return <option key={id} value={id}>{field(row, 'branchName', 'name', 'Name') || id}</option> })}</select></label>
         <label>Semester<select value={draft.semesterId} disabled={!canEdit || busy || !draft.branchId} onChange={event => { updateDraft('semesterId', event.target.value); updateDraft('branchIds', []); updateDraft('options', []) }}><option value="">{draft.branchId && !semesterOptions.length ? 'No semesters available for this selection' : 'Choose semester'}</option>{semesterOptions.map(row => { const id = field(row, 'semesterId', 'SemesterId'); return <option key={id} value={id}>{field(row, 'semesterName', 'SemesterName', 'name', 'Name') || `Semester ${field(row, 'semesterNumber', 'SemesterNumber') || id}`}</option> })}</select></label>
         <label>Group name<input id="hod-group-name" placeholder="Professional Elective I" maxLength="150" value={draft.title} disabled={!canEdit || busy} onChange={event => updateDraft('title', event.target.value)} /></label>
         {branch && shared.length > 0 && <fieldset className="hod-shared-branches">
@@ -341,9 +364,17 @@ export default function HodElectives({ departmentId, screen = 'hod-elective-prop
           branchName: branch.branchName || branch.name, semesterName: term.semesterName || term.name, yearName: year.academicYearName || year.name }}
         existing={catalog.subjects} onClose={() => setAddingSubject(false)}
         onCreated={subject => {
-          setCatalog(current => ({ ...current, subjects: [...current.subjects, subject] }))
+          const scopedSubject = {
+            ...subject,
+            departmentId: field(subject, 'departmentId', 'DepartmentId') || scopeId,
+            academicYearId: subject.academicYearId ?? Number(draft.academicYearId),
+            branchId: subject.branchId ?? Number(draft.branchId),
+            semesterId: subject.semesterId ?? Number(draft.semesterId),
+            electiveType: subject.electiveType ?? 'Elective',
+          }
+          setCatalog(current => ({ ...current, subjects: [...current.subjects, scopedSubject] }))
           setDraft(current => ({ ...current, options: [...current.options.filter(item => item.subjectId || item.facultyId || item.capacity),
-            { subjectId: String(subject.subjectId), facultyId: '', capacity: '' }] }))
+            { subjectId: String(optionId(scopedSubject)), facultyId: '', capacity: '' }] }))
           setAddingSubject(false); setError(''); setMessage('Subject created. Assign faculty and seats, then save the group.')
         }} />}
       {draft.options.map((item, index) => <div className="hod-elective-option-row" key={`option-${index}`}>

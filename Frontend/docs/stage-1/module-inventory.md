@@ -4,6 +4,7 @@ Stage 1 records existing labels and URLs. Academic Levels is excluded because no
 
 | ID | Current label | Existing path | Section | Lucide icon ID | Existing permission key | App role eligibility | Scope |
 |---|---|---|---|---|---|---|---|
+| canteen_management | Canteen | /admin-dashboard/canteen | campus | store | canteen-dashboard | admin, college_admin, collegeadmin | college |
 | dashboard | Overview | /dashboard | dashboard | layout-dashboard | dashboard | admin, faculty, student, staff | platform-and-college |
 | colleges | Organizations | /college-institution-management | collegeSetup | landmark | colleges | admin | platform |
 | academic_years | Academic Years | /academic-year-management | collegeSetup | calendar-range | academic_years | admin | college |
@@ -14,7 +15,7 @@ Stage 1 records existing labels and URLs. Academic Levels is excluded because no
 | semesters | Semesters | /semester-management | collegeSetup | layers-3 | semesters | admin | college |
 | sections | Sections | /section-management | collegeSetup | users-round | sections | admin | college |
 | rooms | Rooms & Classrooms | /rooms-management | collegeSetup | door-open | rooms | admin | college |
-| fee_structures | Fee Structure | /fees/structures | finance | wallet-cards | fees | admin | college |
+| fee_structures | Fee Structure | /fees/structures | finance | file-check-2 | fees | admin | college |
 | fee_management | Fee Management | /fees/overview | finance | receipt-indian-rupee | fees | admin | college |
 | faculty_directory | Faculty Directory | /faculty | faculty | briefcase-business | faculty_directory | admin | college |
 | faculty_attendance | Faculty Attendance | /faculty/attendance | faculty | clipboard-check | faculty_attendance | admin | college |
@@ -35,6 +36,7 @@ Stage 1 records existing labels and URLs. Academic Levels is excluded because no
 | library | Library | /library | campus | library-big | library | admin | college |
 | meetings_events | Meetings / Events | /meetings-events | campus | calendar-check | meetings_events | admin, super_admin | college |
 | placement | Placement | /placement | campus | building-2 | placement | admin | college |
+| placement_coordinator | Placement Coordinator | /placement-coordinator | workspaces | briefcase-business | placement | staff | college-and-academic-year |
 | inventory | Inventory Management | /inventory | campus | boxes | inventory_management | admin | college |
 | user_access | User Access Management | /user-access | access | shield-check | roles_permissions | admin | platform-and-college |
 | roles_permissions | Permissions | /roles-designations | access | key-round | roles_permissions | admin | platform-and-college |
