@@ -48,7 +48,7 @@ internal static class StaffWorkspace
         return rows.Count == 1 ? rows[0]?.Trim() : null;
     }
 
-    // A live, eligible NON_TEACHING assignment supplies the module view ceiling.
+    // An assigned finance role takes precedence over the legacy NON_TEACHING defaults.
     // Accountant operations are endpoint-specific and never set general role permissions.
     internal static async Task<Access?> AccessAsync(IDbConnection db, long userId, long? collegeId,
         string? designation, IEnumerable<string> roles, CancellationToken ct)
@@ -57,13 +57,21 @@ internal static class StaffWorkspace
             return null;
         const string sql = """
             SELECT pm.module_key AS ModuleKey,
-                   MIN(COALESCE(up.can_create,1)) AS CanCreate,
-                   MIN(COALESCE(up.can_edit,1)) AS CanEdit,
-                   MIN(COALESCE(up.can_export,1)) AS CanExport,
+                   MAX(COALESCE(up.can_create,1) AND (r.role_code='NON_TEACHING' OR COALESCE(local_grant.can_create,global_grant.can_create,0)=1)) AS CanCreate,
+                   MAX(COALESCE(up.can_edit,1) AND (r.role_code='NON_TEACHING' OR COALESCE(local_grant.can_edit,global_grant.can_edit,0)=1)) AS CanEdit,
+                   MAX(COALESCE(up.can_export,1) AND (r.role_code='NON_TEACHING' OR COALESCE(local_grant.can_export,global_grant.can_export,0)=1)) AS CanExport,
                    MIN(COALESCE(legacy.can_create,1) AND COALESCE(legacy.can_view,1)) AS PaymentAllowed
             FROM users u
             JOIN user_roles ur ON u.user_id=ur.user_id AND ur.status=1 AND ur.removed_at IS NULL
-            JOIN roles r ON r.role_id=ur.role_id AND r.role_code='NON_TEACHING'
+            JOIN roles r ON r.role_id=ur.role_id
+                AND (r.role_code IN ('ACCOUNTANT','FINANCE_OFFICER',CONCAT('COLLEGE_',@collegeId,'_ACCOUNTANT'),CONCAT('COLLEGE_',@collegeId,'_FINANCE_OFFICER'))
+                    OR (r.role_code='NON_TEACHING' AND NOT EXISTS (
+                        SELECT 1 FROM user_roles assigned JOIN roles finance ON finance.role_id=assigned.role_id
+                        WHERE assigned.user_id=u.user_id AND assigned.status=1 AND assigned.removed_at IS NULL
+                          AND finance.status=1 AND finance.deleted_at IS NULL
+                          AND (finance.college_id IS NULL OR finance.college_id=u.college_id)
+                          AND finance.role_code IN ('ACCOUNTANT','FINANCE_OFFICER',CONCAT('COLLEGE_',@collegeId,'_ACCOUNTANT'),CONCAT('COLLEGE_',@collegeId,'_FINANCE_OFFICER'))
+                    )))
                 AND r.status=1 AND r.deleted_at IS NULL AND (r.college_id IS NULL OR r.college_id=u.college_id)
             JOIN permission_modules pm ON pm.status=1 AND pm.module_key IN ('fees','faculty_payroll','faculty_attendance')
             LEFT JOIN role_permissions local_grant ON local_grant.role_id=r.role_id
@@ -107,6 +115,8 @@ internal static class StaffWorkspace
         {
             ("GET", ["", "api", "v1", "inventory", "supplier-invoices" or "payment-requests" or "payments"]) => access.Fees,
             ("GET", ["", "api", "v1", "inventory", "supplier-invoices" or "payment-requests", var id]) => Id(id) && access.Fees,
+            ("GET", ["", "api", "v1", "inventory", "vendors" or "purchase-orders" or "goods-receipts"]) => access.Fees,
+            ("GET", ["", "api", "v1", "inventory", "purchase-orders" or "goods-receipts", var id]) => Id(id) && access.Fees,
             ("POST", ["", "api", "v1", "inventory", "supplier-invoices"]) => access.Create,
             ("POST", ["", "api", "v1", "inventory", "payment-requests"]) => access.RecordPayment,
             ("GET", ["", "api", "v1", "fee-accounting", "workflows"]) => access.Fees,

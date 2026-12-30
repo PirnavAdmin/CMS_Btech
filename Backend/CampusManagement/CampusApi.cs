@@ -194,7 +194,7 @@ public sealed class CampusService(BTech.MultiTenancy.ITenantConnectionFactory te
         if (campusId <= 0) throw new CampusProblem(400, "campusId must be positive.");
         var college = MyCollegeId();
         await using var c = await OpenAsync();
-        await using var tx = await c.BeginTransactionAsync();
+        // MySQL DDL commits implicitly, so finish setup before locking or moving records.
         await c.ExecuteAsync(new CommandDefinition(@"CREATE TABLE IF NOT EXISTS campus_existing_data_assignments (
             assignment_id BIGINT NOT NULL AUTO_INCREMENT,
             college_id BIGINT NOT NULL,
@@ -205,10 +205,14 @@ public sealed class CampusService(BTech.MultiTenancy.ITenantConnectionFactory te
             PRIMARY KEY (assignment_id),
             UNIQUE KEY uq_campus_existing_data_assignment_college (college_id),
             KEY ix_campus_existing_data_assignment_campus (college_id, campus_id)
-        )", transaction: tx));
-        var campusExists = await c.ExecuteScalarAsync<int>(new CommandDefinition("SELECT COUNT(*) FROM campuses WHERE college_id=@college AND campus_id=@campus AND status=1 AND deleted_at IS NULL", new { college, campus = campusId }, tx));
-        if (campusExists != 1) throw new CampusProblem(404, "The selected campus was not found in this college.");
-        var existing = await c.QuerySingleOrDefaultAsync<CampusAssignmentResult>(new CommandDefinition("SELECT college_id CollegeId,campus_id CampusId,rows_assigned RowsAssigned FROM campus_existing_data_assignments WHERE college_id=@college", new { college }, tx));
+        )"));
+        await using var tx = await c.BeginTransactionAsync();
+        // Lock the same rows for all targets, even before the first assignment exists.
+        var activeCampuses = await c.QueryAsync<long>(new CommandDefinition(
+            "SELECT campus_id FROM campuses WHERE college_id=@college AND status=1 AND deleted_at IS NULL ORDER BY campus_id FOR UPDATE",
+            new { college }, tx));
+        if (!activeCampuses.Contains(campusId)) throw new CampusProblem(404, "The selected campus was not found in this college.");
+        var existing = await c.QuerySingleOrDefaultAsync<CampusAssignmentResult>(new CommandDefinition("SELECT college_id CollegeId,campus_id CampusId,rows_assigned RowsAssigned FROM campus_existing_data_assignments WHERE college_id=@college FOR UPDATE", new { college }, tx));
         if (existing is not null) { existing.AlreadyAssigned = true; await tx.CommitAsync(); return existing; }
         var tables = (await c.QueryAsync<string>(new CommandDefinition(@"SELECT DISTINCT c.table_name
             FROM information_schema.columns c

@@ -204,6 +204,18 @@ describe('campus screens with institutional data',()=>{
     fireEvent.click(screen.getByRole('button', { name: 'Clear Filters' }))
     expect(screen.getByText('Checked-out Book')).toBeTruthy()
   })
+  it('shares same-college drives across creators and academic years', async () => {
+    const drives = [
+      { driveId: 1, collegeId: 1, academicYearId: 10, createdBy: 2, driveStatus: 'PUBLISHED' },
+      { driveId: 2, collegeId: 1, academicYearId: 11, createdBy: 92, driveStatus: 'DRAFT' },
+      { driveId: 3, collegeId: 2, academicYearId: 10, createdBy: 2, driveStatus: 'PUBLISHED' },
+    ]
+    transport.mockImplementation(url => Promise.resolve(response(urlPath(url) === '/api/v1/placements/drives' ? drives : [])))
+    const result = await api.loadPlacements({ collegeId: 1, academicYearId: 10 })
+    expect(result.drives.map(row => row.driveId)).toEqual([1, 2])
+    const [url] = transport.mock.calls.find(([path]) => urlPath(path) === '/api/v1/placements/drives')
+    expect(String(url)).not.toContain('academicYearId=')
+  })
   it('loads recruitment drives with server status and related company',async()=>{
     transport.mockImplementation(url=>Promise.resolve(response(urlPath(url)==='/api/v1/placements/companies'?[{companyId:2,collegeId:1,companyName:'Example Employer',status:'Active'}]:urlPath(url)==='/api/v1/placements/drives'?[{driveId:3,companyId:2,collegeId:1,academicYearId:10,driveName:'Graduate Drive',jobTitle:'Engineer',driveStartAt:'2026-11-05',driveStatus:'DRAFT'}]:[])))
     render(<MemoryRouter><PlacementWorkspace /></MemoryRouter>)

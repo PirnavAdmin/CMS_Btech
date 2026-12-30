@@ -27,7 +27,7 @@ const cachedStudentPhoto = () => {
   try { const key = studentPhotoCacheKey(); return key ? localStorage.getItem(key) || '' : '' }
   catch { return '' }
 }
-const DEFAULT_API_BASE_URL ='https://badly-creative-mary-stands.trycloudflare.com';
+const DEFAULT_API_BASE_URL = 'https://badly-creative-mary-stands.trycloudflare.com';
 // Results endpoints are optional until the institution's result service is integrated.
 export const RESULTS_API_ENABLED = String(import.meta.env.VITE_RESULTS_API_ENABLED || '').toLowerCase() === 'true'
 
@@ -626,6 +626,10 @@ const withQuery = (url, params = {}) => {
 }
 // Reuse authenticated transport in the campus and examination integrations.
 export { request as authenticatedRequest }
+export const studentPlacementsApi = {
+  overview: async () => dataResponse(await request(endpoint('/api/v1/student-portal/placements'))),
+  apply: async driveId => dataResponse(await request(endpoint(`/api/v1/student-portal/placements/drives/${requiredId(driveId, 'Drive ID')}/applications`), { method: 'POST' })),
+}
 export const platformLogoUrl = endpoint('/api/platform-branding/logo')
 export const platformLogoUpdated = 'platform-logo-updated'
 export const uploadPlatformLogo = async file => {

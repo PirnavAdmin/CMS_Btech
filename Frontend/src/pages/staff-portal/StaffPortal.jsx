@@ -20,6 +20,7 @@ import LibrarianPortal from '../librarian/LibrarianPortal.jsx'
 import LabAssistantOperations from './LabAssistantOperations.jsx'
 import { getStaffEmployeeIdentity, getStaffPortalNavigation, isAccountantStaff, isHodStaff, isLabStaff, isPlacementStaff } from './staffPortalConfig.js'
 import HodWorkspace from './HodWorkspace.jsx'
+import HodTeachingScreen, { HOD_TEACHING_KEYS } from './HodTeachingScreen.jsx'
 import PlacementCoordinatorPortal from './PlacementCoordinatorPortal.jsx'
 import { useScreenAccess } from '../../auth/ScreenAccess.jsx'
 import { isPortalPreview } from '../../auth/portalPreview.js'
@@ -39,6 +40,7 @@ import {
   SubjectCourseMappingScreen,
 } from './ExaminationDedicatedScreens.jsx'
 import ExaminationDashboard from './ExaminationDashboard.jsx'
+import { resolveExaminationWorkspace } from './ExaminationWorkspace.jsx'
 import { ExaminationCalendar, TimetableManagement } from './ExaminationScheduleScreens.jsx'
 import './examination-operations.css'
 import './hod-workspace.css'
@@ -141,12 +143,11 @@ function StaffPortalWorkspace({ screen, search = '' }) {
     const hodScreen = screen === 'profile' ? 'my-profile' : screen === 'attendance' ? 'my-attendance' : screen
     const currentNav = navigation.find(item => item.key === hodScreen) || navigation[0]
     return <StaffPortalLayout currentScreen={currentNav.key} title={currentNav.label} subtitle={currentNav.desc} navigation={navigation} roleLabelOverride="Head of Department" hideSidebarProfile flatNavigation>
-      {currentNav.key.startsWith('hod-') || currentNav.key === 'dashboard'
-        ? currentNav.key === 'hod-announcements' ? <StaffNotices liveOnly /> : <HodWorkspace key={currentNav.key} screen={currentNav.key} identity={identity} />
-        : currentNav.key === 'my-profile' ? <StaffProfile />
-          : currentNav.key === 'my-attendance' ? <StaffAttendance />
-            : currentNav.key === 'leave' ? <StaffLeave />
-              : currentNav.key === 'meetings-events' ? <StaffMeetings /> : <HodWorkspace identity={identity} />}
+      {HOD_TEACHING_KEYS.has(currentNav.key)
+        ? <HodTeachingScreen key={currentNav.key} screen={currentNav.key} />
+        : currentNav.key.startsWith('hod-') || currentNav.key === 'dashboard'
+          ? <HodWorkspace key={currentNav.key} screen={currentNav.key} identity={identity} />
+          : currentNav.key === 'my-profile' ? <StaffProfile /> : <HodWorkspace identity={identity} />}
     </StaffPortalLayout>
   }
 

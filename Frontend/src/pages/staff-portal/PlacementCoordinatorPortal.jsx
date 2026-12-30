@@ -7,6 +7,7 @@ import * as api from '../../services/scopedModulesService'
 import { placementLpaHint, placementMoney } from '../../utils/placementWorkflow'
 import PlacementWorkspace from '../campus/PlacementWorkspace.jsx'
 import PlacementTrainingResources from './PlacementTrainingResources.jsx'
+import PaginatedTableRows from './PaginatedTableRows.jsx'
 import './staff-leave.css'
 import './placement-coordinator.css'
 
@@ -244,7 +245,7 @@ function PlacementDashboardView({ identity }) {
         {upcomingInterviews.length === 0 ? (
           <p style={{ margin: 0, color: 'var(--text-muted, #64748b)' }}>No upcoming interviews scheduled.</p>
         ) : (
-          <div style={{ overflowX: 'auto' }}>
+          <PaginatedTableRows rows={upcomingInterviews} recordLabel="interviews"><div style={{ overflowX: 'auto' }}>
             <table className="sp-table pc-dashboard-table">
               <thead>
                 <tr>
@@ -267,7 +268,7 @@ function PlacementDashboardView({ identity }) {
                 ))}
               </tbody>
             </table>
-          </div>
+          </div></PaginatedTableRows>
         )}
       </section>
     </div>
@@ -388,7 +389,7 @@ function PlacementReportsView() {
         ) : active.rows.length === 0 ? (
           <p style={{ color: 'var(--text-muted, #64748b)' }}>No records found for this report view.</p>
         ) : (
-          <div className="pc-report-table-wrap">
+          <PaginatedTableRows rows={active.rows} recordLabel="report records"><div className="pc-report-table-wrap">
             <table className="sp-table pc-report-table">
               <thead>
                 <tr>
@@ -411,7 +412,7 @@ function PlacementReportsView() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </div></PaginatedTableRows>
         )}
       </section>
     </div>

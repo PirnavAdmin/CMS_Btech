@@ -39,7 +39,20 @@ const timeValue = (row, key, index) => {
 }
 const timeRange = row => `${timeValue(row, 'startTime', 0)} – ${timeValue(row, 'endTime', 1)}`
 const statusKey = row => String(row.status || '').trim().toLowerCase()
-const isCompleted = row => ['completed', 'complete', 'done'].includes(statusKey(row))
+const effectiveStatus = (row, date = collegeDate(), time = collegeTime()) => {
+  const key = statusKey(row)
+  if (['completed', 'complete', 'done', 'cancelled', 'canceled'].includes(key)) return row.status
+  if ((key.includes('schedul') || key === 'upcoming') && row.date) {
+    if (row.date < date) return 'Completed'
+    if (row.date === date) {
+      const endMatches = [...String(row.endTime || row.time || '').matchAll(/\b\d{1,2}:\d{2}/g)]
+      const end = endMatches.length ? endMatches[endMatches.length - 1][0].padStart(5, '0') : ''
+      if (end && end <= time) return 'Completed'
+    }
+  }
+  return row.status || ''
+}
+const isCompleted = row => ['completed', 'complete', 'done'].includes(String(effectiveStatus(row)).trim().toLowerCase())
 const isCancelled = row => ['cancelled', 'canceled'].includes(statusKey(row))
 const startsAtOrAfter = (row, date, time) => {
   if (!row.date) return false
@@ -48,8 +61,9 @@ const startsAtOrAfter = (row, date, time) => {
   return Boolean(start && start.padStart(5, '0') >= time)
 }
 const displayStatus = (row, date = collegeDate(), time = collegeTime()) => {
-  const key = statusKey(row)
-  if (isCompleted(row)) return { label: row.status, tone: 'completed' }
+  const currentStatus = effectiveStatus(row, date, time)
+  const key = String(currentStatus).trim().toLowerCase()
+  if (['completed', 'complete', 'done'].includes(key)) return { label: currentStatus, tone: 'completed' }
   if (isCancelled(row)) return { label: row.status, tone: 'cancelled' }
   if (key.includes('progress') || key === 'ongoing') return { label: row.status, tone: 'active' }
   if (key.includes('schedul') || key === 'upcoming') {
@@ -61,7 +75,7 @@ const displayStatus = (row, date = collegeDate(), time = collegeTime()) => {
       if (start && end && start <= time && end > time) return { label: 'In progress', tone: 'active' }
       if (start && start > time) return { label: 'Upcoming', tone: 'upcoming' }
     }
-    return { label: row.status, tone: 'neutral' }
+    return { label: currentStatus || row.status, tone: 'neutral' }
   }
   return { label: row.status || '—', tone: 'neutral' }
 }
@@ -142,7 +156,6 @@ export default function StaffDutyRoster({ employee }) {
   const laboratoryById = new Map(laboratories.map(lab => [String(lab.id), lab]))
   const days = Array.from({ length: 7 }, (_, index) => addDays(week, index))
   const dailyRows = rows.filter(row => row.date === date)
-  const hasCompletedStatus = rows.some(row => row.status !== undefined && row.status !== null && String(row.status).trim())
   const completedCount = rows.filter(isCompleted).length
   const upcomingCount = rows.filter(row => !isCompleted(row) && !isCancelled(row) && startsAtOrAfter(row, today, collegeTime())).length
   const todayCount = rows.filter(row => row.date === today).length
@@ -159,21 +172,21 @@ export default function StaffDutyRoster({ employee }) {
     { label: 'Total Duties', value: dataReady ? rows.length : '—', note: dataReady ? 'Published this week' : unavailableNote, Icon: FiGrid },
     { label: 'Upcoming Duties', value: dataReady ? upcomingCount : '—', note: dataReady ? 'Scheduled from today onward' : unavailableNote, Icon: FiClock, tone: 'amber' },
     { label: "Today's Duties", value: dataReady ? (week === mondayOf(today) ? todayCount : '—') : '—', note: dataReady ? (week === mondayOf(today) ? 'On the current college date' : 'Today is outside the selected week') : unavailableNote, Icon: FiCalendar, tone: 'blue' },
-    { label: 'Completed Duties', value: dataReady && hasCompletedStatus ? completedCount : '—', note: dataReady ? (hasCompletedStatus ? 'Based on published session status' : 'No completion status provided') : unavailableNote, Icon: FiCheckCircle, tone: 'green' },
+    { label: 'Completed Duties', value: dataReady ? completedCount : '—', note: dataReady ? 'Past scheduled duties and published completion status' : unavailableNote, Icon: FiCheckCircle, tone: 'green' },
   ]
 
   const locations = laboratories
     .filter(lab => lab.id !== undefined && lab.id !== null && lab.name)
     .map(lab => ({ id: String(lab.id), name: lab.name }))
     .sort((a, b) => a.name.localeCompare(b.name))
-  const statuses = [...new Set(rows.map(row => row.status).filter(Boolean))].sort((a, b) => a.localeCompare(b))
+  const statuses = [...new Set(rows.map(row => effectiveStatus(row)).filter(Boolean))].sort((a, b) => a.localeCompare(b))
   const locationName = row => row.lab || laboratoryById.get(String(row.classroomId))?.name || '—'
   const normalizedSearch = search.trim().toLowerCase()
   const matchesFilters = row => {
     const haystack = [row.subject, row.title, row.dutyTitle, row.batch, row.faculty, locationName(row)]
       .filter(Boolean).join(' ').toLowerCase()
     return (!normalizedSearch || haystack.includes(normalizedSearch))
-      && (!statusFilter || row.status === statusFilter)
+      && (!statusFilter || effectiveStatus(row) === statusFilter)
       && (!labFilter || String(row.classroomId) === labFilter)
   }
   const filteredRows = rows.filter(matchesFilters)

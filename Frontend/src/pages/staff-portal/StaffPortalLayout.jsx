@@ -9,8 +9,19 @@ import { BriefcaseBusiness, CalendarCheck, ChartNoAxesCombined, FileSearch, Grad
 import labEquipmentInventoryIcon from '../../assets/lab-equipment-inventory-icon.png'
 import labSafetyInspectionIcon from '../../assets/lab-safety-inspection-icon.png'
 import labMaintenanceRequestsIcon from '../../assets/lab-maintenance-requests-icon.png'
+import accountantDashboardIcon from '../../assets/accountant-sidebar/dashboard.png'
+import accountantStudentAccountsIcon from '../../assets/accountant-sidebar/student-accounts.png'
+import accountantStaffAccountsIcon from '../../assets/accountant-sidebar/staff-accounts.png'
+import accountantExpensesIcon from '../../assets/accountant-sidebar/expenses.png'
+import accountantCashbookIcon from '../../assets/accountant-sidebar/cashbook.png'
+import accountantReconciliationIcon from '../../assets/accountant-sidebar/reconciliation.png'
+import accountantTaxComplianceIcon from '../../assets/accountant-sidebar/tax-compliance.png'
+import accountantFinancialStatementsIcon from '../../assets/accountant-sidebar/financial-statements.png'
+import accountantFeeReportsIcon from '../../assets/accountant-sidebar/fee-reports.png'
+import accountantAttendanceLeaveIcon from '../../assets/accountant-sidebar/attendance-leave.png'
 import ModulePageTransition from '../../components/ModulePageTransition.jsx'
 import FacultySignOutDialog from '../../components/portals/FacultySignOutDialog.jsx'
+import HeaderNotifications from '../../components/HeaderNotifications.jsx'
 import { FiBell, FiBookOpen, FiCalendar, FiCheckSquare, FiChevronDown, FiChevronLeft, FiChevronRight, FiClock, FiFolder, FiGrid, FiLock, FiLogOut, FiMenu, FiSearch, FiUser, FiUsers, FiX, FiTool, FiPackage, FiShield, FiClipboard } from 'react-icons/fi'
 import '../../layouts/DashboardLayout.css'
 import '../../layouts/AccountMenu.css'
@@ -53,6 +64,18 @@ const accountantSidebarIcons = {
   payroll: IndianRupee,
   'staff-claims': BriefcaseBusiness,
 }
+const accountantSidebarIllustrations = {
+  dashboard: accountantDashboardIcon,
+  'student-accounts': accountantStudentAccountsIcon,
+  'staff-accounts': accountantStaffAccountsIcon,
+  expenses: accountantExpensesIcon,
+  cashbook: accountantCashbookIcon,
+  reconciliation: accountantReconciliationIcon,
+  'tax-compliance': accountantTaxComplianceIcon,
+  'financial-statements': accountantFinancialStatementsIcon,
+  'fee-reports': accountantFeeReportsIcon,
+  'attendance-leave': accountantAttendanceLeaveIcon,
+}
 const accountantSidebarOrder = [
   'dashboard', 'student-accounts', 'staff-accounts', 'expenses', 'cashbook',
   'reconciliation', 'tax-compliance', 'financial-statements', 'fee-reports', 'attendance-leave',
@@ -65,7 +88,7 @@ const accountantSidebarLabels = {
   reconciliation: 'Reconciliation',
   'tax-compliance': 'Tax Compliance',
   'fee-reports': 'Fee Reports',
-  'attendance-leave': 'Attendance Leave',
+  'attendance-leave': 'Attendance & Leave',
 }
 const accountantStudentScreens = new Set(['dashboard', 'student-accounts', 'fee-collection', 'pending-fees', 'payment-receipts', 'student-ledger', 'fee-structures', 'payment-plans', 'scholarships', 'refunds'])
 const accountantStaffScreens = new Set(['staff-accounts', 'payroll', 'staff-claims'])
@@ -122,6 +145,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
   const labAssistantWorkspace = navigation.some(item => item.iconEmoji) && !navigation.some(item => item.key === 'my-profile')
   const placementCoordinatorWorkspace = navigation.some(item => item.key.startsWith('placement-')) ||
     roleLabelOverride.toLowerCase().includes('placement coordinator')
+  const hodWorkspace = roleLabelOverride === 'Head of Department' || navigation.some(item => item.key.startsWith('hod-'))
   const authStorage = getAuthStorage()
   const sidebarDesignation = authStorage?.getItem('btech-user-designation')?.trim() || (placementCoordinatorWorkspace ? 'Placement Coordinator' : getUserRoleDisplayName())
   const [collegeInfo, setCollegeInfo] = useState({ collegeName: '', collegeLogo: '' })
@@ -252,7 +276,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
   return (
     <StaffCollegeContext.Provider value={collegeInfo}>
     <StaffFinanceModeContext.Provider value={accountantSection}>
-    <div className={`dashboard-layout portal-shell staff-portal-shell ${labAssistantWorkspace ? 'lab-assistant-shell' : ''} ${flatNavigation ? 'staff-portal-flat-navigation' : ''} ${hideSidebarProfile ? 'staff-portal-hide-sidebar-profile' : ''} ${collapsed ? 'sidebar-collapsed' : ''}`}>
+    <div className={`dashboard-layout portal-shell staff-portal-shell ${hodWorkspace ? 'staff-portal-shell--hod' : ''} ${labAssistantWorkspace ? 'lab-assistant-shell' : ''} ${flatNavigation ? 'staff-portal-flat-navigation' : ''} ${hideSidebarProfile ? 'staff-portal-hide-sidebar-profile' : ''} ${collapsed ? 'sidebar-collapsed' : ''}`}>
       {/* Mobile Backdrop Scrim */}
       <button
         type="button"
@@ -362,7 +386,9 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
             if (flatNavigation || accountantWorkspace) return <div className="staff-flat-nav-list" key={`flat-${sectionIndex}`}>{section.items.map(item => {
               const Icon = accountantWorkspace ? accountantSidebarIcons[item.key] || item.icon : item.icon
               const label = accountantSidebarLabels[item.key] || item.label
-              const navIcon = placementCoordinatorWorkspace
+              const navIcon = accountantWorkspace
+                ? <img className="reference-nav-icon accountant-sidebar-illustration" src={accountantSidebarIllustrations[item.key]} alt="" aria-hidden="true" />
+                : placementCoordinatorWorkspace
                 ? <NavigationIcon moduleId={placementNavigationIconModules[item.key] || item.key} />
                 : item.iconModule
                   ? <NavigationIcon moduleId={item.iconModule} icon={item.iconName} />
@@ -427,7 +453,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
             <input
               type="search"
               aria-label="Search modules"
-              placeholder="Search modules..."
+              placeholder="e.g. Search financial modules"
               value={query}
               onChange={e => setQuery(e.target.value)}
             />
@@ -455,23 +481,10 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
             )}
           </div>
 
-          {accountantWorkspace && !hideAccountantModeSwitch && <nav className="accountant-mode-switch" aria-label="Accountant workspace section">
-            <Link className={accountantSection === 'student' ? 'is-active' : ''} to="/staff-portal/dashboard" aria-current={accountantSection === 'student' ? 'page' : undefined}><GraduationCap aria-hidden="true" />Student</Link>
-            <Link className={accountantSection === 'staff' ? 'is-active' : ''} to="/staff-portal/staff-accounts" aria-current={accountantSection === 'staff' ? 'page' : undefined}><Users aria-hidden="true" />Staff</Link>
-          </nav>}
-
           {/* Top Bar Actions */}
           <div className="dashboard-header__actions">
             <div className="faculty-navbar-actions">
-              {/* Notification Bell */}
-              <Link
-                className={`faculty-navbar-icon ${currentScreen === 'notices' ? 'is-active' : ''}`}
-                to="/staff-portal/notices"
-                aria-label="Notices and Announcements"
-                title="Notices"
-              >
-                <FiBell aria-hidden="true" />
-              </Link>
+              <HeaderNotifications />
 
               {/* Dark-mode toggle */}
               <ThemeColorPicker />

@@ -136,7 +136,14 @@ export function createTeachingService({ request, getProfile, collegeId, getIdent
     async getFacultyIdentity(){const college=collegeId(),identity=getIdentity();const result=await resolveFacultyIdentity(college);if(!same(college,collegeId())||!same(identity,getIdentity()))throw new Error('Your faculty account changed. Reload attendance.');return result},
     async getSelfAttendanceIdentity() {
       const college = collegeId(), identity = getIdentity()
-      const profile = unwrap(await get('/api/v1/faculty-attendance/me/identity'))
+      let response
+      try {
+        response = await get('/api/v1/faculty-attendance/me/identity')
+      } catch (error) {
+        if (error?.status !== 403) throw error
+        response = await get('/api/v1/teaching-faculty/me/identity')
+      }
+      const profile = unwrap(response)
       if (!same(college, collegeId()) || !same(identity, getIdentity())) throw new Error('Your faculty account changed. Reload attendance.')
       if (!positive(profile?.facultyId) || !positive(college) || !same(profile.collegeId, college)) {
         throw new Error('Your login profile is not linked to an active faculty record in this college.')

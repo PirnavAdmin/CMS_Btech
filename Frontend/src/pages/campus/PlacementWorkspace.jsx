@@ -9,6 +9,7 @@ import TablePagination from '../../components/TablePagination'
 import ScopedModuleNotice from '../../components/ScopedModuleNotice'
 import { ProjectSelect } from '../../components/SearchableSelect'
 import { useAcademic } from '../../context/AcademicContext'
+import academicService from '../../services/academicService'
 import { API_BASE_URL, authenticatedRequest, blobRequest } from '../../api/apiEndpoints'
 import { useScreenAccess } from '../../auth/ScreenAccess'
 import useScopedModule from '../../services/useScopedModule'
@@ -396,7 +397,7 @@ function PlacementContent({ academic, embedded = false, initialTab = 'drives' })
           <TablePagination page={currentPage} totalPages={pages} onPageChange={setPage} />
         </footer>}
       </section>
-      {dialog?.mode === 'edit' && <PlacementEditor key={`${dialog.type}:${dialog.old?.id || 'new'}`} dialog={dialog} data={data} academic={academic} busy={state.saving} onSave={saveRecord}
+      {dialog?.mode === 'edit' && <PlacementEditor key={`${dialog.type}:${dialog.old?.id || 'new'}`} dialog={dialog} data={data} academic={academic} busy={state.saving} onSave={saveRecord} onRetry={() => reload().catch(() => {})}
         onAddCompany={canCreate && dialog.type === 'drive' ? form => setDialog({ mode: 'edit', type: 'company', form: {}, returnTo: { ...dialog, form, localDates: true } }) : undefined}
         onClose={() => setDialog(dialog.returnTo || null)} />}
       {dialog?.mode === 'view' && <PlacementDetails dialog={dialog} data={data} scope={scope} canEdit={canEdit} onEdit={() => openEdit(dialog.type, dialog.row)} onClose={() => setDialog(null)} />}
@@ -535,7 +536,7 @@ function Choice({ name, title, form, setForm, options, errors = {}, disabled, re
   </ProjectSelect></label>{errors[name] && <small className="placement-error" role="alert">{errors[name]}</small>}</div>
 }
 
-function PlacementEditor({ dialog, data, academic, busy, onSave, onClose, onAddCompany }) {
+function PlacementEditor({ dialog, data, academic, busy, onSave, onClose, onAddCompany, onRetry }) {
   const { type, old } = dialog
   const activeCompanies = data.companies.filter(row => row.status !== 'Inactive')
   const [form, setForm] = useState(() => {
@@ -629,8 +630,16 @@ function PlacementEditor({ dialog, data, academic, busy, onSave, onClose, onAddC
       <p className="placement-hint placement-full">{old ? 'Manage course, branch and academic criteria in Eligibility rules.' : 'The drive is saved as a draft. Configure eligibility rules next.'}</p>
     </>}
     {type === 'application' && <>
+      {(data.resourceErrors?.drives || data.resourceErrors?.students) && <div className="placement-hint placement-full" role="alert">
+        <strong>Some application choices could not be loaded.</strong>{' '}
+        {data.resourceErrors?.drives && <span>Drives: {data.resourceErrors.drives.message} </span>}
+        {data.resourceErrors?.students && <span>Students: {data.resourceErrors.students.message} </span>}
+        <button type="button" onClick={onRetry}>Retry loading choices</button>
+      </div>}
       {choice('driveId', 'Drive *', [...data.drives].sort((a, b) => Number(b.driveStatus === 'REGISTRATION_OPEN') - Number(a.driveStatus === 'REGISTRATION_OPEN')).map(row => ({ value: row.id, label: `${row.title} · ${row.role} · ${row.company || row.companyId} (${row.status || label(row.driveStatus)})` })), { required: true, disabled: Boolean(old), searchable: true })}
+      {!data.resourceErrors?.drives && !data.drives.length && <p className="placement-hint placement-full">No drives are available for the selected college and academic year.</p>}
       {choice('studentId', 'Student *', data.students.map(row => ({ value: String(row.studentId || row.id), label: `${row.fullName || row.studentName || row.name} · ${row.rollNumber || row.admissionNumber || row.studentCode || row.studentId}` })), { required: true, disabled: Boolean(old), searchable: true })}
+      {!data.resourceErrors?.students && !data.students.length && <p className="placement-hint placement-full">No active students were found for this college.</p>}
       <section className="placement-application-summary placement-full" aria-label="Application details">
         <div className="placement-application-summary__heading"><h3>Application details</h3><p>Details are filled from the selected student and drive.</p></div>
         <dl className="placement-details">
@@ -638,7 +647,7 @@ function PlacementEditor({ dialog, data, academic, busy, onSave, onClose, onAddC
             ['Student Name', student?.studentName || student?.fullName || student?.name],
             ['Roll / Registration No.', student?.rollNumber || student?.admissionNumber || student?.studentCode],
             ['Branch', branch?.branchName || branch?.name || student?.branchName],
-            ['Semester / Batch', [semester?.semesterName || semester?.name || (semesterId ? `Semester ${semesterId}` : ''), student?.graduationYear || student?.batchName || student?.admissionYear].filter(Boolean).join(' / ')],
+            ['Semester / Batch', [semester?.semesterName || semester?.name || (semesterId ? `Semester ${semesterId}` : ''), student?.graduationYear || student?.batchName || student?.admissionYear || student?.academicYearName].filter(Boolean).join(' / ')],
             ['Company', drive?.company],
             ['Job Role', drive?.role],
             ['Eligibility', form.driveId && form.studentId ? eligibilityText : 'Select a drive and student'],
@@ -749,12 +758,25 @@ const blankRule = {
 
 function EligibilityRules({ drive, data, academic, scope, run, canCreate, canEdit, canDelete, busy, onClose }) {
   const [editing, setEditing] = useState(null)
+  const [lookups, setLookups] = useState({ courses: academic.courses || [], branches: academic.branches || [], loading: false, error: '' })
   const [error, setError] = useState('')
   const [deleting, setDeleting] = useState(null)
   const [pending, setPending] = useState(false)
   const lock = useRef(false)
   const rules = data.rules.filter(row => String(row.driveId) === String(drive.id))
   const lookupError = data.relatedErrors?.[`rules-${drive.id}`]
+  useEffect(() => {
+    let active = true
+    setLookups(current => ({ ...current, loading: true, error: '' }))
+    Promise.all([academicService.getCourses({}, false), academicService.getBranches(null, false)])
+      .then(([courses, branches]) => {
+        if (active) setLookups({ courses: Array.isArray(courses) ? courses : [], branches: Array.isArray(branches) ? branches : [], loading: false, error: '' })
+      })
+      .catch(failure => {
+        if (active) setLookups(current => ({ ...current, loading: false, error: failure?.message || 'Course and branch options could not be loaded.' }))
+      })
+    return () => { active = false }
+  }, [academic.selectedCollegeId])
   const setForm = updater => setEditing(current => {
     const next = updater(current)
     return next.courseId !== current.courseId ? { ...next, branchId: '' } : next
@@ -802,8 +824,10 @@ function EligibilityRules({ drive, data, academic, scope, run, canCreate, canEdi
       {!editing && canCreate && <button onClick={() => { setError(''); setEditing({ ...blankRule }) }}><FiPlus /> Add Rule</button>}
       {editing && <form id="placement-rule-form" className="placement-form" onSubmit={save}><fieldset disabled={busy || pending}>
         {field('ruleName', 'Rule Name *', { required: true, maxLength: 150 })}
-        <Choice name="courseId" title="Eligible Course" form={editing} setForm={setForm} options={(academic.courses || []).map(row => ({ value: String(row.courseId || row.id), label: row.courseName || row.name }))} />
-        <Choice name="branchId" title="Eligible Branch" form={editing} setForm={setForm} options={formatBranchOptions((academic.branches || []).filter(row => !editing.courseId || String(row.courseId) === String(editing.courseId)), academic.courses)} />
+        <Choice name="courseId" title="Eligible Course" form={editing} setForm={setForm} disabled={lookups.loading} options={lookups.courses.map(row => ({ value: String(row.courseId || row.id), label: row.courseName || row.name || row.label })).filter(row => row.value && row.label)} />
+        <Choice name="branchId" title="Eligible Branch" form={editing} setForm={setForm} disabled={lookups.loading} options={formatBranchOptions(lookups.branches.filter(row => !editing.courseId || String(row.courseId ?? row.CourseId ?? '') === String(editing.courseId)), lookups.courses)} />
+        {lookups.error && <p role="alert" className="placement-error">{lookups.error}</p>}
+        {!lookups.loading && !lookups.error && !lookups.courses.length && <p className="placement-inline-hint">No courses are configured for this college.</p>}
         {field('graduationYear', 'Passing Year', { type: 'number', min: 1900, max: 9999, step: 1 })}
         {field('minCgpa', 'Minimum CGPA', { type: 'number', min: 0, max: 10, step: '.01' })}{field('minPercentage', 'Minimum Percentage', { type: 'number', min: 0, max: 100, step: '.01' })}
         {field('minTenthPercentage', 'Minimum Class 10 Percentage', { type: 'number', min: 0, max: 100, step: '.01' })}{field('minTwelfthPercentage', 'Minimum Class 12 Percentage', { type: 'number', min: 0, max: 100, step: '.01' })}
