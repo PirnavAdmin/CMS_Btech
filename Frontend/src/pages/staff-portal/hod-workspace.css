@@ -118,6 +118,19 @@
 .hod-elective-workflow .hod-form-success{background:var(--success-soft);color:var(--success)}
 @media(max-width:1000px){.hod-elective-form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.hod-elective-counts{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.hod-elective-workflow{padding:12px}.hod-elective-flow-head{flex-direction:column}.hod-elective-form-grid,.hod-elective-summary{grid-template-columns:1fr}.hod-elective-summary>div,.hod-elective-summary>div:nth-child(odd),.hod-elective-summary>div:nth-last-child(-n+2){grid-template-columns:minmax(100px,.65fr) minmax(0,1.35fr);border-right:0;border-bottom:1px solid var(--border)}.hod-elective-summary>div:last-child{border-bottom:0}.hod-elective-review-state{grid-template-columns:32px minmax(0,1fr)}.hod-elective-review-state>.hod-secondary,.hod-elective-review-state>.hod-status{grid-column:2;justify-self:start}.hod-elective-actions{align-items:stretch}.hod-elective-actions>*{flex:1 1 100%}.hod-elective-step-nav{flex-wrap:nowrap}}
+
+.hod-inventory-wrap{display:grid;gap:8px;min-width:0}
+.hod-inventory-eyebrow{margin:2px 0 -4px}
+.hod-inventory-wrap .emp-inv__head{flex-wrap:nowrap;align-items:flex-end;justify-content:space-between;gap:16px;padding-bottom:12px;border-bottom:1px solid var(--border)}
+.hod-inventory-wrap .emp-inv__head>div:first-child{flex:1 1 auto;min-width:0}
+.hod-inventory-wrap .emp-inv__head-actions{flex:0 0 auto;white-space:nowrap}
+@media(max-width:760px){.hod-inventory-wrap .emp-inv__head{flex-wrap:wrap;align-items:flex-start}}
+.hod-inventory-wrap .emp-inv__head h1{font-size:clamp(24px,2.2vw,30px);font-weight:760;letter-spacing:-.03em}
+.hod-inventory-wrap .emp-inv__head p{font-size:13px;color:var(--text-secondary)}
+.hod-inventory-wrap .emp-inv__kpi{border-radius:10px}
+.hod-inventory-wrap .emp-inv__card{border-radius:10px}
+.hod-inventory-wrap .emp-inv__btn{border-radius:10px;font-weight:700}
+.hod-inventory-wrap .emp-inv__tab.is-active{color:var(--text-on-dark,#fff)}
 .hod-page{gap:12px}
 .hod-card{padding:14px}
 .hod-grid{gap:10px}

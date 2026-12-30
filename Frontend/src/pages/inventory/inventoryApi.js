@@ -1,6 +1,6 @@
 import { API_BASE_URL, authenticatedRequest } from '../../api/apiEndpoints.js'
 import { selectedCollegeId } from '../../utils/collegeScope.js'
-import { getCampusSelection } from '../../utils/campusSelection.js'
+import { getCampusModeActive, getCampusSelection, saveCampusSelection } from '../../utils/campusSelection.js'
 
 const base = `${API_BASE_URL}/api/v1/inventory`
 const endpoint = (path, query = {}) => {
@@ -9,10 +9,33 @@ const endpoint = (path, query = {}) => {
 }
 // The college-wide backend rejects campus headers even when the picker has a selection.
 const campusRequired = new Set()
+const pendingCampusLookup = new Map()
+const resolveCampusId = collegeId => {
+  if (!collegeId) return Promise.resolve('')
+  const existing = pendingCampusLookup.get(collegeId)
+  if (existing) return existing
+  const lookup = authenticatedRequest(`${API_BASE_URL}/api/v1/campus-workspace/campuses?collegeId=${encodeURIComponent(collegeId)}`, { method: 'GET' })
+    .then(result => {
+      const payload = result?.data ?? result
+      const items = Array.isArray(payload) ? payload : []
+      const active = items.find(c => c?.isMainCampus === true) || items[0]
+      const campusId = String(active?.campusId ?? active?.CampusId ?? active?.id ?? '')
+      if (campusId && collegeId === selectedCollegeId()) saveCampusSelection(collegeId, campusId)
+      return campusId
+    })
+    .catch(() => '')
+    .finally(() => pendingCampusLookup.delete(collegeId))
+  pendingCampusLookup.set(collegeId, lookup)
+  return lookup
+}
 const request = async (path, method = 'GET', body, query) => {
   const collegeId = selectedCollegeId()
-  const selected = getCampusSelection(collegeId)
-  const scoped = import.meta.env.VITE_CAMPUS_WORKSPACE_ENABLED === 'true' || campusRequired.has(collegeId)
+  let selected = getCampusSelection(collegeId)
+  const modeActive = getCampusModeActive(collegeId)
+  if (!selected && (modeActive || import.meta.env.VITE_CAMPUS_WORKSPACE_ENABLED === 'true' || campusRequired.has(collegeId))) {
+    selected = await resolveCampusId(collegeId)
+  }
+  const scoped = modeActive || import.meta.env.VITE_CAMPUS_WORKSPACE_ENABLED === 'true' || campusRequired.has(collegeId)
   const send = async campusId => {
     const options = {
       method,
@@ -36,10 +59,11 @@ const request = async (path, method = 'GET', body, query) => {
   try {
     return await send(scoped ? selected : '')
   } catch (error) {
-    if (error.status === 400 && error.code === 'CAMPUS_REQUIRED' && !scoped && selected &&
-        method === 'GET' && collegeId === selectedCollegeId() && selected === getCampusSelection(collegeId)) {
+    if (error.status === 400 && error.code === 'CAMPUS_REQUIRED' &&
+        method === 'GET' && collegeId === selectedCollegeId()) {
       campusRequired.add(collegeId)
-      return send(selected)
+      const fallbackCampus = selected || await resolveCampusId(collegeId)
+      if (fallbackCampus) return send(fallbackCampus)
     }
     if (error.code === 'CAMPUS_WORKSPACE_DISABLED') campusRequired.delete(collegeId)
     throw error
