@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { FiArrowLeft, FiArrowRight, FiAward, FiBookOpen, FiBriefcase, FiCalendar, FiCheckCircle, FiChevronRight, FiClock, FiCode, FiDownload, FiExternalLink, FiFileText, FiPlay, FiMonitor, FiTarget, FiUsers, FiX } from 'react-icons/fi'
+import { FiArrowLeft, FiArrowRight, FiAward, FiBookOpen, FiCalendar, FiCheckCircle, FiChevronRight, FiClock, FiCode, FiDownload, FiExternalLink, FiFileText, FiPlay, FiMonitor, FiTarget, FiUsers, FiX } from 'react-icons/fi'
 import { getAuthStorage } from '../../auth/auth.js'
 import { placementTrainingResourcesApi } from '../../api/apiEndpoints.js'
-import StudentPlacements from './StudentPlacements.jsx'
 import './student-placement-training.css'
 
 const tabs = [
-  ['drives', 'Company Drives', FiBriefcase], ['materials', 'Question Papers & Materials', FiFileText],
+  ['materials', 'Question Papers & Materials', FiFileText],
   ['aptitude', 'Aptitude Preparation', FiMonitor], ['technical', 'Technical Interview Preparation', FiCode], ['mock', 'Mock Interviews', FiUsers],
 ]
 const topics = [
