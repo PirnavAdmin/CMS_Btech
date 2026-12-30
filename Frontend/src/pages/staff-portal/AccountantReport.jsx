@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { accountantApi } from './accountantApi.js'
+import Pagination from '../../components/common/Pagination.jsx'
 
 const money = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' })
 const timestamp = value => value?.replace('T', ' ').slice(0, 19)
@@ -50,11 +51,8 @@ export default function AccountantReport({ report }) {
           {Object.keys(fields).map(field => <td key={field}>{display(field, row[field])}</td>)}
         </tr>)}</tbody>
       </table></div>}
-    <div className="acct-actions">
-      <button type="button" className="acct-button acct-button--secondary" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</button>
-      {data && <span>Page {page} · {data.totalCount} records</span>}
-      <button type="button" className="acct-button acct-button--secondary" disabled={!data || page >= data.totalPages} onClick={() => setPage(page + 1)}>Next</button>
-      <button type="button" className="acct-button acct-button--secondary" onClick={() => setRefresh(refresh + 1)}>Refresh register</button>
-    </div>
+    {data && <Pagination currentPage={page} totalPages={data.totalPages} pageSize={25} onPageChange={setPage}
+      recordCount={data.totalCount} firstRecord={(page - 1) * 25 + 1} lastRecord={Math.min(page * 25, data.totalCount)} />}
+    <div className="acct-actions"><button type="button" className="acct-button acct-button--secondary" onClick={() => setRefresh(refresh + 1)}>Refresh register</button></div>
   </>
 }

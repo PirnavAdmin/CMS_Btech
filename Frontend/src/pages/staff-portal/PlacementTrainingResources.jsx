@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { FiBookOpen, FiCheck, FiEdit2, FiExternalLink, FiFileText, FiPlus, FiRefreshCw, FiSearch, FiTrash2, FiUpload, FiX } from 'react-icons/fi'
 import { placementTrainingResourcesApi } from '../../api/apiEndpoints.js'
+import PaginatedTableRows from './PaginatedTableRows.jsx'
 import * as placementApi from '../../services/scopedModulesService.js'
 import { useAcademic } from '../../context/AcademicContext.jsx'
 import { useScreenAccess } from '../../auth/ScreenAccess.jsx'
@@ -156,6 +157,7 @@ export default function PlacementTrainingResources() {
     </section>
 
     <section className="ptr-admin__table-wrap" aria-label="Training resources">
+      <PaginatedTableRows rows={resources} recordLabel="resources">
       <table><thead><tr><th>Title</th><th>Company / Drive</th><th>Type</th><th>Visibility</th><th>Content</th><th>Status</th><th>Actions</th></tr></thead>
         <tbody>{resources.map(row => <tr key={row.resourceId}>
           <td><strong>{row.title}</strong>{row.jobRole && <small>{row.jobRole}</small>}</td>
@@ -170,10 +172,11 @@ export default function PlacementTrainingResources() {
             {canDelete && <button type="button" className="pc-button ptr-admin__delete" onClick={() => runAction(row, 'delete')} aria-label={`Delete ${row.title}`}><FiTrash2 /></button>}
           </td>
         </tr>)}
-        {!loading && !error && resources.length === 0 && <tr><td colSpan="7" className="ptr-admin__empty"><FiBookOpen /><strong>No resources yet</strong><span>Add a company resource or change the filters.</span></td></tr>}
-        {loading && <tr><td colSpan="7" className="ptr-admin__empty">Loading training resources…</td></tr>}
+        {!loading && !error && resources.length === 0 && <tr data-pagination-empty><td colSpan="7" className="ptr-admin__empty"><FiBookOpen /><strong>No resources yet</strong><span>Add a company resource or change the filters.</span></td></tr>}
+        {loading && <tr data-pagination-empty><td colSpan="7" className="ptr-admin__empty">Loading training resources…</td></tr>}
         </tbody>
       </table>
+      </PaginatedTableRows>
     </section>
 
     {form && <div className="ptr-admin__overlay" role="presentation" onClick={() => !saving && setForm(null)}><section className="ptr-admin__dialog" role="dialog" aria-modal="true" aria-labelledby="ptr-admin-form-title" onClick={event => event.stopPropagation()}>
