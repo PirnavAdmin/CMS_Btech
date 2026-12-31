@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
+  FiBarChart2,
   FiCalendar,
   FiCheckCircle,
   FiCreditCard,
+  FiDownload,
   FiEdit2,
   FiMapPin,
   FiNavigation,
   FiPlus,
+  FiPrinter,
   FiRefreshCw,
   FiSearch,
   FiTool,
@@ -32,11 +35,25 @@ const TABS = [
   { id: 'students', label: 'Student Pass & Fees', icon: FiUsers },
   { id: 'trips', label: 'Daily Trips & Attendance', icon: FiCalendar },
   { id: 'maintenance', label: 'Maintenance Logs', icon: FiTool },
+  { id: 'reports', label: 'Reports & Fleet Alerts', icon: FiBarChart2 },
 ]
 
 const money = value => `₹${Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
 const dateInput = value => (value ? String(value).slice(0, 10) : '')
 const displayDate = value => (value ? new Date(value).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—')
+const downloadCsv = (filename, headers, rows) => {
+  const escape = val => `"${String(val ?? '').replaceAll('"', '""')}"`
+  const csv = [headers.map(escape).join(','), ...rows.map(row => row.map(escape).join(','))].join('\r\n')
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  URL.revokeObjectURL(url)
+}
 
 export default function TransportManagement() {
   const { selectedCollegeId, selectedAcademicYearId } = useAcademic()
@@ -943,6 +960,141 @@ export default function TransportManagement() {
               </div>
             )}
           </div>
+        )}
+
+        {activeTab === 'reports' && (
+          <>
+            <div className="tm-kpi-grid">
+              <div className="tm-kpi-card"><span className="tm-kpi-label">Total Fee Billed</span><span className="tm-kpi-value">{money(dashboard?.totalFeeAmount)}</span></div>
+              <div className="tm-kpi-card"><span className="tm-kpi-label">Fee Collected</span><span className="tm-kpi-value">{money(dashboard?.paidFeeAmount)}</span></div>
+              <div className="tm-kpi-card"><span className="tm-kpi-label">Fee Pending</span><span className="tm-kpi-value">{money(dashboard?.pendingFeeAmount)}</span></div>
+              <div className="tm-kpi-card">
+                <span className="tm-kpi-label">Maintenance Spend</span>
+                <span className="tm-kpi-value">{money(maintenances.reduce((sum, m) => sum + Number(m.cost || 0), 0))}</span>
+              </div>
+            </div>
+
+            <div className="tm-split">
+              <div className="tm-card">
+                <div className="tm-toolbar">
+                  <h3 style={{ margin: 0 }}>Vehicle Occupancy Report</h3>
+                  <div className="tm-actions">
+                    <button
+                      type="button"
+                      className="tm-btn"
+                      onClick={() => downloadCsv(
+                        'transport-occupancy-report.csv',
+                        ['Vehicle', 'Route', 'Driver', 'Attendant', 'Occupied', 'Capacity', 'Occupancy %'],
+                        vehicleAssignments.map(a => [
+                          a.vehicleNumber,
+                          `${a.routeNumber} - ${a.routeName}`,
+                          a.driverName,
+                          a.attendantName || '',
+                          a.occupiedSeats,
+                          a.capacity,
+                          a.capacity > 0 ? `${Math.round((a.occupiedSeats / a.capacity) * 100)}%` : '0%',
+                        ])
+                      )}
+                    >
+                      <FiDownload /> Occupancy CSV
+                    </button>
+                    <button type="button" className="tm-btn primary" onClick={() => window.print()}>
+                      <FiPrinter /> Print / Save PDF
+                    </button>
+                  </div>
+                </div>
+                {vehicleAssignments.length === 0 ? (
+                  <EmptyState title="No occupancy data" description="Assign vehicles to routes to view seat utilization." />
+                ) : (
+                  <div className="tm-table-wrap">
+                    <table className="tm-table">
+                      <thead>
+                        <tr>
+                          <th>Vehicle</th>
+                          <th>Route</th>
+                          <th>Seats</th>
+                          <th>Occupancy %</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {vehicleAssignments.map(a => {
+                          const pct = a.capacity > 0 ? Math.round((a.occupiedSeats / a.capacity) * 100) : 0
+                          return (
+                            <tr key={a.assignmentId}>
+                              <td><strong>{a.vehicleNumber}</strong></td>
+                              <td>{a.routeNumber} — {a.routeName}</td>
+                              <td>{a.occupiedSeats} / {a.capacity}</td>
+                              <td><span className={`tm-badge ${pct >= 90 ? 'warn' : ''}`}>{pct}%</span></td>
+                            </tr>
+                          )
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+
+              <div className="tm-card">
+                <div className="tm-toolbar">
+                  <h3 style={{ margin: 0 }}>Fleet GPS &amp; Compliance Alerts</h3>
+                  <button
+                    type="button"
+                    className="tm-btn"
+                    onClick={() => downloadCsv(
+                      'transport-cost-maintenance-report.csv',
+                      ['Vehicle', 'Service Type', 'Service Date', 'Cost', 'Vendor', 'Next Due', 'Status'],
+                      maintenances.map(m => [
+                        m.vehicleNumber,
+                        m.serviceType,
+                        dateInput(m.serviceDate),
+                        m.cost,
+                        m.vendorCenter || '',
+                        dateInput(m.nextServiceDue),
+                        m.isActive ? 'Open' : 'Closed',
+                      ])
+                    )}
+                  >
+                    <FiDownload /> Cost CSV
+                  </button>
+                </div>
+                {vehicles.length === 0 ? (
+                  <EmptyState title="No fleet vehicles" description="Add vehicles to monitor GPS device IDs and compliance expiry dates." />
+                ) : (
+                  <div className="tm-table-wrap">
+                    <table className="tm-table">
+                      <thead>
+                        <tr>
+                          <th>Vehicle</th>
+                          <th>GPS Device</th>
+                          <th>Insurance / Fitness</th>
+                          <th>Latest Trip</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {vehicles.map(v => {
+                          const latestTrip = trips.find(t => t.vehicleId === v.vehicleId)
+                          return (
+                            <tr key={v.vehicleId}>
+                              <td><strong>{v.vehicleNumber}</strong></td>
+                              <td>{v.gpsDeviceId || 'Not Linked'}</td>
+                              <td>{displayDate(v.insuranceExpiry)} / {displayDate(v.fitnessExpiry)}</td>
+                              <td>
+                                {latestTrip ? (
+                                  <span className={`tm-badge ${latestTrip.status === 'Completed' ? '' : 'warn'}`}>
+                                    {latestTrip.status} ({displayDate(latestTrip.tripDate)})
+                                  </span>
+                                ) : 'No Trips'}
+                              </td>
+                            </tr>
+                          )
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </div>
+          </>
         )}
       </div>
 
