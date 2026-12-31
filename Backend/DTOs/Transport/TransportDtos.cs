@@ -306,6 +306,8 @@ public sealed class StudentTransportDetailsDto
     public decimal TotalFee { get; set; }
     public decimal PaidFee { get; set; }
     public decimal DueFee { get; set; }
+    public TransportGpsDto? LatestGps { get; set; }
+    public List<TransportNotificationDto> Notifications { get; set; } = new();
 }
 
 public sealed class TransportTripDto
@@ -417,4 +419,43 @@ public sealed class StaffTransportDutyDto
     public List<TransportVehicleAssignmentDto> Assignments { get; set; } = new();
     public List<TransportPickupPointDto> PickupPoints { get; set; } = new();
     public List<TransportTripDto> Trips { get; set; } = new();
+}
+
+public sealed class TransportGpsPingRequest
+{
+    public long VehicleId { get; set; }
+    public long? TripId { get; set; }
+    public decimal Latitude { get; set; }
+    public decimal Longitude { get; set; }
+    public decimal SpeedKmh { get; set; }
+    public string? LocationLabel { get; set; }
+}
+
+public sealed class TransportGpsDto
+{
+    public long GpsLogId { get; set; }
+    public long VehicleId { get; set; }
+    public string? VehicleNumber { get; set; }
+    public string? GpsDeviceId { get; set; }
+    public long? TripId { get; set; }
+    public string? RouteNumber { get; set; }
+    public string? RouteName { get; set; }
+    public string? DriverName { get; set; }
+    public decimal Latitude { get; set; }
+    public decimal Longitude { get; set; }
+    public decimal SpeedKmh { get; set; }
+    public string? LocationLabel { get; set; }
+    public DateTime RecordedAt { get; set; }
+}
+
+public sealed class TransportNotificationDto
+{
+    public long NotificationId { get; set; }
+    public long? StudentId { get; set; }
+    public long? TripId { get; set; }
+    public string Title { get; set; } = "";
+    public string Message { get; set; } = "";
+    public string EventType { get; set; } = "TRIP_UPDATE";
+    public bool IsRead { get; set; }
+    public DateTime CreatedAt { get; set; }
 }

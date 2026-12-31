@@ -1225,6 +1225,7 @@ app.UseMiddleware<CampusWorkspaceMiddleware>();
 
 app.MapControllers();
 app.MapHub<CollegeManagement.API.Hubs.NotificationHub>("/hubs/canteen");
+app.MapHub<BTech.Hubs.TransportHub>("/hubs/transport");
 
 
 // ============================================================

@@ -3071,4 +3071,10 @@ export const transportApi = {
     dataResponse(await jsonRequest(withQuery(endpoint(`/api/v1/transport/maintenances/${encodeURIComponent(maintenanceId)}`), { collegeId }), 'PUT', payload)),
   deleteMaintenance: async (maintenanceId, collegeId) =>
     dataResponse(await request(withQuery(endpoint(`/api/v1/transport/maintenances/${encodeURIComponent(maintenanceId)}`), { collegeId }), { method: 'DELETE' })),
+  sendGpsPing: async (payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint('/api/v1/transport/gps/ping'), { collegeId }), 'POST', payload)),
+  getLiveGps: async (collegeId) =>
+    listData(await request(withQuery(endpoint('/api/v1/transport/gps/live'), { collegeId }))),
+  getNotifications: async (collegeId) =>
+    listData(await request(withQuery(endpoint('/api/v1/transport/notifications'), { collegeId }))),
 }

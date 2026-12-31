@@ -80,9 +80,51 @@ export default function StaffTransportDuty() {
             {duty.driverProfile ? `License: ${duty.driverProfile.licenseNo || 'Pending'}` : 'Bus Attendant'}
           </small>
         </div>
-        <button type="button" className="tm-btn" onClick={loadDuty}>
-          <FiRefreshCw /> Refresh
-        </button>
+        <div className="tm-actions">
+          {assignments[0]?.vehicleId && (
+            <button
+              type="button"
+              className="tm-btn primary"
+              disabled={saving}
+              onClick={() => {
+                const vehicleId = assignments[0].vehicleId
+                const activeTripId = trips.find(t => t.status === 'In Progress')?.tripId || trips[0]?.tripId || null
+                const postPing = async (lat, lng) => {
+                  setSaving(true); setError(''); setNotice('')
+                  try {
+                    await transportApi.sendGpsPing({
+                      vehicleId,
+                      tripId: activeTripId,
+                      latitude: lat,
+                      longitude: lng,
+                      speedKmh: 35,
+                      locationLabel: `${assignments[0].vehicleNumber} · ${assignments[0].routeNumber}`,
+                    })
+                    setNotice('Live GPS location shared with campus & students.')
+                  } catch (err) {
+                    setError(err?.message || 'Unable to send GPS location.')
+                  } finally {
+                    setSaving(false)
+                  }
+                }
+                if (navigator.geolocation) {
+                  navigator.geolocation.getCurrentPosition(
+                    pos => postPing(pos.coords.latitude, pos.coords.longitude),
+                    () => postPing(14.6819, 77.6006),
+                    { timeout: 3000 }
+                  )
+                } else {
+                  postPing(14.6819, 77.6006)
+                }
+              }}
+            >
+              <FiMapPin /> Share Live GPS
+            </button>
+          )}
+          <button type="button" className="tm-btn" onClick={loadDuty}>
+            <FiRefreshCw /> Refresh
+          </button>
+        </div>
       </div>
 
       {error && <div className="tm-banner error">{error}</div>}

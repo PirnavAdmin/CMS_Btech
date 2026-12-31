@@ -913,11 +913,14 @@ public sealed class ModulePermissionMiddleware
         if (HttpMethods.IsGet(method))
         {
             return normalized.Equals("/api/v1/transport/staff/my-duty", StringComparison.OrdinalIgnoreCase)
+                || normalized.Equals("/api/v1/transport/gps/live", StringComparison.OrdinalIgnoreCase)
+                || normalized.Equals("/api/v1/transport/notifications", StringComparison.OrdinalIgnoreCase)
                 || System.Text.RegularExpressions.Regex.IsMatch(normalized, @"^/api/v1/transport/trips/\d+/attendance$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         }
         if (HttpMethods.IsPost(method))
         {
-            return System.Text.RegularExpressions.Regex.IsMatch(normalized, @"^/api/v1/transport/trips/\d+/attendance$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            return normalized.Equals("/api/v1/transport/gps/ping", StringComparison.OrdinalIgnoreCase)
+                || System.Text.RegularExpressions.Regex.IsMatch(normalized, @"^/api/v1/transport/trips/\d+/attendance$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         }
         if (HttpMethods.IsPut(method))
         {

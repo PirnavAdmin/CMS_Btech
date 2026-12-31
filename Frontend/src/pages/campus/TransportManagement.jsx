@@ -24,6 +24,7 @@ import PageHeader from '../../components/PageHeader'
 import EmptyState from '../../components/EmptyState'
 import { useAcademic } from '../../context/AcademicContext'
 import { transportApi } from '../../api/apiEndpoints'
+import { openStreetMapEmbedUrl, subscribeTransportHub } from '../../utils/transportRealtime'
 import './TransportManagement.css'
 
 const TABS = [
@@ -88,6 +89,9 @@ export default function TransportManagement() {
   const [selectedTripId, setSelectedTripId] = useState(null)
   const [tripAttendance, setTripAttendance] = useState([])
   const [maintenances, setMaintenances] = useState([])
+  const [liveGps, setLiveGps] = useState([])
+  const [notifications, setNotifications] = useState([])
+  const [selectedGpsVehicleId, setSelectedGpsVehicleId] = useState(null)
 
   // Modals
   const [modalError, setModalError] = useState('')
@@ -119,6 +123,8 @@ export default function TransportManagement() {
         studentRows,
         tripRows,
         maintRows,
+        gpsRows,
+        notifRows,
       ] = await Promise.all([
         transportApi.getDashboard(selectedCollegeId),
         transportApi.getRoutes(selectedCollegeId),
@@ -132,6 +138,8 @@ export default function TransportManagement() {
         transportApi.getStudentCandidates(selectedCollegeId),
         transportApi.getTrips(selectedCollegeId),
         transportApi.getMaintenances(selectedCollegeId),
+        transportApi.getLiveGps(selectedCollegeId).catch(() => []),
+        transportApi.getNotifications(selectedCollegeId).catch(() => []),
       ])
       setDashboard(dash)
       setRoutes(routeRows)
@@ -145,6 +153,11 @@ export default function TransportManagement() {
       setStudentCandidates(studentRows)
       setTrips(tripRows)
       setMaintenances(maintRows)
+      setLiveGps(gpsRows)
+      setNotifications(notifRows)
+      if (gpsRows.length > 0) {
+        setSelectedGpsVehicleId(prev => (gpsRows.some(g => g.vehicleId === prev) ? prev : gpsRows[0].vehicleId))
+      }
       if (tripRows.length > 0) {
         setSelectedTripId(prev => (tripRows.some(t => t.tripId === prev) ? prev : tripRows[0].tripId))
       } else {
@@ -165,6 +178,19 @@ export default function TransportManagement() {
   useEffect(() => {
     loadAll()
   }, [loadAll])
+
+  useEffect(() => {
+    return subscribeTransportHub({
+      collegeId: selectedCollegeId,
+      onLocation: ping => {
+        setLiveGps(prev => [ping, ...prev.filter(g => g.vehicleId !== ping.vehicleId)])
+        setSelectedGpsVehicleId(prev => prev || ping.vehicleId)
+      },
+      onNotification: notif => {
+        setNotifications(prev => [notif, ...prev].slice(0, 30))
+      },
+    })
+  }, [selectedCollegeId])
 
   const loadStops = useCallback(async (routeId) => {
     if (!routeId) { setPickupPoints([]); return }
@@ -1095,6 +1121,104 @@ export default function TransportManagement() {
                             </tr>
                           )
                         })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="tm-split">
+              <div className="tm-card">
+                <div className="tm-toolbar">
+                  <h3 style={{ margin: 0 }}>Live GPS Map (OpenStreetMap + SignalR)</h3>
+                  {vehicles.length > 0 && (
+                    <button
+                      type="button"
+                      className="tm-btn primary"
+                      disabled={saving}
+                      onClick={() => {
+                        const targetVehicle = vehicles.find(v => v.vehicleId === selectedGpsVehicleId) || vehicles[0]
+                        const activeTrip = trips.find(t => t.vehicleId === targetVehicle.vehicleId)
+                        const sendPing = (lat, lng) => runAction(
+                          () => transportApi.sendGpsPing({
+                            vehicleId: targetVehicle.vehicleId,
+                            tripId: activeTrip?.tripId || null,
+                            latitude: lat,
+                            longitude: lng,
+                            speedKmh: 38.5,
+                            locationLabel: `${targetVehicle.vehicleNumber} Live Ping`,
+                          }, selectedCollegeId),
+                          `Live GPS ping recorded for ${targetVehicle.vehicleNumber}.`
+                        )
+                        if (navigator.geolocation) {
+                          navigator.geolocation.getCurrentPosition(
+                            pos => sendPing(pos.coords.latitude, pos.coords.longitude),
+                            () => sendPing(14.6819, 77.6006),
+                            { timeout: 3000 }
+                          )
+                        } else {
+                          sendPing(14.6819, 77.6006)
+                        }
+                      }}
+                    >
+                      <FiMapPin /> Send Live GPS Ping
+                    </button>
+                  )}
+                </div>
+                {liveGps.length === 0 ? (
+                  <EmptyState title="No GPS pings yet" description="Click 'Send Live GPS Ping' or let the driver share live location from Transport Duty." />
+                ) : (() => {
+                  const activeGps = liveGps.find(g => g.vehicleId === selectedGpsVehicleId) || liveGps[0]
+                  const mapUrl = openStreetMapEmbedUrl(activeGps.latitude, activeGps.longitude)
+                  return (
+                    <>
+                      <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                        <select value={activeGps.vehicleId} onChange={e => setSelectedGpsVehicleId(Number(e.target.value))}>
+                          {liveGps.map(g => (
+                            <option key={g.vehicleId} value={g.vehicleId}>{g.vehicleNumber} — {g.locationLabel || 'Live'}</option>
+                          ))}
+                        </select>
+                        <small style={{ color: '#475569' }}>
+                          Lat: {Number(activeGps.latitude).toFixed(5)}, Lng: {Number(activeGps.longitude).toFixed(5)} · {activeGps.speedKmh} km/h
+                        </small>
+                      </div>
+                      {mapUrl && (
+                        <iframe
+                          title="Live Bus GPS Map"
+                          src={mapUrl}
+                          style={{ width: '100%', height: '260px', border: '1px solid #e2e8f0', borderRadius: '0.65rem' }}
+                        />
+                      )}
+                    </>
+                  )
+                })()}
+              </div>
+
+              <div className="tm-card">
+                <div className="tm-toolbar">
+                  <h3 style={{ margin: 0 }}>Real-Time SignalR Transport Alerts</h3>
+                </div>
+                {notifications.length === 0 ? (
+                  <EmptyState title="No alerts yet" description="Trip starts, completions, and student boarding updates broadcast here in real time." />
+                ) : (
+                  <div className="tm-table-wrap">
+                    <table className="tm-table">
+                      <thead>
+                        <tr>
+                          <th>Event</th>
+                          <th>Message</th>
+                          <th>Time</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {notifications.slice(0, 10).map((n, idx) => (
+                          <tr key={n.notificationId || idx}>
+                            <td><span className="tm-badge">{n.title}</span></td>
+                            <td>{n.message}</td>
+                            <td>{n.createdAt ? new Date(n.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '—'}</td>
+                          </tr>
+                        ))}
                       </tbody>
                     </table>
                   </div>
