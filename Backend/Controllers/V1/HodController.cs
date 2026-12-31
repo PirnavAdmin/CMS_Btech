@@ -1,9 +1,12 @@
 using BTech.DTOs.Faculty;
 using BTech.DTOs.Hod;
+using BTech.DTOs.Rooms;
+using BTech.DTOs.TimetableManagement;
 using BTech.Services;
 using BTech.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using System.Security.Claims;
 
 namespace BTech.Controllers.V1;
 
@@ -16,10 +19,11 @@ public sealed class HodController : ControllerBase
     private readonly IFacultyService _faculty;
     private readonly ITimetableService _timetable;
     private readonly IHodService _hod;
+    private readonly IRoomManagementService _rooms;
 
-    public HodController(IFacultyService faculty, ITimetableService timetable, IHodService hod)
+    public HodController(IFacultyService faculty, ITimetableService timetable, IHodService hod, IRoomManagementService rooms)
     {
-        _faculty = faculty; _timetable = timetable; _hod = hod;
+        _faculty = faculty; _timetable = timetable; _hod = hod; _rooms = rooms;
     }
 
     [HttpGet("my-departments")]
@@ -65,6 +69,54 @@ public sealed class HodController : ControllerBase
         var result = await _timetable.LegacyListAsync(semesterId, branchId, sectionId,
             facultyId, dayOfWeek, published, CollegeDataScope.Resolve(HttpContext), false);
         return Ok(new { success = true, message = "Department timetable retrieved successfully.", data = result.Where(row=>branches.Contains(row.BranchId)) });
+    }
+
+    [HttpPost("timetable/entries")]
+    public async Task<IActionResult> AssignTimetableEntry([FromBody] CreateTimetableEntryRequest request)
+    {
+        await _hod.ValidateTimetableAssignmentAsync(request.TimetableId, request.SectionId, request.FacultyId, HttpContext.RequestAborted);
+        var rows = await _timetable.LegacyCreateEntryAsync(request, ActorUserId(), CollegeDataScope.Resolve(HttpContext), false);
+        return StatusCode(StatusCodes.Status201Created, new { success = true, message = "Timetable entry created successfully.", data = rows });
+    }
+
+    [HttpGet("rooms")]
+    public async Task<IActionResult> Rooms(CancellationToken ct)
+    {
+        var department = await CurrentDepartmentAsync(ct);
+        var collegeId = CollegeDataScope.Resolve(HttpContext);
+        if (collegeId is not > 0) return Unauthorized(new { success = false, message = "A college assignment is required to view department rooms." });
+        var rooms = await _rooms.GetRoomsAsync(collegeId.Value, null, null, null, null);
+        var scoped = rooms.Where(room => string.Equals(room.Department, department.DepartmentName, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(room.Department, "General / Shared", StringComparison.OrdinalIgnoreCase)).ToArray();
+        return Ok(new { success = true, message = "Department rooms retrieved successfully.", data = scoped });
+    }
+
+    [HttpPost("rooms")]
+    public async Task<IActionResult> CreateRoom([FromBody] SaveRoomRequest request, CancellationToken ct)
+    {
+        var department = await CurrentDepartmentAsync(ct);
+        request.Department = department.DepartmentName;
+        var collegeId = CollegeDataScope.Resolve(HttpContext);
+        if (collegeId is not > 0) return Unauthorized(new { success = false, message = "A college assignment is required to create a room." });
+        request.CollegeId = collegeId;
+        var room = await _rooms.CreateRoomAsync(collegeId.Value, request, ActorUserId());
+        return CreatedAtAction(nameof(Rooms), new { }, new { success = true, message = "Department room created successfully.", data = room });
+    }
+
+    private async Task<HodDepartmentDto> CurrentDepartmentAsync(CancellationToken ct)
+    {
+        var departments = await _hod.MyDepartmentsAsync(ct);
+        if (departments.Count != 1)
+            throw new UnauthorizedAccessException(departments.Count == 0
+                ? "Your HOD account is not mapped to an active department."
+                : "Your HOD account has multiple department mappings. Ask Admin to confirm the department assignment.");
+        return departments[0];
+    }
+
+    private long? ActorUserId()
+    {
+        var rawUserId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
+        return long.TryParse(rawUserId, out var parsedUserId) && parsedUserId > 0 ? parsedUserId : null;
     }
 
     [HttpGet("workspace")]
