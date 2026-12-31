@@ -376,6 +376,7 @@ export const getCollegeLogoUrl = (collegeId, logoValue, extraKeys = []) => {
     !source.includes('/');
   if (isStoredFileName && collegeId) return getCollegeLogoEndpoint(collegeId);
 
+  if (!source) return '';
   return resolveCollegeLogo(source, collegesBaseUrl) || (collegeId ? getCollegeLogoEndpoint(collegeId) : '');
 };
 

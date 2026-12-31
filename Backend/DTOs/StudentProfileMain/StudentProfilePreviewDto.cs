@@ -61,6 +61,7 @@ namespace BTech.DTOs.StudentProfileMain
 
         public string? RollNumber { get; set; }
         public string? RegistrationNumber { get; set; }
+        public string? Regulation { get; set; }
     }
 
     public class StudentPersonalInformationDto

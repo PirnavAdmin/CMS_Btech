@@ -1931,11 +1931,11 @@ select.as-form-control::-ms-expand {
 .as-directory-record { display: grid; gap: 2px; }
 .as-directory-record small { color: var(--text-secondary); }
 .academic-structure { min-width: 0; }
-.academic-structure .programs-table { table-layout: fixed !important; min-width: 59rem !important; }
+.academic-structure .programs-table { table-layout: fixed !important; min-width: 62rem !important; }
 .programs-table .as-directory-record { overflow-wrap: anywhere; }
-.academic-structure .programs-table th { padding: 5px 8px !important; white-space: normal; }
+.academic-structure .programs-table th { padding: 5px 8px !important; white-space: nowrap; }
 .academic-structure .programs-table td { height: auto !important; padding: 4px 8px !important; line-height: 1.25 !important; }
-.programs-table .table-actions-end { width: 23%; min-width: 13rem; }
+.programs-table .table-actions-end { width: 15%; min-width: 9.25rem; }
 .erp-table.programs-table th.table-actions-end { text-align: center !important; }
 .programs-table .table-inline-actions { gap: 4px; justify-content: center; }
 .programs-table .table-inline-actions > .table-action-btn {
@@ -1945,7 +1945,24 @@ select.as-form-control::-ms-expand {
   min-height: 28px !important;
   padding: 0 !important;
 }
-.as-program-identity { display: flex; align-items: center; gap: 8px; }
+.as-program-identity { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.programs-table .as-program-identity .as-directory-record { min-width: 0; overflow: hidden; }
+.programs-table .as-program-identity .as-directory-record strong,
+.programs-table .as-department-cell,
+.programs-table .as-program-link {
+  display: block;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.programs-table .as-program-term-counts {
+  display: flex;
+  flex-wrap: nowrap;
+  column-gap: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+}
 .as-program-mark {
   display: grid;
   place-items: center;

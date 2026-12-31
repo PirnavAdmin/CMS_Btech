@@ -2089,9 +2089,9 @@
 .rbac-toolbar-left {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   flex: 1;
-  max-width: 680px;
+  flex-wrap: wrap;
 }
 
 .rbac-search {
@@ -2104,9 +2104,9 @@
   border-radius: 8px;
   background: var(--surface, var(--surface));
   color: var(--text-primary, var(--text-primary));
-  min-width: 280px;
-  max-width: 440px;
-  flex: 1;
+  min-width: 220px;
+  max-width: 420px;
+  flex: 1 1 240px;
 }
 
 #root .rbac-search input {
@@ -2423,11 +2423,9 @@
 }
 
 .rbac-code-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  max-width: 132px;
-  padding: 3px 7px;
+  display: inline-block;
+  max-width: 200px;
+  padding: 3px 8px;
   border-radius: 6px;
   font-size: 10.5px;
   font-weight: 800;
@@ -2437,7 +2435,10 @@
   letter-spacing: 0.02em;
   line-height: 1.25;
   text-align: center;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
 }
 
 .rbac-tag {

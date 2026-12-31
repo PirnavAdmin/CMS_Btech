@@ -360,6 +360,8 @@ export default function StudentPromotion() {
     minCreditsForPromotionPercent: 50,
     maxBacklogsForPromotion: 4,
   })
+  const [regulations, setRegulations] = useState([])
+  const [selectedRegulationCode, setSelectedRegulationCode] = useState('')
 
   useEffect(() => {
     if (!selectedCollegeId) return undefined
@@ -367,10 +369,16 @@ export default function StudentPromotion() {
     Promise.allSettled([
       globalSettingsApi.getAttendancePolicy(selectedCollegeId),
       globalSettingsApi.getPromotionPolicy(selectedCollegeId),
-    ]).then(([attRes, promoRes]) => {
+      globalSettingsApi.getRegulations(selectedCollegeId),
+    ]).then(([attRes, promoRes, regRes]) => {
       if (!active) return
       const att = attRes.status === 'fulfilled' ? attRes.value : null
       const promo = promoRes.status === 'fulfilled' ? promoRes.value : null
+      const regs = regRes.status === 'fulfilled' && Array.isArray(regRes.value)
+        ? regRes.value.filter(r => r.status === 'Active')
+        : []
+      setRegulations(regs)
+      setSelectedRegulationCode(prev => (prev && regs.some(r => r.regulationCode === prev) ? prev : ''))
       setPolicyCriteria({
         minAttendancePercent: Number(att?.minAttendancePercent ?? 75),
         condonationMinPercent: Number(promo?.condonationMinPercent ?? att?.condonationAttendancePercent ?? 65),
@@ -380,6 +388,14 @@ export default function StudentPromotion() {
     })
     return () => { active = false }
   }, [selectedCollegeId])
+  const defaultRegulation = regulations.find(r => r.isDefault) || regulations[0] || null
+  const activeRegulation = regulations.find(r => r.regulationCode === selectedRegulationCode) || defaultRegulation || null
+  const effectiveCriteria = activeRegulation ? {
+    minAttendancePercent: Number(activeRegulation.minAttendancePercent ?? policyCriteria.minAttendancePercent),
+    condonationMinPercent: Number(activeRegulation.condonationMinPercent ?? policyCriteria.condonationMinPercent),
+    minCreditsForPromotionPercent: Number(activeRegulation.minCreditsForPromotionPercent ?? policyCriteria.minCreditsForPromotionPercent),
+    maxBacklogsForPromotion: Number(activeRegulation.maxBacklogsForPromotion ?? policyCriteria.maxBacklogsForPromotion),
+  } : policyCriteria
   const [loading, setLoading] = useState({ masters: false, list: false, promotion: false })
 
   // 5-Row Pagination for Directory and History
@@ -867,6 +883,7 @@ export default function StudentPromotion() {
           course: serverRecord?.courseName || acad.course || selectedCourse?.name || '—',
           branch: serverRecord?.branchName || acad.branch || selectedBranch?.name || '—',
           section: serverRecord?.sectionName || acad.section || '',
+          regulation: serverRecord?.regulation || p.regulation || acad.regulation || '',
           currentSemester: serverRecord?.currentSemester ? `Semester ${serverRecord.currentSemester}` : (acad.semester || `Semester ${semNum}`),
           nextSemester: isFinalSemester ? 'Degree completion review' : (serverRecord?.nextSemester ? `Semester ${serverRecord.nextSemester}` : `Semester ${semNum + 1}`),
           attendanceRate,
@@ -1011,7 +1028,8 @@ export default function StudentPromotion() {
   // Directory filter & 5-row pagination
   const filteredCandidates = useMemo(() => {
     const candidates = students.filter((x) =>
-      `${nameOf(x)} ${idOf(x)} ${x.rollNumber ?? ''} ${x.registrationNumber ?? ''}`
+      (!selectedRegulationCode || !x.regulation || String(x.regulation).toUpperCase() === selectedRegulationCode.toUpperCase()) &&
+      `${nameOf(x)} ${idOf(x)} ${x.rollNumber ?? ''} ${x.registrationNumber ?? ''} ${x.regulation ?? ''}`
         .toLowerCase()
         .includes(query.trim().toLowerCase())
     )
@@ -1020,7 +1038,7 @@ export default function StudentPromotion() {
       if (sortBy === 'roll') return String(left.rollNumber || left.registrationNumber || '').localeCompare(String(right.rollNumber || right.registrationNumber || ''))
       return nameOf(left).localeCompare(nameOf(right))
     })
-  }, [students, query, sortBy])
+  }, [students, query, sortBy, selectedRegulationCode])
 
   const visibleCandidates = useMemo(() => filteredCandidates.filter(row =>
     eligibilityTab === 'all' || (eligibilityTab === 'eligible' ? statusOf(row) === 'eligible' : statusOf(row) !== 'eligible')
@@ -1359,15 +1377,33 @@ export default function StudentPromotion() {
                 </span>
               </div>
             </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+              {regulations.length > 0 && (
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 600, color: '#334155' }}>
+                  Regulation
+                  <select
+                    aria-label="Promotion regulation"
+                    value={selectedRegulationCode}
+                    onChange={e => setSelectedRegulationCode(e.target.value)}
+                    style={{ padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#fff', fontSize: '12px' }}
+                  >
+                    <option value="">All Regulations (Default: {defaultRegulation?.regulationCode || 'College Policy'})</option>
+                    {regulations.map(r => (
+                      <option key={r.regulationId} value={r.regulationCode}>
+                        {r.regulationCode}{r.isDefault ? ' (Default)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <span className="erp-badge" style={{ background: '#ecfdf5', color: '#065f46', border: '1px solid #a7f3d0', fontSize: '11px', padding: '4px 8px', borderRadius: '6px' }}>
-                <strong>Min Attendance:</strong> {policyCriteria.minAttendancePercent}% (&ge;{policyCriteria.condonationMinPercent}% with Medical Condonation)
+                <strong>Min Attendance:</strong> {effectiveCriteria.minAttendancePercent}% (&ge;{effectiveCriteria.condonationMinPercent}% with Medical Condonation)
               </span>
               <span className="erp-badge" style={{ background: '#eff6ff', color: '#1e40af', border: '1px solid #bfdbfe', fontSize: '11px', padding: '4px 8px', borderRadius: '6px' }}>
-                <strong>Credit Clearance:</strong> &ge;{policyCriteria.minCreditsForPromotionPercent}% Credits for Cross-Year
+                <strong>Credit Clearance:</strong> &ge;{effectiveCriteria.minCreditsForPromotionPercent}% Credits for Cross-Year
               </span>
               <span className="erp-badge" style={{ background: '#fffbeb', color: '#92400e', border: '1px solid #fde68a', fontSize: '11px', padding: '4px 8px', borderRadius: '6px' }}>
-                <strong>Active Backlogs:</strong> &le;{policyCriteria.maxBacklogsForPromotion} for Regular Progression
+                <strong>Active Backlogs:</strong> &le;{effectiveCriteria.maxBacklogsForPromotion} for Regular Progression
               </span>
             </div>
           </div>
@@ -1581,7 +1617,14 @@ export default function StudentPromotion() {
                                 </td>
                                 <td>
                                   <strong style={{ display: 'block', color: 'var(--text-primary)' }}>{nameOf(x)}</strong>
-                                  <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{x.branch} {x.section ? `• ${x.section}` : ''}</div>
+                                  <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+                                    {x.branch} {x.section ? `• ${x.section}` : ''}
+                                    {x.regulation && (
+                                      <span className="erp-badge" style={{ marginLeft: '6px', background: '#eef2ff', color: '#3730a3', border: '1px solid #c7d2fe', fontSize: '10px', padding: '1px 6px', borderRadius: '4px', fontWeight: 700 }}>
+                                        {x.regulation}
+                                      </span>
+                                    )}
+                                  </div>
                                 </td>
                                 <td style={{ whiteSpace: 'nowrap' }}>
                                   <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', whiteSpace: 'nowrap' }}>

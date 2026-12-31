@@ -2878,6 +2878,14 @@ export const globalSettingsApi = {
     dataResponse(await jsonRequest(withQuery(endpoint('/api/v1/college-settings/global/notification-policy'), { collegeId }), 'PUT', payload)),
   sendTestEmail: async payload =>
     jsonRequest(endpoint('/api/college-settings/test-email'), 'POST', payload),
+  getRegulations: async (collegeId, options = {}) =>
+    dataResponse(await request(withQuery(endpoint('/api/v1/college-settings/global/regulations'), { collegeId }), options)),
+  createRegulation: async (payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint('/api/v1/college-settings/global/regulations'), { collegeId }), 'POST', payload)),
+  updateRegulation: async (regulationId, payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint(`/api/v1/college-settings/global/regulations/${encodeURIComponent(regulationId)}`), { collegeId }), 'PUT', payload)),
+  deleteRegulation: async (regulationId, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint(`/api/v1/college-settings/global/regulations/${encodeURIComponent(regulationId)}`), { collegeId }), 'DELETE')),
 };
 
 const feeAccountingBase = endpoint('/api/v1/fee-accounting')
