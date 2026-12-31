@@ -1,6 +1,6 @@
 import { getAuthStorage, getUserRoleDisplayName } from '../../auth/auth.js'
 import { isPortalPreview } from '../../auth/portalPreview.js'
-import { FiActivity, FiBookOpen, FiCalendar, FiClipboard, FiUserCheck, FiUsers } from 'react-icons/fi'
+import { FiActivity, FiBookOpen, FiCalendar, FiClipboard, FiPackage, FiUserCheck, FiUsers } from 'react-icons/fi'
 import { isLabAssistantIdentity } from '../../auth/labAssistantRole.js'
 import { resolveLocalStaffEmployee } from './staffLocalAttendanceService.js'
 import { STAFF_NAVIGATION, LAB_ASSISTANT_NAVIGATION } from './StaffPortalLayout.jsx'
@@ -81,6 +81,7 @@ export const PLACEMENT_COORDINATOR_NAVIGATION = [
   { key: 'placement-interviews', label: 'Interview Schedule', path: '/staff-portal/placement-interviews', icon: CalendarCheck, tone: 'orange', section: 'PLACEMENT CELL', desc: 'Schedule Aptitude, Technical and HR rounds and record results.' },
   { key: 'placement-offers', label: 'Offers & Selections', path: '/staff-portal/placement-offers', icon: Award, tone: 'green', section: 'PLACEMENT CELL', desc: 'Finalize selections, issue offer letters and confirm joining.' },
   { key: 'placement-reports', label: 'Placement Reports', path: '/staff-portal/placement-reports', icon: FileBarChart2, tone: 'gold', section: 'PLACEMENT CELL', desc: 'Company-wise, branch-wise and drive-wise placement analytics.' },
+  { key: 'placement-inventory', label: 'Placement Inventory', path: '/staff-portal/placement-inventory', icon: Package, tone: 'teal', section: 'PLACEMENT CELL', desc: 'Interview kits, stationery, placement cell equipment and supply requests to Admin.' },
   { ...STAFF_NAVIGATION[1], icon: ClipboardCheck, label: 'My Profile', section: 'MY WORKSPACE' },
   { ...STAFF_NAVIGATION[2], icon: CalendarCheck, label: 'My Attendance', section: 'MY WORKSPACE' },
   { ...STAFF_NAVIGATION[3], icon: CalendarDays, section: 'MY WORKSPACE' },
@@ -168,6 +169,7 @@ export function getStaffPortalNavigation(identity = getStaffEmployeeIdentity(), 
       { key: 'exam-staff-invigilation', label: 'Staff & Invigilation', path: '/staff-portal/exam-staff-invigilation', icon: FiUsers, tone: 'orange', section: 'EXAMINATION WORKSPACES', desc: 'Staff directory, invigilators and duty schedule.' },
       { key: 'exam-day-operations', label: 'Exam Day Operations', path: '/staff-portal/exam-day-operations', icon: FiActivity, tone: 'green', section: 'EXAMINATION WORKSPACES', desc: 'Attendance, monitoring and incident records.' },
       { key: 'exam-evaluation-results', label: 'Evaluation & Results', path: '/staff-portal/exam-evaluation-results', icon: FiUserCheck, tone: 'gold', section: 'EXAMINATION WORKSPACES', desc: 'Marks, results and examination reports.' },
+      { key: 'examination-inventory', label: 'Exam Inventory & Supplies', path: '/staff-portal/examination-inventory', icon: FiPackage, tone: 'teal', section: 'EXAMINATION WORKSPACES', desc: 'Answer booklets, OMR sheets, envelopes, exam equipment and supply requests to Admin.' },
       ...STAFF_NAVIGATION
         .filter(item => ['my-profile', 'my-attendance', 'leave', 'duty-roster', 'tasks', 'notices', 'meetings-events', 'documents'].includes(item.key))
         .map(item => ({ ...item, section: 'STAFF WORKSPACE' })),
@@ -202,7 +204,7 @@ export function getStaffPortalNavigation(identity = getStaffEmployeeIdentity(), 
       || (labStaff && allowed.has('lab_operations') && labOperationKeys.has(item.key))
       || (item.key === 'exam-management' && canViewExamManagement)
       || (item.key === 'placement-coordinator' && canViewPlacement)
-      || (examinationHead && ['my-profile', 'my-attendance', 'leave', 'duty-roster', 'tasks', 'notices', 'meetings-events', 'documents'].includes(item.key))
+      || (examinationHead && ['my-profile', 'my-attendance', 'leave', 'duty-roster', 'tasks', 'notices', 'meetings-events', 'documents', 'examination-inventory'].includes(item.key))
       || (examinationHead && item.key.startsWith('exam-')))
   }
   if (isAccountantStaff(identity)) {

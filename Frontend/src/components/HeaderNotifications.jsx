@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Bell, CheckCheck, Clock, Megaphone } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { announcementsApi, studentModuleNotificationsApi } from '../api/apiEndpoints.js'
-import { useAcademic } from '../context/AcademicContext.jsx'
-import { accessTokenRole, decodeAccessClaims, getAccessToken, getAuthStorage } from '../auth/auth.js'
+import { useOptionalAcademic } from '../context/AcademicContext.jsx'
+import { accessTokenRole, decodeAccessClaims, getAccessToken, getAuthStorage, getUserCollegeId } from '../auth/auth.js'
 import { loadPlatformNotifications } from '../pages/platform/platformNotifications.js'
 
 const HISTORY_LIMIT = 10
@@ -70,7 +70,8 @@ const formatTimeAgo = (raw) => {
 }
 
 export default function HeaderNotifications({ platformMode = false, platformUserId, showDemoAlerts = false, renewalPath = '' }) {
-  const { selectedCollegeId } = useAcademic()
+  const academic = useOptionalAcademic()
+  const selectedCollegeId = academic?.selectedCollegeId || getUserCollegeId() || ''
   const navigate = useNavigate()
   const rootRef = useRef(null)
   const currentLoad = useRef(null)

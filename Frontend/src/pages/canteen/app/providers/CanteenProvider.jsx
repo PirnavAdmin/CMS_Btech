@@ -206,7 +206,7 @@ export const CanteenProvider = ({ children }) => {
       }
 
       const [outletsRes, assignedRes] = await Promise.allSettled([
-        canteenService.getAll(),
+        shouldFetchAssigned ? Promise.resolve([]) : canteenService.getAll(),
         shouldFetchAssigned ? canteenService.getMyAssigned({ throwOnError: staffSession }) : Promise.resolve(null),
       ]);
 

@@ -8,14 +8,14 @@ import { CategoryProvider } from './CategoryProvider';
 import { NotificationProvider } from './NotificationProvider';
 import { ToastContainer } from '../../components/common/Toast';
 
-export const CanteenProviders = ({ children, embedded = false }) => {
+export const CanteenProviders = ({ children, embedded = false, cashierMode = false, notificationsEnabled = true }) => {
   return (
     <ThemeProvider embedded={embedded}>
       <ToastProvider>
         <AuthProvider>
           <CanteenProvider>
-            <CategoryProvider>
-              <NotificationProvider>
+            <CategoryProvider enabled={!cashierMode}>
+              <NotificationProvider enabled={!cashierMode && notificationsEnabled}>
                 {children}
                 <ToastContainer />
               </NotificationProvider>

@@ -20,9 +20,11 @@ import {
   Store,
   X
 } from 'lucide-react';
+import { ChevronDown, LogOut, User } from 'lucide-react';
 import { useStaffOrders } from '../hooks/useStaffOrders';
 import { useStaffOutlet } from '../hooks/useStaffOutlet';
 import { useToast } from '../../../app/providers/ToastProvider';
+import { useAuth } from '../../../app/providers/AuthProvider';
 import { ORDER_STATUS } from '../../../constants/appConstants';
 import {
   staffOrderService,
@@ -50,6 +52,7 @@ import styles from '../styles/staff.module.css';
 
 export const KitchenDisplayPage = () => {
   const navigate = useNavigate();
+  const { user, logout } = useAuth();
   const { success, error: toastError } = useToast();
   const {
     orders,
@@ -79,6 +82,9 @@ export const KitchenDisplayPage = () => {
   const [historyPage, setHistoryPage] = useState(1);
   const [historyPageSize, setHistoryPageSize] = useState(10);
   const [selectedOrderForView, setSelectedOrderForView] = useState(null);
+  const [accountOpen, setAccountOpen] = useState(false);
+
+  const chefName = user?.fullName || user?.name || user?.username || 'Canteen Chef';
 
   // Load kitchen stations from live backend categories & outlet menu
   const loadStations = useCallback(async () => {
@@ -449,6 +455,43 @@ export const KitchenDisplayPage = () => {
             >
               Refresh
             </Button>
+
+            <div style={{ position: 'relative' }}>
+              <Button
+                variant="secondary"
+                icon={User}
+                onClick={() => setAccountOpen((value) => !value)}
+                aria-expanded={accountOpen}
+                aria-haspopup="menu"
+              >
+                {chefName}
+                <ChevronDown size={14} />
+              </Button>
+              {accountOpen && (
+                <div
+                  role="menu"
+                  style={{
+                    position: 'absolute', right: 0, top: 'calc(100% + 8px)', zIndex: 20,
+                    minWidth: 210, padding: 10, background: 'var(--bg-surface)',
+                    border: '1px solid var(--border-color)', borderRadius: 10,
+                    boxShadow: 'var(--shadow-lg)'
+                  }}
+                >
+                  <div style={{ padding: '6px 8px 10px', borderBottom: '1px solid var(--border-color)' }}>
+                    <strong style={{ display: 'block' }}>{chefName}</strong>
+                    <small style={{ color: 'var(--text-muted)' }}>Canteen Chef</small>
+                  </div>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => { setAccountOpen(false); logout(); }}
+                    style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, marginTop: 6, padding: '9px 8px', border: 0, borderRadius: 7, background: 'transparent', color: 'var(--color-danger)', cursor: 'pointer', textAlign: 'left' }}
+                  >
+                    <LogOut size={15} /> Logout
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         }
       />
@@ -586,7 +629,7 @@ export const KitchenDisplayPage = () => {
               message="No active orders awaiting cooking. Accepted orders will automatically appear here."
               actionLabel="Check Order Management"
               actionIcon={ArrowRight}
-              onAction={() => navigate('/canteen-staff-dashboard/board')}
+              onAction={() => navigate('/canteen-chef-dashboard/kitchen')}
             />
           ) : (
             <div className={styles.kdsGrid}>

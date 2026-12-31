@@ -411,7 +411,7 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy("RequireCanteenMenuAccess", policy => policy.RequireAuthenticatedUser().RequireAssertion(ctx =>
         HasRole(ctx, "ADMIN", "COLLEGE_ADMIN", "CANTEEN_MANAGER", "CANTEEN_STAFF")));
     options.AddPolicy("RequireCanteenStaffOrAdmin", policy => policy.RequireAuthenticatedUser().RequireAssertion(ctx =>
-        HasRole(ctx, "ADMIN", "COLLEGE_ADMIN", "CANTEEN_MANAGER", "CANTEEN_STAFF", "CASHIER")));
+        HasRole(ctx, "ADMIN", "COLLEGE_ADMIN", "CANTEEN_MANAGER", "CANTEEN_STAFF", "CANTEEN_CHEF", "CASHIER")));
     options.AddPolicy("RequireCanteenCashierOrAdmin", policy => policy.RequireAuthenticatedUser().RequireAssertion(ctx =>
         HasRole(ctx, "ADMIN", "COLLEGE_ADMIN", "CANTEEN_MANAGER", "CASHIER")));
     options.AddPolicy("RequireCanteenReportsAccess", policy => policy.RequireAuthenticatedUser().RequireAssertion(ctx =>

@@ -14,7 +14,7 @@ import { ROLES } from '../auth/roles.js'
 import { fetchCollegeLogo, getCollegeById, getCollegeLogoUrl, isBackendCollegeLogo, unwrapCollegeRecord } from '../auth/collegeApi'
 import { collegeLogoValue } from '../utils/collegeLogo'
 import { useLanguage } from '../context/LanguageContext.jsx'
-import { useAcademic } from '../context/AcademicContext'
+import { useOptionalAcademic } from '../context/AcademicContext.jsx'
 import { COLLEGE_BRANDING_EVENT, readCollegeBranding } from '../utils/collegeBranding'
 import './Sidebar.css'
 
@@ -32,7 +32,13 @@ export default function Sidebar({ open = false, onClose = () => {}, collapsed = 
   const { pathname, search } = useLocation()
   const navigate = useNavigate()
   const navigationRef = useRef(null)
-  const { selectedCollegeId, selectedCollege, loading: collegeLoading = false, collegeAccess = null } = useAcademic()
+  // Use academic context when the host layout provides it, while remaining
+  // safe for standalone portals that intentionally omit AcademicProvider.
+  const academic = useOptionalAcademic()
+  const selectedCollegeId = academic?.selectedCollegeId || getUserCollegeId() || null
+  const selectedCollege = academic?.selectedCollege || null
+  const collegeLoading = academic?.loading ?? false
+  const collegeAccess = academic?.collegeAccess || null
   const [collegeBrandLogo, setCollegeBrandLogo] = useState('')
   const [brandPopupOpen, setBrandPopupOpen] = useState(false)
   const [facultyBrandLogo, setFacultyBrandLogo] = useState('')
@@ -103,6 +109,28 @@ export default function Sidebar({ open = false, onClose = () => {}, collapsed = 
     }
   }, [showCollegeBrand, selectedCollegeId, collegeLogoUrl])
   const groups = useMemo(() => {
+    if (pathname.startsWith('/canteen-manager')) {
+      const base = '/canteen-manager'
+      return [{
+        id: 'canteen-manager',
+        label: 'Campus Canteen',
+        order: 10,
+        items: [{
+          id: 'canteen_management',
+          label: 'Canteen Management',
+          path: base,
+          section: 'campus',
+          navigation: true,
+          roles: [userRole],
+          children: [
+            ['Dashboard', ''], ['Menu Management', '/menu'], ['Order Management', '/orders'],
+            ['Inventory Management', '/inventory'], ['Outlet Management', '/outlets'],
+            ['Category Management', '/categories'], ['Reports', '/reports'],
+            ['Feedback', '/feedback'], ['Wallets', '/wallets'], ['Settings', '/settings'],
+          ].map(([label, suffix], index) => ({ id: `canteen-manager-${index}`, label, path: `${base}${suffix}` }))
+        }]
+      }]
+    }
     if (platformMode) return [{ id: 'platform', label: 'Platform', items: PLATFORM_SIDEBAR_ENTRIES }]
     const modules = userRole === 'admin' ? MODULE_REGISTRY.map(entry => entry.id === 'academic_settings' ? { ...entry, navigation: true, label: 'Global Settings' } : entry) : MODULE_REGISTRY
     const source = status === 'error' || status === 'loading' ? unavailableNavigationGroups(userRole, modules) : navigationGroups({ role: userRole, access, selectedCollegeId, modules })
@@ -115,7 +143,7 @@ export default function Sidebar({ open = false, onClose = () => {}, collapsed = 
       ? [...source, { id: 'canteen', label: 'Campus Services', order: 80, items: [{ ...canteen, roles: [userRole] }] }]
       : source
     return groupAdminWorkspaces(adminSource)
-  }, [platformMode, status, userRole, access, selectedCollegeId])
+  }, [pathname, platformMode, status, userRole, access, selectedCollegeId])
   const activeId = useMemo(() => {
     if (platformMode) return activeSidebarEntry(pathname, userRole, PLATFORM_SIDEBAR_ENTRIES)
     const module = activeSidebarEntry(pathname, userRole) || (pathname === '/settings' || pathname.startsWith('/settings/') || pathname === '/global-settings' ? 'academic_settings' : null)

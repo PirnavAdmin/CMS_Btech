@@ -4,6 +4,7 @@ import { useLocation } from 'react-router-dom';
 import { getAuthUser } from '@/modules/auth/authStorage.js';
 import { isCanteenManagerRole } from '../../../../utils/btechRoles';
 import { getAdminOrManagerCanteenBase } from '../../../../utils/canteenPortalPaths';
+import { getUserRoleDisplayName } from '../../../../../../auth/auth.js';
 import { Button } from '../../../../components/common/Button';
 import { useDashboard } from '../hooks/useDashboard';
 import { DashboardKPICards } from '../components/DashboardKPICards';
@@ -29,7 +30,7 @@ export const DashboardPage = () => {
   const isCanteenAdmin = isCanteenManagerRole(authUser?.role, authUser) || pathname.startsWith('/canteen-manager');
   const canteenBasePath = getAdminOrManagerCanteenBase(pathname);
   const displayName =
-    authUser?.fullName || authUser?.name || authUser?.username || 'Admin';
+    authUser?.fullName || authUser?.name || authUser?.username || getUserRoleDisplayName() || 'Canteen Manager';
   const greeting = getTimeGreeting();
 
   const selectedOutletName = (!selectedOutlet || selectedOutlet === 'ALL')

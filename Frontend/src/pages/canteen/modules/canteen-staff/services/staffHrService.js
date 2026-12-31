@@ -132,7 +132,9 @@ export const staffHrService = {
 
   // ── Profile & Settings ───────────────────────────────────────────────────
   fetchMyProfile: async () => {
-    const res = await apiClient.get('/api/v1/staff/me');
+    // Resolve the authenticated employee through the implemented profile API.
+    // /api/v1/staff/me is not a backend route.
+    const res = await apiClient.get('/api/v1/profile');
     const d = unwrap(res);
     if (!d || typeof d !== 'object') {
       throw new Error('Staff profile payload is empty.');
@@ -487,7 +489,11 @@ export const staffHrService = {
       if (!response) {
         throw new Error('Unable to load holidays from server.');
       }
-      const list = Array.isArray(response?.data)
+      const list = Array.isArray(response?.data?.items)
+        ? response.data.items
+        : Array.isArray(response?.data?.records)
+        ? response.data.records
+        : Array.isArray(response?.data)
         ? response.data
         : Array.isArray(response)
         ? response

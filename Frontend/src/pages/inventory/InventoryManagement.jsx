@@ -97,7 +97,7 @@ const columns = {
   assignments: [['id', 'ID'], ['asset', 'Asset'], ['name', 'Equipment'], ['department', 'Department'], ['location', 'Location'], ['person', 'Person'], ['date', 'Assigned'], ['returned', 'Returned'], ['condition', 'Handover'], ['returnCondition', 'Return cond.'], ['returnNotes', 'Notes'], ['status', 'Status']],
   returnRequests: [['id', 'Request'], ['asset', 'Asset ID'], ['person', 'Requested by'], ['date', 'Requested'], ['reason', 'Reason'], ['status', 'Status']],
   vendors: [['id', 'Code'], ['name', 'Vendor'], ['contact', 'Contact'], ['phone', 'Phone'], ['gstin', 'GSTIN'], ['active', 'Status']],
-  maintenance: [['id', 'Request'], ['asset', 'Asset ID'], ['title', 'Issue / service'], ['priority', 'Priority'], ['reported', 'Reported'], ['assignedTo', 'Provider'], ['cost', 'Cost'], ['status', 'Status']],
+  maintenance: [['id', 'Request'], ['asset', 'Asset ID'], ['title', 'Issue / service'], ['origin', 'From / location'], ['reportedBy', 'Requested by'], ['priority', 'Priority'], ['reported', 'Reported'], ['assignedTo', 'Provider'], ['cost', 'Cost'], ['status', 'Status']],
   expenseRequests: [['id', 'Request code'], ['category', 'Category'], ['vendor', 'Vendor'], ['description', 'Description'], ['date', 'Submitted'], ['amount', 'Amount'], ['status', 'Status']],
   staffFinanceRequests: [['id', 'Request code'], ['requestType', 'Type'], ['requesterName', 'Requested by'], ['category', 'Category'], ['description', 'Description'], ['date', 'Submitted'], ['amount', 'Amount'], ['status', 'Status']],
   invoices: [['id', 'Invoice'], ['po', 'PO'], ['vendor', 'Vendor'], ['date', 'Date'], ['total', 'Total'], ['paid', 'Paid'], ['balance', 'Balance'], ['status', 'Status']],
@@ -110,7 +110,7 @@ const columns = {
 
 const moneyKeys = new Set(['price', 'cost', 'amount', 'total', 'paid', 'balance', 'outstanding', 'gstAmount'])
 const dateKeys = new Set(['date', 'expected', 'warranty', 'reported', 'purchased', 'due', 'returned'])
-const wrappingKeys = new Set(['name', 'title', 'purpose', 'lines', 'returnNotes', 'reason', 'description', 'supplier', 'vendor', 'location', 'department', 'assignedTo', 'item', 'requesterName'])
+const wrappingKeys = new Set(['name', 'title', 'purpose', 'lines', 'returnNotes', 'reason', 'description', 'supplier', 'vendor', 'location', 'department', 'assignedTo', 'item', 'requesterName', 'origin', 'reportedBy'])
 const PAGE_SIZE = 10
 const INTERNAL_EXPORT_KEYS = new Set([
   'apiId', 'isDemo', 'demoIndex', 'fromLocationId', 'toLocationId', 'employeeProfileId',
@@ -505,6 +505,19 @@ function cellContent(row, key) {
   if (key === 'stock') return <span className={Number(value) <= 0 ? 'inv-stock--out' : value <= row.minimum ? 'inv-stock--low' : ''}>{value} {String(row.unit || '').toLowerCase()}</span>
   if (key === 'minimum') return `${value ?? 0} ${String(row.unit || '').toLowerCase()}`.trim()
   if (key === 'gstRate') return value != null && value !== '' ? `${value}%` : '—'
+  if (key === 'origin') {
+    const dept = row.department || ''
+    const loc = row.location || ''
+    if (!dept && !loc) return '—'
+    const primary = dept || loc
+    const secondary = dept && loc && loc !== dept ? loc : ''
+    return <span><strong>{primary}</strong>{secondary && <small style={{ display: 'block', color: 'var(--inv-muted)', fontSize: '11px' }}>{secondary}</small>}</span>
+  }
+  if (key === 'reportedBy') {
+    if (!value) return '—'
+    const subtitle = row.reportedByRole || (row.source === 'EMPLOYEE' ? 'Staff request' : row.source === 'ADMIN' ? 'Admin entry' : '')
+    return <span><strong>{value}</strong>{subtitle && <small style={{ display: 'block', color: 'var(--inv-muted)', fontSize: '11px' }}>{subtitle}</small>}</span>
+  }
   if (key === 'unitCount') {
     const count = Number(value || 0)
     const note = row.unitBreakdown ? ` (${row.unitBreakdown})` : ''
@@ -1142,10 +1155,18 @@ function InventoryWorkspace({ academic, collegeId, access }) {
       return
     }
     if (type === 'maintenance') {
+      const originValue = [row.department, row.location].filter(Boolean).filter((v, i, arr) => arr.indexOf(v) === i).join(' · ') || '—'
+      const requesterValue = row.reportedBy
+        ? `${row.reportedBy}${row.reportedByRole ? ` (${row.reportedByRole})` : ''}`
+        : '—'
       setDetail({
         title: `${row.id} · Maintenance work order`,
         fields: [
           ['Asset ID', row.asset || '—'],
+          ['Equipment', row.itemName || '—'],
+          ['Department / location', originValue],
+          ['Requested by', requesterValue],
+          ['Source', row.source === 'EMPLOYEE' ? 'Staff / Dept request' : row.source === 'ADMIN' ? 'Admin entry' : '—'],
           ['Priority', row.priority ? formatStatusLabel(String(row.priority)) : '—'],
           ['Reported', shortDate(row.reported)],
           ['Service provider', row.assignedTo || '—'],

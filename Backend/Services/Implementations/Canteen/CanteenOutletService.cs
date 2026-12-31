@@ -55,7 +55,7 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
 
             var outlet = new CanteenOutlet
             {
-                CampusId = campusId,
+                CampusId = campusId > 0 ? campusId : null,
                 Code = dto.Code.Trim().ToUpper(),
                 Name = dto.Name.Trim(),
                 Location = dto.Location?.Trim(),
@@ -100,12 +100,18 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
 
         public async Task<CanteenApiResponse<CanteenOutletDto>> UpdateAsync(int outletId, int campusId, UpdateCanteenOutletDto dto, int userId, string userName)
         {
+            var traceId = System.Diagnostics.Activity.Current?.Id ?? "unknown";
+            _logger.LogInformation("Canteen outlet update started. TraceId={TraceId} OutletId={OutletId} CampusId={CampusId} UserId={UserId}",
+                traceId, outletId, campusId, userId);
+
             var existing = await _repository.GetByIdAsync(outletId, campusId);
             if (existing == null)
             {
                 return CanteenApiResponse<CanteenOutletDto>.Fail("Canteen outlet not found.", statusCode: 404);
             }
 
+            _logger.LogInformation("Canteen outlet update validating assignments. TraceId={TraceId} OutletId={OutletId} HasAdminContact={HasAdminContact}",
+                traceId, outletId, !string.IsNullOrWhiteSpace(dto.AdminContactJson));
             var chefConflict = await _repository.ValidateChefAssignmentAsync(campusId, dto.AdminContactJson, outletId);
             if (!string.IsNullOrEmpty(chefConflict))
             {
@@ -182,8 +188,23 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
             if (mergedAdminContactJson != null) existing.AdminContactJson = mergedAdminContactJson;
             existing.UpdatedAt = DateTime.UtcNow;
 
+            _logger.LogInformation("Canteen outlet update persisting outlet. TraceId={TraceId} OutletId={OutletId} CollegeId={CollegeId}",
+                traceId, existing.OutletId, existing.CollegeId);
             await _repository.UpdateAsync(existing);
-            await _repository.SyncOutletStaffAssignmentsAsync(campusId, existing.CollegeId, existing.OutletId, existing.AdminContactJson);
+
+            _logger.LogInformation("Canteen outlet update synchronizing staff assignments. TraceId={TraceId} OutletId={OutletId}",
+                traceId, existing.OutletId);
+            try
+            {
+                await _repository.SyncOutletStaffAssignmentsAsync(campusId, existing.CollegeId, existing.OutletId, existing.AdminContactJson);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex,
+                    "Canteen staff assignment synchronization failed. TraceId={TraceId} OutletId={OutletId} CollegeId={CollegeId} CampusId={CampusId} ExceptionType={ExceptionType} InnerException={InnerExceptionType}",
+                    traceId, existing.OutletId, existing.CollegeId, campusId, ex.GetType().FullName, ex.InnerException?.GetType().FullName);
+                throw;
+            }
 
             // Audit log update
             await _auditLogger.LogAsync(

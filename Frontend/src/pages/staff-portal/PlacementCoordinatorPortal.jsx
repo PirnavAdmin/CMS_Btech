@@ -7,6 +7,7 @@ import * as api from '../../services/scopedModulesService'
 import { placementLpaHint, placementMoney } from '../../utils/placementWorkflow'
 import PlacementWorkspace from '../campus/PlacementWorkspace.jsx'
 import PlacementTrainingResources from './PlacementTrainingResources.jsx'
+import PlacementInventoryScreen from './PlacementInventoryScreen.jsx'
 import { isPortalPreview } from '../../auth/portalPreview.js'
 import PaginatedTableRows from './PaginatedTableRows.jsx'
 import './staff-leave.css'
@@ -109,6 +110,7 @@ export default function PlacementCoordinatorPortal({ screen = 'dashboard', ident
     return <PlacementReportsView />
   }
   if (screen === 'placement-training-resources') return <PlacementTrainingResources />
+  if (screen === 'placement-inventory') return <PlacementInventoryScreen identity={identity} />
   return <PlacementDashboardView identity={identity} />
 }
 

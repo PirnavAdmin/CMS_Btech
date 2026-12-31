@@ -68,9 +68,20 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
         [ProducesResponseType(typeof(CanteenApiResponse<IEnumerable<CanteenOutletDto>>), StatusCodes.Status200OK)]
         public async Task<IActionResult> GetAll([FromQuery] string? status = null, [FromQuery] string? search = null)
         {
-            var campusId = User.ResolveCampusId(Request);
-            var response = await _service.GetAllAsync(campusId, status, search);
-            return Ok(response);
+            try
+            {
+                var campusId = User.ResolveCampusId(Request);
+                var response = await _service.GetAllAsync(campusId, status, search);
+                return Ok(response);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Failed to load Canteen outlets. College={CollegeId}, Campus={CampusId}",
+                    User.FindFirst("CollegeId")?.Value ?? User.FindFirst("collegeId")?.Value,
+                    User.FindFirst("CampusId")?.Value ?? User.FindFirst("campusId")?.Value ?? "college-level");
+                return StatusCode(500, CanteenApiResponse<IEnumerable<CanteenOutletDto>>.Fail(
+                    "Canteen outlet query failed.", new List<string> { ex.GetBaseException().Message }, 500));
+            }
         }
 
         /// <summary>

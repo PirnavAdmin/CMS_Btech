@@ -1,6 +1,6 @@
 import { Link, useLocation } from 'react-router-dom'
 import { useEffect, useState } from 'react'
-import { useAcademic } from '../../context/AcademicContext.jsx'
+import { useOptionalAcademic } from '../../context/AcademicContext.jsx'
 import './CanteenAdminScreen.css'
 
 const sections = [
@@ -19,7 +19,7 @@ const endpoints = { dashboard: '/canteen-dashboard/summary', menu: '/canteen-men
 
 export default function CanteenAdminScreen() {
   const { pathname } = useLocation()
-  const { selectedCollegeId, selectedCampusId } = useAcademic()
+  const { selectedCollegeId, selectedCampusId } = useOptionalAcademic() || {}
   const [state, setState] = useState({ loading: false, rows: [], error: '' })
   const activeSlug = pathname.split('/').filter(Boolean).pop() || 'dashboard'
   const active = sections.find(([slug]) => slug === activeSlug) || sections[0]

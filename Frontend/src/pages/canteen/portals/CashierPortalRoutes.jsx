@@ -1,11 +1,17 @@
 import React, { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import DashboardLayout from '@/shared/layouts/DashboardLayout/DashboardLayout.jsx';
+import CashierLayout from '../modules/cashier/layouts/CashierLayout.jsx';
 import { CanteenProviders } from '../app/providers/CanteenProviders';
+import { CanteenProvider } from '../app/providers/CanteenProvider';
 import { AssignedOutletGuard } from '../components/common/AssignedOutletGuard';
 import { CanteenNavbarOutletPill, CanteenCompactOutletSummary, CanteenCompactOutletSection } from '../components/common/CanteenNavbarOutletPill';
 import CashierDashboardPage from '../modules/cashier/pages/CashierDashboardPage';
 import CashierReportsPage from '../modules/cashier/pages/CashierReportsPage';
+import StaffProfilePage from '../modules/canteen-staff/pages/StaffProfilePage';
+import StaffAttendancePage from '../modules/canteen-staff/pages/StaffAttendancePage';
+import StaffLeavePage from '../modules/canteen-staff/pages/StaffLeavePage';
+import StaffReimbursementPage from '../modules/canteen-staff/pages/StaffReimbursementPage';
+import StaffHolidaysPage from '../modules/canteen-staff/pages/StaffHolidaysPage';
 import '../modules/cashier/styles/cashier.css';
 
 const OrderListPage = lazy(() => import('../modules/admin/orders/pages/OrderListPage'));
@@ -32,19 +38,8 @@ export default function CashierPortalRoutes() {
   };
 
   return (
-    <CanteenProviders embedded>
-      <DashboardLayout
-        title={headerMeta.title}
-        subtitle={headerMeta.subtitle}
-        breadcrumb={[{ label: 'Campus Canteen' }, { label: headerMeta.title }]}
-        profilePath="/cashier-dashboard/profile"
-        settingsPath="/cashier-dashboard/settings"
-        showBoardSelector={false}
-        extraSelectorsSlot={<CanteenNavbarOutletPill allowSwitch={false} />}
-        compactExtraSummary={<CanteenCompactOutletSummary allowSwitch={false} />}
-        compactExtraSlot={(closeModal) => <CanteenCompactOutletSection allowSwitch={false} onClose={closeModal} />}
-        hidePageHeader
-      >
+    <CanteenProviders embedded cashierMode>
+      <CashierLayout>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', width: '100%', paddingBottom: '24px' }}>
           <Suspense fallback={<div style={{ padding: '24px' }}>Loading Cashier POS...</div>}>
             <Routes>
@@ -62,9 +57,11 @@ export default function CashierPortalRoutes() {
                 path="orders"
                 element={
                   <AssignedOutletGuard dashboardPath="/cashier-dashboard">
-                    <div className="cashier-shell cashier-embedded-shell">
-                      <OrderListPage cashierMode />
-                    </div>
+                    <CanteenProvider>
+                      <div className="cashier-shell cashier-embedded-shell">
+                        <OrderListPage cashierMode />
+                      </div>
+                    </CanteenProvider>
                   </AssignedOutletGuard>
                 }
               />
@@ -88,11 +85,18 @@ export default function CashierPortalRoutes() {
                   </AssignedOutletGuard>
                 }
               />
+              <Route path="profile" element={<StaffProfilePage />} />
+              <Route path="my-profile" element={<StaffProfilePage />} />
+              <Route path="my-attendance" element={<StaffAttendancePage />} />
+              <Route path="leave" element={<StaffLeavePage />} />
+              <Route path="staff-leave" element={<StaffLeavePage />} />
+              <Route path="reimbursements" element={<StaffReimbursementPage />} />
+              <Route path="holidays" element={<StaffHolidaysPage />} />
               <Route path="*" element={<Navigate to="/cashier-dashboard" replace />} />
             </Routes>
           </Suspense>
         </div>
-      </DashboardLayout>
+      </CashierLayout>
     </CanteenProviders>
   );
 }

@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('./inventoryApi.js', () => ({ inventoryApi: { operation: vi.fn() } }))
+vi.mock('./inventoryApi.js', () => ({ inventoryApi: { operation: vi.fn(), pages: vi.fn() } }))
 import { inventoryApi } from './inventoryApi.js'
-import { saveOperation } from './inventoryOperations.js'
+import { loadOperations, saveOperation } from './inventoryOperations.js'
 
 const data = {
   assets: [{ id: 'AST-001', apiId: 77 }],
@@ -44,5 +44,52 @@ describe('inventory asset assignments', () => {
     expect(inventoryApi.operation).toHaveBeenNthCalledWith(1, 'assets', 'POST', expect.objectContaining({ assetTag: 'BENCH-001', serialNumber: null }))
     expect(inventoryApi.operation).toHaveBeenNthCalledWith(2, 'assets', 'POST', expect.objectContaining({ assetTag: 'BENCH-002', serialNumber: null }))
     expect(inventoryApi.operation).toHaveBeenNthCalledWith(3, 'assets', 'POST', expect.objectContaining({ assetTag: 'BENCH-003', serialNumber: null }))
+  })
+})
+
+describe('inventory maintenance origin & requester mapping', () => {
+  it('maps reporter, designation, department, and location from the backend response', async () => {
+    inventoryApi.pages.mockImplementation(async path => {
+      if (path === 'assets') return [{ assetId: 44, assetTag: 'AST-044', itemName: 'Epson Projector', locationName: 'Central Store', condition: 'GOOD', status: 'MAINTENANCE' }]
+      if (path === 'maintenance-requests') return [{
+        maintenanceId: 9, assetId: 44, assetTag: 'AST-044', itemName: 'Epson Projector',
+        title: 'Lamp flickering', priority: 'HIGH', status: 'OPEN',
+        reportedBy: 91, reportedByName: 'Biswajit Dash', reportedByDesignation: 'EXAMINATION HEAD',
+        departmentName: 'Examination Branch', locationName: 'Exam Hall 2',
+        source: 'EMPLOYEE', reportedAtUtc: '2026-12-31T08:00:00Z',
+      }]
+      return []
+    })
+
+    const { data: ops } = await loadOperations([], false, () => true, ['assets', 'maintenance'])
+    expect(ops.maintenance).toHaveLength(1)
+    expect(ops.maintenance[0]).toMatchObject({
+      id: 'MNT-9',
+      itemName: 'Epson Projector',
+      department: 'Examination Branch',
+      location: 'Exam Hall 2',
+      origin: 'Examination Branch · Exam Hall 2',
+      reportedBy: 'Biswajit Dash',
+      reportedByRole: 'Examination Head',
+      source: 'EMPLOYEE',
+    })
+  })
+
+  it('falls back to asset location and department when backend omits them', async () => {
+    inventoryApi.pages.mockImplementation(async path => {
+      if (path === 'assets') return [{ assetId: 50, assetTag: 'AST-050', itemName: 'HP Printer', locationName: 'CSE Lab 1', condition: 'FAIR', status: 'ASSIGNED' }]
+      if (path === 'asset-assignments') return [{ assignmentId: 3, assetId: 50, assetTag: 'AST-050', departmentName: 'CSE', locationName: 'CSE Lab 1', responsiblePerson: 'Anita Rao', status: 'ASSIGNED' }]
+      if (path === 'maintenance-requests') return [{ maintenanceId: 10, assetId: 50, assetTag: 'AST-050', title: 'Paper jam', priority: 'NORMAL', status: 'OPEN', reportedBy: 12, reportedAtUtc: '2026-12-31T09:00:00Z' }]
+      return []
+    })
+
+    const { data: ops } = await loadOperations([], false, () => true, ['assets', 'assignments', 'maintenance'])
+    expect(ops.maintenance[0]).toMatchObject({
+      itemName: 'HP Printer',
+      department: 'CSE',
+      location: 'CSE Lab 1',
+      origin: 'CSE · CSE Lab 1',
+      reportedBy: 'User #12',
+    })
   })
 })

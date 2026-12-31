@@ -17,9 +17,7 @@ import {
   Flame
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip } from 'recharts';
 import { useAuth } from '../../../app/providers/AuthProvider';
-import { useAcademicContext } from '@/context/AcademicContext.jsx';
 import { useStaffOrders } from '../hooks/useStaffOrders';
 import { useStaffInventory } from '../hooks/useStaffInventory';
 import {
@@ -109,7 +107,6 @@ const formatOrderItemsSummary = (order) => {
 
 export const StaffDashboardPage = () => {
   const { user } = useAuth();
-  const academicContext = useAcademicContext?.() || {};
   const {
     orders,
     loading: ordersLoading,
@@ -140,7 +137,10 @@ export const StaffDashboardPage = () => {
   const [hrErrors, setHrErrors] = useState({ attendance: null, holidays: null });
 
   const resolvedCampusId = user?.campusId || undefined;
-  const resolvedAcademicYearId = academicContext?.selectedAcademicYearId || user?.academicYearId || undefined;
+  // Standalone Canteen Staff routes are not mounted inside AcademicProvider.
+  // Use an explicit profile value when present; otherwise let the tenant API
+  // resolve the active academic year.
+  const resolvedAcademicYearId = user?.academicYearId || undefined;
   const userIdentityKey = `${user?.userId ?? ''}:${user?.id ?? ''}:${user?.staffId ?? ''}:${user?.email ?? ''}:${resolvedCampusId ?? ''}:${resolvedAcademicYearId ?? ''}`;
 
   const loadHrSummary = useCallback(async () => {
@@ -1010,25 +1010,19 @@ export const StaffDashboardPage = () => {
               <>
                 <div className={styles.attDonutRow}>
                   <div className={styles.attDonutWrap}>
-                    <ResponsiveContainer width="100%" height="100%">
-                      <PieChart>
-                        <Pie
-                          data={myAttendanceSummary.donutData}
-                          dataKey="value"
-                          nameKey="name"
-                          innerRadius="65%"
-                          outerRadius="90%"
-                          paddingAngle={myAttendanceSummary.donutData.filter((d) => d.value > 0).length > 1 ? 3 : 0}
-                          stroke="var(--bg-surface, #ffffff)"
-                          strokeWidth={2}
-                        >
-                          {myAttendanceSummary.donutData.map((entry) => (
-                            <Cell key={entry.name} fill={entry.color} />
-                          ))}
-                        </Pie>
-                        <Tooltip content={renderAttendanceTooltip} />
-                      </PieChart>
-                    </ResponsiveContainer>
+                    <div
+                      aria-label="Monthly attendance chart"
+                      style={{
+                        width: '100%', height: '100%', borderRadius: '50%',
+                        background: `conic-gradient(${myAttendanceSummary.donutData.map((entry, index, data) => {
+                          const total = data.reduce((sum, item) => sum + Number(item.value || 0), 0) || 1;
+                          const start = data.slice(0, index).reduce((sum, item) => sum + Number(item.value || 0), 0) / total * 360;
+                          const end = (start + Number(entry.value || 0) / total * 360);
+                          return `${entry.color} ${start}deg ${end}deg`;
+                        }).join(', ')})`,
+                        padding: '18%', boxSizing: 'border-box', backgroundClip: 'content-box',
+                      }}
+                    />
                     <div className={styles.attDonutCenter}>
                       <strong>{myAttendanceSummary.rate}%</strong>
                       <span>PRESENT</span>

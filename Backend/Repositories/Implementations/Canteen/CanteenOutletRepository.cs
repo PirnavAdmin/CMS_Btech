@@ -6,6 +6,7 @@ using CollegeManagement.API.Models.Canteen;
 using CollegeManagement.API.Repositories.Interfaces.Canteen;
 using Dapper;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Http;
 
 namespace CollegeManagement.API.Repositories.Implementations.Canteen
 {
@@ -13,11 +14,24 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
     {
         private readonly AppDbContext _context;
         private readonly ITenantConnectionFactory _dbConnectionFactory;
+        private readonly ITenantContext _tenantContext;
+        private readonly IHttpContextAccessor _httpContextAccessor;
 
-        public CanteenOutletRepository(AppDbContext context, ITenantConnectionFactory dbConnectionFactory)
+        public CanteenOutletRepository(AppDbContext context, ITenantConnectionFactory dbConnectionFactory, ITenantContext tenantContext, IHttpContextAccessor httpContextAccessor)
         {
             _context = context;
             _dbConnectionFactory = dbConnectionFactory;
+            _tenantContext = tenantContext;
+            _httpContextAccessor = httpContextAccessor;
+        }
+
+        private int CurrentCollegeId()
+        {
+            var claim = _httpContextAccessor.HttpContext?.User.FindFirst("collegeId")?.Value
+                ?? _httpContextAccessor.HttpContext?.User.FindFirst("CollegeId")?.Value;
+            if (int.TryParse(claim, out var claimId) && claimId > 0) return claimId;
+            if (_tenantContext.CollegeId is > 0) return checked((int)_tenantContext.CollegeId.Value);
+            throw new InvalidOperationException("Authenticated college scope is missing.");
         }
 
         private sealed class CanteenOutletAssignedStaffRow
@@ -40,25 +54,26 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
 
         public async Task<IEnumerable<CanteenOutlet>> GetAllAsync(int campusId, string? status = null, string? search = null)
         {
-            var query = _context.CanteenOutlets
-                .Include(o => o.Settings)
-                .Where(o => o.CampusId == campusId)
-                .AsNoTracking();
-
-            if (!string.IsNullOrWhiteSpace(status))
+            var sql = @"SELECT OutletId, CollegeId, CampusId, Code, Name, Location,
+                               OpenTime, CloseTime, FssaiLicenseNo, FssaiValidTill,
+                               ContactNumber, Status, IsOrderAcceptanceEnabled,
+                               WorkingDays, AdminContactJson, CreatedAt, UpdatedAt
+                        FROM CanteenOutlets
+                        WHERE CollegeId = @CollegeId
+                          AND (@CampusId <= 0 OR CampusId = @CampusId)
+                          AND (@Status IS NULL OR LOWER(Status) = LOWER(@Status))
+                          AND (@Search IS NULL OR LOWER(Name) LIKE CONCAT('%', LOWER(@Search), '%')
+                               OR LOWER(Code) LIKE CONCAT('%', LOWER(@Search), '%')
+                               OR LOWER(COALESCE(Location, '')) LIKE CONCAT('%', LOWER(@Search), '%'))
+                        ORDER BY OutletId DESC";
+            using var connection = _dbConnectionFactory.CreateConnection();
+            var list = (await connection.QueryAsync<CanteenOutlet>(sql, new
             {
-                query = query.Where(o => o.Status.ToLower() == status.Trim().ToLower());
-            }
-
-            if (!string.IsNullOrWhiteSpace(search))
-            {
-                var searchLower = search.Trim().ToLower();
-                query = query.Where(o => o.Name.ToLower().Contains(searchLower) ||
-                                         o.Code.ToLower().Contains(searchLower) ||
-                                         (o.Location != null && o.Location.ToLower().Contains(searchLower)));
-            }
-
-            var list = await query.OrderByDescending(o => o.OutletId).ToListAsync();
+                CollegeId = CurrentCollegeId(),
+                CampusId = campusId,
+                Status = string.IsNullOrWhiteSpace(status) ? null : status.Trim(),
+                Search = string.IsNullOrWhiteSpace(search) ? null : search.Trim()
+            })).ToList();
             await EnrichOutletsFromStaffAssignmentsAsync(list);
             return list;
         }
@@ -67,7 +82,7 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
         {
             var outlet = await _context.CanteenOutlets
                 .Include(o => o.Settings)
-                .FirstOrDefaultAsync(o => o.OutletId == outletId && o.CampusId == campusId);
+                .FirstOrDefaultAsync(o => o.OutletId == outletId && o.CollegeId == CurrentCollegeId() && (campusId <= 0 || o.CampusId == campusId));
             if (outlet != null)
             {
                 await EnrichOutletsFromStaffAssignmentsAsync(new[] { outlet });
@@ -160,20 +175,24 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
             var upperCode = code.Trim().ToUpper();
             return await _context.CanteenOutlets
                 .Include(o => o.Settings)
-                .FirstOrDefaultAsync(o => o.CampusId == campusId && o.Code.ToUpper() == upperCode);
+                .FirstOrDefaultAsync(o => o.CollegeId == CurrentCollegeId() && (campusId <= 0 || o.CampusId == campusId) && o.Code.ToUpper() == upperCode);
         }
 
         public async Task<bool> ExistsByCodeAsync(string code, int campusId, int? excludeOutletId = null)
         {
             var upperCode = code.Trim().ToUpper();
             return await _context.CanteenOutlets
-                .AnyAsync(o => o.CampusId == campusId &&
+                .AnyAsync(o => o.CollegeId == CurrentCollegeId() && (campusId <= 0 || o.CampusId == campusId) &&
                                o.Code.ToUpper() == upperCode &&
                                (excludeOutletId == null || o.OutletId != excludeOutletId));
         }
 
         public async Task<CanteenOutlet> CreateAsync(CanteenOutlet outlet)
         {
+            if (_tenantContext.CollegeId is not > 0)
+                throw new InvalidOperationException("Authenticated college scope is required for canteen outlet creation.");
+            outlet.CollegeId = CurrentCollegeId();
+
             // Default outlet settings if not set
             if (outlet.Settings == null)
             {
@@ -326,8 +345,10 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
                 var roleName = person.RoleName ?? string.Empty;
                 var combined = $"{designation} {roleName}".ToLowerInvariant();
                 var category = combined.Contains("cashier") ? "Cashier" :
-                    (combined.Contains("chef") || combined.Contains("cook") || combined.Contains("kitchen") ||
-                     combined.Contains("canteen staff")) ? "Chef" : "CanteenAdmin";
+                    (combined.Contains("chef") || combined.Contains("cook") || combined.Contains("kitchen")) ? "Chef" :
+                    (combined.Contains("canteen staff") || combined.Contains("serving") || combined.Contains("pickup"))
+                        ? "CanteenStaff"
+                        : "CanteenAdmin";
                 if (!IsCanteenKeyword(designation) && !IsCanteenKeyword(roleName)) continue;
                 var roleDisplay = !string.IsNullOrWhiteSpace(designation) &&
                     !string.Equals(designation, roleName, StringComparison.OrdinalIgnoreCase)
@@ -437,6 +458,8 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
             if (outletId <= 0) return;
 
             var (chefLabels, cashierLabels) = ExtractStaffLabelsFromJson(adminContactJson);
+            var servingLabels = ExtractServingStaffLabelsFromJson(adminContactJson);
+            var servingIds = ExtractServingStaffUserIdsFromJson(adminContactJson);
             var staffOptions = (await GetCanteenStaffOptionsAsync(campusId)).ToList();
 
             var chefUserId = chefLabels
@@ -445,9 +468,16 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
             var cashierUserId = cashierLabels
                 .Select(lbl => FindMatchingStaffOption(staffOptions, lbl)?.UserId)
                 .FirstOrDefault(uid => uid.HasValue && uid.Value > 0);
+            var servingUserId = servingIds.FirstOrDefault(uid => uid > 0);
+            servingUserId = servingUserId > 0 ? servingUserId : servingLabels
+                .Select(lbl => FindMatchingStaffOption(staffOptions, lbl)?.UserId)
+                .FirstOrDefault(uid => uid.HasValue && uid.Value > 0) ?? 0;
 
             var existingAssignments = await _context.CanteenStaffAssignments
                 .Where(a => a.OutletId == outletId)
+                .ToListAsync();
+            var allAssignments = await _context.CanteenStaffAssignments
+                .Where(a => a.CollegeId == collegeId)
                 .ToListAsync();
 
             void SyncRole(string roleName, long? targetUserId)
@@ -466,26 +496,92 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
                     }
                 }
 
-                if (targetUserId.HasValue && targetUserId.Value > 0 &&
-                    !existingAssignments.Any(a => a.UserId == targetUserId.Value && string.Equals(a.Role, roleName, StringComparison.OrdinalIgnoreCase)))
+                if (targetUserId.HasValue && targetUserId.Value > 0)
                 {
-                    _context.CanteenStaffAssignments.Add(new CanteenStaffAssignment
+                    var reusable = allAssignments.FirstOrDefault(a =>
+                        a.UserId == targetUserId.Value &&
+                        string.Equals(a.Role, roleName, StringComparison.OrdinalIgnoreCase));
+
+                    if (reusable != null)
                     {
-                        CollegeId = collegeId > 0 ? collegeId : throw new InvalidOperationException("College scope is required for canteen staff assignment."),
-                        CampusId = campusId > 0 ? campusId : throw new InvalidOperationException("Campus scope is required for canteen staff assignment."),
-                        OutletId = outletId,
-                        UserId = targetUserId.Value,
-                        Role = roleName,
-                        IsActive = true,
-                        AssignedAt = DateTime.UtcNow
-                    });
+                        reusable.CollegeId = collegeId > 0 ? collegeId : throw new InvalidOperationException("College scope is required for canteen staff assignment.");
+                        reusable.CampusId = campusId > 0 ? campusId : null;
+                        reusable.OutletId = outletId;
+                        reusable.IsActive = true;
+                        reusable.UpdatedAt = DateTime.UtcNow;
+                    }
+                    else
+                    {
+                        _context.CanteenStaffAssignments.Add(new CanteenStaffAssignment
+                        {
+                            CollegeId = collegeId > 0 ? collegeId : throw new InvalidOperationException("College scope is required for canteen staff assignment."),
+                            CampusId = campusId > 0 ? campusId : null,
+                            OutletId = outletId,
+                            UserId = targetUserId.Value,
+                            Role = roleName,
+                            IsActive = true,
+                            AssignedAt = DateTime.UtcNow
+                        });
+                    }
                 }
             }
 
             SyncRole("Chef", chefUserId);
             SyncRole("Cashier", cashierUserId);
+            SyncRole("Serving/Pickup Staff", servingUserId > 0 ? servingUserId : null);
 
             await _context.SaveChangesAsync();
+        }
+
+        private static List<string> ExtractServingStaffLabelsFromJson(string? adminContactJson)
+        {
+            var labels = new List<string>();
+            if (string.IsNullOrWhiteSpace(adminContactJson)) return labels;
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(adminContactJson);
+                if (!doc.RootElement.TryGetProperty("assignedStaff", out var staffArr) || staffArr.ValueKind != System.Text.Json.JsonValueKind.Array)
+                    return labels;
+                foreach (var item in staffArr.EnumerateArray())
+                {
+                    if (item.ValueKind != System.Text.Json.JsonValueKind.Object) continue;
+                    var role = item.TryGetProperty("role", out var roleEl) && roleEl.ValueKind == System.Text.Json.JsonValueKind.String
+                        ? roleEl.GetString() ?? string.Empty : string.Empty;
+                    var name = item.TryGetProperty("name", out var nameEl) && nameEl.ValueKind == System.Text.Json.JsonValueKind.String
+                        ? nameEl.GetString()?.Trim() : null;
+                    if (!string.IsNullOrWhiteSpace(name) &&
+                        (role.Contains("serving", StringComparison.OrdinalIgnoreCase) ||
+                         role.Contains("pickup", StringComparison.OrdinalIgnoreCase) ||
+                         role.Contains("canteen staff", StringComparison.OrdinalIgnoreCase)))
+                        labels.Add(name);
+                }
+            }
+            catch { }
+            return labels.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        private static List<long> ExtractServingStaffUserIdsFromJson(string? adminContactJson)
+        {
+            var ids = new List<long>();
+            if (string.IsNullOrWhiteSpace(adminContactJson)) return ids;
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(adminContactJson);
+                if (!doc.RootElement.TryGetProperty("assignedStaff", out var staffArr) || staffArr.ValueKind != System.Text.Json.JsonValueKind.Array)
+                    return ids;
+                foreach (var item in staffArr.EnumerateArray())
+                {
+                    if (item.ValueKind != System.Text.Json.JsonValueKind.Object) continue;
+                    var role = item.TryGetProperty("role", out var roleEl) && roleEl.ValueKind == System.Text.Json.JsonValueKind.String
+                        ? roleEl.GetString() ?? string.Empty : string.Empty;
+                    if (!(role.Contains("serving", StringComparison.OrdinalIgnoreCase) ||
+                          role.Contains("pickup", StringComparison.OrdinalIgnoreCase) ||
+                          role.Contains("canteen staff", StringComparison.OrdinalIgnoreCase))) continue;
+                    if (item.TryGetProperty("userId", out var idEl) && idEl.TryGetInt64(out var id) && id > 0) ids.Add(id);
+                }
+            }
+            catch { }
+            return ids.Distinct().ToList();
         }
 
         private static string StripRoleSuffix(string? raw)
@@ -568,14 +664,59 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
 
         public async Task<CanteenOutlet?> GetAssignedOutletForUserAsync(int userId, int campusId, string? userFullName = null, string? userEmail = null)
         {
-            if (userId > 0)
+            // Use the tenant connection for the authoritative assignment lookup.
+            // This avoids EF model/navigation differences across older tenant schemas.
+            using (var connection = _dbConnectionFactory.CreateConnection())
+            {
+                const string assignmentSql = @"
+                    SELECT o.OutletId, o.CollegeId, o.CampusId, o.Code, o.Name, o.Location,
+                           o.OpenTime, o.CloseTime, o.FssaiLicenseNo, o.FssaiValidTill,
+                           o.ContactNumber, o.Status, o.IsOrderAcceptanceEnabled,
+                           o.WorkingDays, o.AdminContactJson, o.CreatedAt, o.UpdatedAt
+                    FROM CanteenStaffAssignments a
+                    INNER JOIN CanteenOutlets o ON o.OutletId = a.OutletId
+                    WHERE a.UserId = @UserId
+                      AND a.CollegeId = @CollegeId
+                      AND a.IsActive = 1
+                      AND o.CollegeId = @CollegeId
+                      AND o.Status = 'Active'
+                      AND o.Code <> 'WH-01'
+                      AND (@CampusId <= 0 OR o.CampusId = @CampusId)
+                    ORDER BY COALESCE(a.UpdatedAt, a.AssignedAt) DESC, a.AssignmentId DESC
+                    LIMIT 1";
+
+                var direct = await connection.QueryFirstOrDefaultAsync<CanteenOutlet>(assignmentSql, new
+                {
+                    UserId = userId,
+                    CollegeId = CurrentCollegeId(),
+                    CampusId = campusId
+                });
+                if (direct != null) return direct;
+            }
+
+            var userIds = new HashSet<long>();
+            if (userId > 0) userIds.Add(userId);
+            if (!string.IsNullOrWhiteSpace(userEmail) || !string.IsNullOrWhiteSpace(userFullName))
+            {
+                var matchedIds = await _context.Users.AsNoTracking()
+                    .Where(u => (!string.IsNullOrWhiteSpace(userEmail) && u.Email == userEmail) ||
+                                (!string.IsNullOrWhiteSpace(userFullName) && u.FullName == userFullName))
+                    .Select(u => u.UserId)
+                    .ToListAsync();
+                foreach (var id in matchedIds) userIds.Add(id);
+            }
+
+            if (userIds.Count > 0)
             {
                 var assigned = await (
                     from a in _context.CanteenStaffAssignments.AsNoTracking()
                     join o in _context.CanteenOutlets.AsNoTracking().Include(x => x.Settings) on a.OutletId equals o.OutletId
-                    where a.UserId == userId
+                    where userIds.Contains(a.UserId)
+                       && a.CollegeId == CurrentCollegeId()
                        && a.IsActive
                        && o.Code != "WH-01"
+                       && o.Status == "Active"
+                       && o.CollegeId == CurrentCollegeId()
                        && (campusId <= 0 || o.CampusId == campusId)
                     orderby (a.UpdatedAt ?? a.AssignedAt) descending
                     select o
