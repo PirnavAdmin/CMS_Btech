@@ -266,7 +266,7 @@ const entries = [
     sidebarRoles: ["admin", "faculty", "student", "staff"],
   },
   {
-    id: "transport", label: "Transport", icon: "truck",
+    id: "transport", label: "Transport Management", icon: "truck",
     path: "/transport", section: "campus", order: 40,
     permission: {"module":"transport","action":"view","source":"existing access matrix"}, authorization: "existing-guards-and-permissions",
     roles: ["admin"], scope: "college", navigation: true,
