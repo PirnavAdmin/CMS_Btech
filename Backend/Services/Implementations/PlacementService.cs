@@ -121,8 +121,17 @@ public sealed class PlacementService : IPlacementService
                 throw new PlacementApiException(409,"Enter a positive vacancy count before publishing this drive.");
             if(r.Status=="REGISTRATION_OPEN")
             {
-                if(!(await s.Rules(id)).Any(x=>x.Status==1))throw new PlacementApiException(409,"Add an active eligibility rule before opening registration.");
                 if(d.ApplicationCloseAt<DateTime.UtcNow)throw new PlacementApiException(409,"The application deadline has passed.");
+                if(!(await s.Rules(id)).Any(x=>x.Status==1))
+                {
+                    await s.CreateRule(id,new SavePlacementRuleRequest
+                    {
+                        RuleName="General Eligibility (All Branches)",
+                        AllowAlreadyPlaced=false,
+                        Description="Auto-created default rule when opening drive registration.",
+                        Status=true
+                    },a.UserId);
+                }
             }
             if(r.Status=="COMPLETED" && d.DriveStatus!="COMPLETED" && await s.HasUnresolvedApplications(id))throw new PlacementApiException(409,"Resolve all applications before completing the drive.");
             if(r.Status=="CANCELLED" && await s.HasApplications(id))throw new PlacementApiException(409,"A drive with applications cannot be cancelled through this endpoint.");
