@@ -1,10 +1,13 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { categoryService } from '../../modules/admin/categories/services/categoryService';
 import { useToast } from './ToastProvider';
+import { useLocation } from 'react-router-dom';
 
 const CategoryContext = createContext(null);
 
-export const CategoryProvider = ({ children }) => {
+export const CategoryProvider = ({ children, enabled = true }) => {
+  const { pathname } = useLocation();
+  const screenNeedsCategories = /\/(?:categories|menu)(?:\/|$)/i.test(pathname || '');
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -26,6 +29,7 @@ export const CategoryProvider = ({ children }) => {
   }, []);
 
   useEffect(() => {
+    if (!enabled || !screenNeedsCategories) { setLoading(false); return undefined; }
     loadCategories();
 
     const handleScopeChange = () => {
@@ -40,7 +44,7 @@ export const CategoryProvider = ({ children }) => {
       window.removeEventListener('academic-year-changed', handleScopeChange);
       window.removeEventListener('cms-auth-login', handleScopeChange);
     };
-  }, [loadCategories]);
+  }, [loadCategories, enabled, screenNeedsCategories]);
 
   const getCategory = useCallback((id) => {
     return categories.find(c => String(c.id) === String(id)) || null;

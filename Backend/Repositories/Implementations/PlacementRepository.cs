@@ -210,7 +210,8 @@ public sealed class PlacementSession
         var applications = await Rows<StudentPlacementApplication>("""
             SELECT a.application_id AS ApplicationId, d.drive_id AS DriveId,
                    d.company_id AS CompanyId, co.company_name AS CompanyName, d.job_title AS JobTitle,
-                   a.application_status AS ApplicationStatus, a.applied_at AS AppliedAt
+                   a.application_status AS ApplicationStatus, a.applied_at AS AppliedAt,
+                   COALESCE(NULLIF(TRIM(a.withdrawal_reason), ''), NULLIF(TRIM(a.remarks), '')) AS Remarks
             FROM placement_applications a
             JOIN placement_drives d ON d.drive_id = a.drive_id AND d.college_id = @CollegeId
                                    AND d.deleted_at IS NULL
@@ -234,12 +235,16 @@ public sealed class PlacementSession
         foreach (var interview in interviews) byId[interview.ApplicationId].Interviews.Add(interview);
 
         var offers = await Rows<StudentOfferSummary>("""
-            SELECT application_id AS ApplicationId, selection_status AS SelectionStatus, offer_status AS OfferStatus,
+            SELECT selection_id AS SelectionId, application_id AS ApplicationId,
+                   selection_status AS SelectionStatus, offer_status AS OfferStatus,
                    offered_job_title AS OfferedJobTitle, offered_ctc AS OfferedCtc, currency_code AS CurrencyCode,
-                   job_location AS JobLocation, expected_joining_date AS ExpectedJoiningDate
+                   job_location AS JobLocation, expected_joining_date AS ExpectedJoiningDate,
+                   offer_expires_at AS OfferExpiresAt, offer_letter_path AS OfferLetterPath,
+                   remarks AS Remarks
             FROM placement_selections
-            WHERE application_id IN @Ids AND deleted_at IS NULL AND selection_status='SELECTED'
-              AND offer_issued_at IS NOT NULL AND offer_status IN ('ISSUED','ACCEPTED','DECLINED','EXPIRED','REVOKED')
+            WHERE application_id IN @Ids AND deleted_at IS NULL
+              AND (selection_status IN ('SELECTED','REJECTED')
+                   OR (offer_issued_at IS NOT NULL AND offer_status IN ('ISSUED','ACCEPTED','DECLINED','EXPIRED','REVOKED')))
             ORDER BY selection_id
             """, args);
         foreach (var offer in offers) byId[offer.ApplicationId].Selection = offer;
@@ -305,6 +310,53 @@ public sealed class PlacementSession
               WHERE n.college_id=d.college_id AND n.student_id=e.student_id AND n.module_key='placements'
                 AND n.entity_type='placement_drive' AND n.entity_id=d.drive_id)
         """, new { DriveId = driveId, CollegeId = collegeId, Actor = actor });
+
+    public Task<List<long>> OpenRegistrationDriveIdsWithoutEligibilityAsync(long collegeId, long studentId)
+        => Rows<long>("""
+            SELECT d.drive_id
+            FROM placement_drives d
+            WHERE d.college_id = @CollegeId
+              AND d.deleted_at IS NULL
+              AND d.drive_status = 'REGISTRATION_OPEN'
+              AND (d.application_open_at IS NULL OR d.application_open_at <= UTC_TIMESTAMP())
+              AND (d.application_close_at IS NULL OR d.application_close_at >= UTC_TIMESTAMP())
+              AND EXISTS (
+                  SELECT 1 FROM placement_eligibility_rules r
+                  WHERE r.drive_id = d.drive_id AND r.status = 1 AND r.deleted_at IS NULL
+              )
+              AND NOT EXISTS (
+                  SELECT 1 FROM placement_eligibility e
+                  WHERE e.drive_id = d.drive_id AND e.student_id = @StudentId AND e.deleted_at IS NULL
+              )
+            """, new { CollegeId = collegeId, StudentId = studentId });
+
+    public Task NotifyStudentEventAsync(
+        long collegeId,
+        long studentId,
+        string title,
+        string message,
+        string entityType,
+        long entityId,
+        long actor)
+    {
+        var safeTitle = title.Length > 180 ? title[..180] : title;
+        var safeMessage = message.Length > 500 ? message[..500] : message;
+        return Exec("""
+            INSERT INTO student_module_notifications
+                (college_id,student_id,module_key,title,message,target_route,entity_type,entity_id,created_by)
+            VALUES
+                (@CollegeId,@StudentId,'placements',@Title,@Message,'/student-portal/placements',@EntityType,@EntityId,@Actor)
+            """, new
+        {
+            CollegeId = collegeId,
+            StudentId = studentId,
+            Title = safeTitle,
+            Message = safeMessage,
+            EntityType = entityType,
+            EntityId = entityId,
+            Actor = actor
+        });
+    }
     public Task<int> ApplicationStatus(long id,string status,long actor,string? reason=null)=>Exec("UPDATE placement_applications SET application_status=@status,updated_by=@actor,withdrawn_at=CASE WHEN @status='WITHDRAWN' THEN UTC_TIMESTAMP() ELSE withdrawn_at END,withdrawal_reason=CASE WHEN @status='WITHDRAWN' THEN @reason ELSE withdrawal_reason END WHERE application_id=@id",new{id,status,actor,reason});
     public Task<int> InterviewCancel(long id,string status,long actor,string? reason)=>Exec("UPDATE placement_interviews SET interview_status=@status,feedback=@reason,updated_by=@actor WHERE interview_id=@id",new{id,status,actor,reason});
     public Task<int> DeleteDrive(long id,long actor)=>Exec("UPDATE placement_drives SET deleted_at=UTC_TIMESTAMP(),deleted_by=@actor WHERE drive_id=@id",new{id,actor});

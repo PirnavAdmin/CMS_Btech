@@ -34,8 +34,13 @@ export const CanteenListPage = () => {
   const { canteens, loading, toggleCanteenStatus, refreshCanteens } = useCanteens();
   const { campuses, activeCampuses, selectedCampus, selectedCampusId, setSelectedCampus } = useCampusContext();
   const campusOptions = activeCampuses.length > 0 ? activeCampuses : campuses;
-  const selectedCampusKey = String(selectedCampusId || campusIdOf(selectedCampus) || '');
-  const selectedCampusName = campusNameOf(selectedCampus);
+  // A stale academic campus selection must not hide college-level outlets when
+  // this college currently has no authorized campuses.
+  const effectiveSelectedCampus = campusOptions.length > 0 ? selectedCampus : null;
+  const selectedCampusKey = campusOptions.length > 0
+    ? String(selectedCampusId || campusIdOf(selectedCampus) || '')
+    : '';
+  const selectedCampusName = campusNameOf(effectiveSelectedCampus);
 
   // Ensure latest list is loaded when navigating to outlets page
   useEffect(() => {
@@ -58,11 +63,11 @@ export const CanteenListPage = () => {
 
   // The navbar campus is the scope for the outlet API and this list filter.
   const campusCanteens = useMemo(() => {
-    if (!selectedCampus) return canteens;
+    if (!effectiveSelectedCampus) return canteens;
     return canteens
-      .filter(c => outletMatchesCampus(c, selectedCampus))
+      .filter(c => outletMatchesCampus(c, effectiveSelectedCampus))
       .map(c => ({ ...c, campus: selectedCampusName || c.campus }));
-  }, [canteens, selectedCampus, selectedCampusName]);
+  }, [canteens, effectiveSelectedCampus, selectedCampusName]);
 
   // Filter canteens
   const filteredCanteens = useMemo(() => {

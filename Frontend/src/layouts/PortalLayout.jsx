@@ -3,7 +3,7 @@ import { useScreenAccess } from '../auth/ScreenAccess.jsx'
 import { additionalScreens } from '../auth/screenPermissions.js'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
-import { FiAward, FiBell, FiBarChart2, FiBriefcase, FiBook, FiBookOpen, FiCalendar, FiCheckSquare, FiChevronDown, FiChevronLeft, FiChevronRight, FiClipboard, FiClock, FiCreditCard, FiEdit3, FiFileText, FiFolder, FiGrid, FiLayers, FiLock, FiLogOut, FiMenu, FiMessageSquare, FiMonitor, FiSearch, FiSend, FiSettings, FiShield, FiUser, FiUsers, FiX } from 'react-icons/fi'
+import { FiAward, FiBell, FiBarChart2, FiBriefcase, FiBook, FiBookOpen, FiCalendar, FiCheckSquare, FiChevronDown, FiChevronLeft, FiChevronRight, FiClipboard, FiClock, FiCreditCard, FiEdit3, FiFileText, FiFolder, FiGrid, FiLayers, FiLock, FiLogOut, FiMenu, FiMessageSquare, FiMonitor, FiSearch, FiSend, FiSettings, FiShield, FiTruck, FiUser, FiUsers, FiX } from 'react-icons/fi'
 import { API_BASE_URL, profileApi } from '../api/apiEndpoints.js'
 import { getAuthStorage, getUserCollegeId, getUserRole, getUserRoleDisplayName, signOut } from '../auth/auth.js'
 import { facultyNavigation, studentNavigation, facultySidebarKeys } from '../components/portals/portalNavigation.js'
@@ -42,13 +42,13 @@ const studentNavigationIcons = {
   exams: [FiAward, 'purple'], materials: [FiFolder, 'cyan'], attendance: [FiCheckSquare, 'green'],
   results: [FiBarChart2, 'gold'], placements: [FiBriefcase, 'green'],
   'placement-training-resources': [FiMonitor, 'purple'], notifications: [FiBell, 'orange'],
-  fees: [FiCreditCard, 'green'], library: [FiBookOpen, 'blue'], profile: [FiUser, 'purple'],
+  fees: [FiCreditCard, 'green'], transport: [FiTruck, 'blue'], library: [FiBookOpen, 'blue'], profile: [FiUser, 'purple'],
 }
 
 const studentNavigationGroups = [
   { id: 'placements', label: 'Placements', keys: ['placements', 'placement-training-resources'] },
   { id: 'learning-resources', label: 'Learning Resources', keys: ['materials', 'library'] },
-  { id: 'student-services', label: 'Student Services', keys: ['notifications', 'fees'] },
+  { id: 'student-services', label: 'Student Services', keys: ['notifications', 'fees', 'transport'] },
 ]
 const studentAcademicKeys = ['subjects', 'electives', 'syllabus', 'timetable', 'assignments', 'exams', 'attendance', 'results']
 const studentSidebarIconModules = {
@@ -57,7 +57,7 @@ const studentSidebarIconModules = {
   exams: 'examinations', materials: 'subjects', attendance: 'student_attendance', results: 'results',
   placements: 'placement',
   'placement-training-resources': 'placement',
-  notifications: 'meetings_events', fees: 'fees', library: 'library', settings: 'settings',
+  notifications: 'meetings_events', fees: 'fees', transport: 'transport', library: 'library', settings: 'settings',
   'learning-resources': 'library', 'student-services': 'workspace_administration',
 }
 

@@ -51,7 +51,7 @@ export const findCashierConflictOutlet = (cashierValue, existingCanteens = [], c
   }) || null;
 };
 
-export const validateCanteenForm = (formData, existingCanteens = [], currentId = null) => {
+export const validateCanteenForm = (formData, existingCanteens = [], currentId = null, hasCampuses = true) => {
   const errors = {};
 
   // Name
@@ -82,7 +82,7 @@ export const validateCanteenForm = (formData, existingCanteens = [], currentId =
   }
 
   // Campus
-  if (!formData.campus || !formData.campus.trim()) {
+  if (hasCampuses && (!formData.campus || !formData.campus.trim())) {
     errors.campus = 'Please select a campus for this outlet.';
   }
 

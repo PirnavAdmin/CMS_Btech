@@ -12,6 +12,13 @@ const label = value => ({
   AVAILABLE: 'In store', COMPLETED: 'Resolved', PENDING: 'Pending approval',
   PENDING_RETURN: 'Pending',
 }[value] || (value ? value[0] + value.slice(1).toLowerCase().replaceAll('_', ' ') : ''))
+const formatRole = value => {
+  const raw = String(value || '').trim().replaceAll('_', ' ')
+  if (!raw) return ''
+  return raw === raw.toUpperCase()
+    ? raw.split(/\s+/).map(word => word.length <= 3 ? word : word[0] + word.slice(1).toLowerCase()).join(' ')
+    : raw
+}
 const conditionCode = value => String(value || 'GOOD').toUpperCase().replaceAll(' ', '_')
 
 export async function loadOperations(catalog, includeRequestLines, isActive = () => true, needed = Object.keys(resources)) {
@@ -50,10 +57,20 @@ export async function loadOperations(catalog, includeRequestLines, isActive = ()
     date: day(r.requestedAt || r.requestedAtUtc),
     status: r.status === 'PENDING' ? 'Pending' : label(r.status),
   }))
-  const maintenance = result.maintenance.map(m => ({
-    ...m, apiId: m.maintenanceId, id: 'MNT-' + m.maintenanceId, asset: m.assetTag,
-    assignedTo: m.serviceProvider, cost: m.finalCost, reported: day(m.reportedAtUtc), status: label(m.status),
-  }))
+  const maintenance = result.maintenance.map(m => {
+    const asset = byAsset.get(m.assetId)
+    const location = m.locationName || asset?.location || ''
+    const department = m.departmentName || asset?.department || ''
+    const reportedBy = m.reportedByName || m.responsiblePerson || (m.reportedBy ? 'User #' + m.reportedBy : '')
+    const reportedByRole = formatRole(m.reportedByDesignation)
+    const origin = [department, location].filter(Boolean).filter((value, index, arr) => arr.indexOf(value) === index).join(' · ')
+    return {
+      ...m, apiId: m.maintenanceId, id: 'MNT-' + m.maintenanceId, asset: m.assetTag,
+      itemName: m.itemName || asset?.name || '',
+      department, location, origin, reportedBy, reportedByRole,
+      assignedTo: m.serviceProvider, cost: m.finalCost, reported: day(m.reportedAtUtc), status: label(m.status),
+    }
+  })
   const requests = result.requests.map(r => ({
     ...r, id: r.requestNumber, apiId: r.purchaseRequestId, status: label(r.status), date: day(r.requestedAtUtc),
     requestedBy: r.requestedByName || (r.requestedBy ? 'User #' + r.requestedBy : ''),

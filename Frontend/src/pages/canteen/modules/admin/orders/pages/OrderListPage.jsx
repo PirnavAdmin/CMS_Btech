@@ -13,7 +13,7 @@ import { OrdersA4SheetModal } from '../components/OrdersA4SheetModal';
 import { PlaceOrderCatalog } from '../components/PlaceOrderCatalog';
 import { useCanteens } from '../../outlets/hooks/useCanteens';
 import { useAuth } from '../../../../app/providers/AuthProvider';
-import { useAcademicContext } from '@/context/AcademicContext.jsx';
+import { useOptionalAcademic } from '@/context/AcademicContext.jsx';
 import { orderService } from '../services/orderService';
 import { paymentService } from '../../../../services/paymentService';
 import { isSameIstDate, isYesterdayIST, isWithinDaysIST, getIstDateString } from '../../../../utils/formatters';
@@ -22,7 +22,7 @@ import { subscribeToOrderSync } from '../../../../utils/orderSync';
 
 export const OrderListPage = ({ cashierMode = false }) => {
   const { user } = useAuth();
-  const { selectedAcademicYear } = useAcademicContext?.() || {};
+  const { selectedAcademicYear } = useOptionalAcademic() || {};
   const {
     selectedOutlet: globalOutlet,
     setSelectedOutlet: setGlobalOutlet,

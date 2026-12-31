@@ -6,6 +6,7 @@ import {
   X,
   LayoutDashboard,
   ClipboardList,
+  CheckCircle2,
   Flame,
   Boxes,
   AlertTriangle,
@@ -25,6 +26,7 @@ import { useAuth } from '../../../app/providers/AuthProvider';
 const ICON_MAP = {
   LayoutDashboard,
   ClipboardList,
+  CheckCircle2,
   Flame,
   UtensilsCrossed,
   Package: Boxes,

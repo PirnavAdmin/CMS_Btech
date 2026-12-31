@@ -15,7 +15,7 @@ namespace CollegeManagement.API.Models.Canteen
         public int CollegeId { get; set; } = 1;
 
         [Required]
-        public int CampusId { get; set; } = 1;
+        public int? CampusId { get; set; }
 
         [Required]
         [MaxLength(20)]
@@ -102,7 +102,7 @@ namespace CollegeManagement.API.Models.Canteen
         public int CollegeId { get; set; } = 1;
 
         [Required]
-        public int CampusId { get; set; } = 1;
+        public int? CampusId { get; set; }
 
         [Required]
         public long UserId { get; set; }

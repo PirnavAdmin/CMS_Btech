@@ -208,12 +208,33 @@ public sealed partial class InventoryOperationsRepository
     });
 
     public Task<object> Maintenance(InventoryScope s,InventoryOperationsQuery q,CancellationToken ct)=>Read(s,ct,()=>Page(s,ct,q,"""
-        SELECT m.maintenance_id AS maintenanceId,m.assignment_id AS assignmentId,m.asset_id AS assetId,a.asset_tag AS assetTag,m.title,m.description,m.priority,
+        SELECT m.maintenance_id AS maintenanceId,m.assignment_id AS assignmentId,m.asset_id AS assetId,
+               a.asset_tag AS assetTag,i.name AS itemName,m.title,m.description,m.priority,
                m.status,m.service_provider AS serviceProvider,m.final_cost AS finalCost,m.resolution,
-               m.reported_at AS reportedAtUtc,m.closed_at AS closedAtUtc
-        FROM inventory_maintenance_requests m JOIN inventory_assets a USING(college_id,campus_id,asset_id)
+               m.reported_at AS reportedAtUtc,m.closed_at AS closedAtUtc,
+               m.reported_by AS reportedBy,u.full_name AS reportedByName,
+               (SELECT ep.designation FROM employee_profiles ep
+                 WHERE ep.user_id=m.reported_by AND ep.status=1 AND ep.deleted_at IS NULL
+                 ORDER BY ep.employee_profile_id DESC LIMIT 1) AS reportedByDesignation,
+               x.responsible_person AS responsiblePerson,
+               COALESCE(d.department_name,(SELECT ed.department_name FROM employee_profiles ep
+                 JOIN departments ed ON ed.department_id=ep.department_id AND ed.college_id=m.college_id
+                 WHERE ep.user_id=m.reported_by AND ep.status=1 AND ep.deleted_at IS NULL
+                 ORDER BY ep.employee_profile_id DESC LIMIT 1)) AS departmentName,
+               COALESCE(NULLIF(xl.name,''),NULLIF(x.assigned_to,''),al.name) AS locationName,
+               IF(m.assignment_id IS NOT NULL,'EMPLOYEE','ADMIN') AS source
+        FROM inventory_maintenance_requests m
+        JOIN inventory_assets a USING(college_id,campus_id,asset_id)
+        LEFT JOIN inventory_items i ON i.college_id=a.college_id AND i.campus_id=a.campus_id AND i.item_id=a.item_id
+        LEFT JOIN inventory_locations al ON al.college_id=a.college_id AND al.campus_id=a.campus_id AND al.location_id=a.location_id
+        LEFT JOIN inventory_asset_assignments x ON x.college_id=m.college_id AND x.campus_id=m.campus_id AND x.assignment_id=m.assignment_id
+        LEFT JOIN departments d ON d.department_id=x.department_id AND d.college_id=x.college_id
+        LEFT JOIN inventory_locations xl ON xl.college_id=x.college_id AND xl.campus_id=x.campus_id AND xl.location_id=x.location_id
+        LEFT JOIN users u ON u.user_id=m.reported_by
         WHERE m.college_id=@CollegeId AND m.campus_id=@CampusId AND (@Status IS NULL OR m.status=@Status)
-          AND (@Search IS NULL OR INSTR(m.title,@Search)>0 OR INSTR(a.asset_tag,@Search)>0)
+          AND (@Search IS NULL OR INSTR(m.title,@Search)>0 OR INSTR(a.asset_tag,@Search)>0
+               OR INSTR(COALESCE(i.name,''),@Search)>0 OR INSTR(COALESCE(u.full_name,''),@Search)>0
+               OR INSTR(COALESCE(d.department_name,''),@Search)>0 OR INSTR(COALESCE(xl.name,al.name,''),@Search)>0)
         ORDER BY m.maintenance_id DESC LIMIT @Limit OFFSET @Offset
         """));
 

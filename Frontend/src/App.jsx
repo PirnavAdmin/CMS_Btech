@@ -2,6 +2,7 @@ import FormValidationGuard from './components/FormValidationGuard.jsx'
 import { CampusManagement } from './pages/settings/CollegeProfile.jsx'
 import { Component, Suspense, lazy, useEffect } from 'react'
 import { MeetingsEventsWorkspace, LibraryWorkspace, PlacementWorkspace } from './pages/campus/CampusWorkspace'
+import TransportManagement from './pages/campus/TransportManagement.jsx'
 import { Dashboard, LandingPage, Login, ActivateAccount, Register, Unauthorized } from './pages/Pages'
 import { CollegeInstitutionManagement, AddCollege, AcademicYearManagement, RolesAndDesignations, RoomsManagement } from './pages/admin-management/AdminManagement'
 import { MyProfile, Settings } from './pages/profile/MyProfile'
@@ -29,6 +30,9 @@ import PortalRoute, { RoleDashboard, RoleAlias } from './components/portals/Port
 import { facultyRouteByPath } from './features/faculty/routeConfig.js'
 import { getUserRole } from './auth/auth.js'
 import AdminCanteenRoutes from './pages/canteen/portals/AdminCanteenRoutes.jsx'
+import CashierPortalRoutes from './pages/canteen/portals/CashierPortalRoutes.jsx'
+import ChefPortalRoutes from './pages/canteen/portals/ChefPortalRoutes.jsx'
+import StaffPortalRoutes from './pages/canteen/portals/StaffPortalRoutes.jsx'
 const AcademicPortal = lazy(() => import('./pages/portals/AcademicPortal.jsx'))
 const StaffPortal = lazy(() => import('./pages/staff-portal/StaffPortal.jsx'))
 const PlacementCoordinatorPortal = lazy(() => import('./pages/placement/PlacementCoordinatorPortal.jsx'))
@@ -198,6 +202,9 @@ export default function App() {
           <Route element={<PortalRoute roles={[ROLES.ADMIN, ROLES.STAFF, 'canteen_manager', 'canteen_cashier', 'cashier', 'canteen_chef', 'canteen_staff']} />}>
             <Route path="/admin-dashboard/canteen/*" element={<ScreenPermissionBoundary><AdminCanteenRoutes /></ScreenPermissionBoundary>} />
             <Route path="/canteen-manager/*" element={<ScreenPermissionBoundary><AdminCanteenRoutes managerPortal /></ScreenPermissionBoundary>} />
+            <Route path="/cashier-dashboard/*" element={<CashierPortalRoutes />} />
+            <Route path="/canteen-chef-dashboard/*" element={<ChefPortalRoutes />} />
+            <Route path="/canteen-staff-dashboard/*" element={<StaffPortalRoutes />} />
             <Route path="/admin/dashboard" element={<ScreenPermissionBoundary>{permissions => <Dashboard {...permissions} />}</ScreenPermissionBoundary>} />
           </Route>
           <Route element={<PortalRoute roles={[ROLES.SUPER_ADMIN]} permissionCheckedByChild />}>
@@ -240,6 +247,7 @@ export default function App() {
               <Route path="/library" element={<LibraryWorkspace />} />
               <Route path="/inventory/*" element={<ScreenPermissionBoundary>{({ access }) => <InventoryManagement access={access} />}</ScreenPermissionBoundary>} />
               <Route path="/placement" element={<PlacementWorkspace />} />
+              <Route path="/transport" element={<TransportManagement />} />
               <Route path="/results" element={<ResultGeneration />} />
               <Route path="/results/semester-result" element={<SemesterResult />} />
               <Route path="/results/department-result" element={<DepartmentResult />} />

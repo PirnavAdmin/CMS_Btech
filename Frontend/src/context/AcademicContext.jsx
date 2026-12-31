@@ -565,6 +565,8 @@ export const useAcademic = () => {
   return context
 }
 
+export const useOptionalAcademic = () => useContext(AcademicContext)
+
 export const useAcademicContext = useAcademic
 
 export default AcademicContext

@@ -19,6 +19,17 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
 
         public async Task<SystemSettingsResponseDto> GetSettingsAsync(int campusId)
         {
+            // A college without campuses has no campus-scoped settings row yet.
+            // Return an empty, safe configuration so the admin page can render;
+            // writes still require the college-level settings migration.
+            if (campusId <= 0)
+            {
+                return new SystemSettingsResponseDto
+                {
+                    Payments = new(),
+                    OrderRules = new()
+                };
+            }
             var paymentJson = await _repository.GetSettingAsync(campusId, "Payment", "General");
             var rulesJson = await _repository.GetSettingAsync(campusId, "OrderRules", "General");
 
