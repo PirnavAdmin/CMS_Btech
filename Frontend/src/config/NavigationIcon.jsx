@@ -14,9 +14,10 @@ import sprite from '../assets/inter-reference/management-icons-sprite.png'
 import libraryProfile from '../assets/inter-reference/library-profile.svg'
 import librarySettings from '../assets/inter-reference/library-settings.svg'
 import inventory from '../assets/inventory-sidebar-icon.png'
+import transport from '../assets/transport-sidebar-icon.png'
 
 // These are the actual active CMS Inter sidebar illustrations, not generated substitutes.
-const pictures = { workspace_dashboard: dashboard, dashboard, students, workspace_students: students, student_profiles: students, workspace_faculty: faculty, faculty_directory: faculty, workspace_attendance: attendance, student_attendance: attendance, workspace_fees: fees, fee_management: fees, fee_structures: fees, workspace_subjects: subjects, subjects, timetable, academic_year_configuration: academicYearConfiguration, workspace_exams: examinations, examinations, certificates, workspace_certificates: certificates, announcements, inventory, workspace_inventory: inventory, librarian_profile: libraryProfile, librarian_settings: librarySettings }
+const pictures = { workspace_dashboard: dashboard, dashboard, students, workspace_students: students, student_profiles: students, workspace_faculty: faculty, faculty_directory: faculty, workspace_attendance: attendance, student_attendance: attendance, workspace_fees: fees, fee_management: fees, fee_structures: fees, workspace_subjects: subjects, subjects, timetable, academic_year_configuration: academicYearConfiguration, workspace_exams: examinations, examinations, certificates, workspace_certificates: certificates, announcements, inventory, workspace_inventory: inventory, transport, workspace_transport: transport, librarian_profile: libraryProfile, librarian_settings: librarySettings }
 
 function TeachingFacultyNavIcon() {
   return (

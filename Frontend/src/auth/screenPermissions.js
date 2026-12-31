@@ -7,8 +7,8 @@ const granted = value => value === true || value === 1 || value === 'true' || va
 // their assigned module permissions.
 const workspaceScreens = {
   faculty: ['dashboard', 'students', 'subjects', 'syllabus', 'attendance', 'my-attendance', 'assignments', 'marks', 'timetable', 'library', 'announcements', 'materials', 'leave', 'payslips', 'events', 'meetings', 'exams', 'notifications', 'profile'],
-  student: ['dashboard', 'profile', 'subjects', 'electives', 'syllabus', 'attendance', 'results', 'timetable', 'materials', 'fees', 'notifications', 'assignments', 'exams', 'library', 'messages', 'settings', 'placements', 'placement-training-resources'],
-  staff: ['dashboard', 'profile', 'my-profile', 'attendance', 'my-attendance', 'leave', 'duty-roster', 'tasks', 'notices', 'notifications', 'meetings-events', 'documents', 'payroll', 'my-payroll', 'my-laboratories', 'lab-timetable', 'equipment-inventory', 'maintenance-requests', 'stock-management', 'practical-support', 'safety-inspection', 'laboratory-operations', 'hod-inventory', 'examination-inventory', 'student-accounts', 'staff-accounts', 'fee-collection', 'pending-fees', 'payment-receipts', 'student-ledger', 'fee-structures', 'payment-plans', 'scholarships', 'refunds', 'expenses', 'procurement', 'vendors', 'staff-claims', 'budgets', 'general-ledger', 'trial-balance', 'funds-grants', 'utilization-certificates', 'cashbook', 'investments', 'reconciliation', 'tax-compliance', 'financial-statements', 'income-expenditure', 'balance-sheet', 'cash-flow', 'audit-findings', 'asset-register', 'fee-reports', 'attendance-leave'],
+  student: ['dashboard', 'profile', 'subjects', 'electives', 'syllabus', 'attendance', 'results', 'timetable', 'materials', 'fees', 'notifications', 'assignments', 'exams', 'library', 'messages', 'settings', 'placements', 'placement-training-resources', 'transport'],
+  staff: ['dashboard', 'profile', 'my-profile', 'attendance', 'my-attendance', 'leave', 'duty-roster', 'tasks', 'notices', 'notifications', 'meetings-events', 'documents', 'payroll', 'my-payroll', 'my-laboratories', 'lab-timetable', 'equipment-inventory', 'maintenance-requests', 'stock-management', 'practical-support', 'safety-inspection', 'laboratory-operations', 'hod-inventory', 'examination-inventory', 'student-accounts', 'staff-accounts', 'fee-collection', 'pending-fees', 'payment-receipts', 'student-ledger', 'fee-structures', 'payment-plans', 'scholarships', 'refunds', 'expenses', 'procurement', 'vendors', 'staff-claims', 'budgets', 'general-ledger', 'trial-balance', 'funds-grants', 'utilization-certificates', 'cashbook', 'investments', 'reconciliation', 'tax-compliance', 'financial-statements', 'income-expenditure', 'balance-sheet', 'cash-flow', 'audit-findings', 'asset-register', 'fee-reports', 'attendance-leave', 'transport-duty'],
 }
 
 export function isPersonalWorkspace(path, role) {
@@ -113,12 +113,14 @@ const portalModules = {
   'placement-interviews': 'placement',
   'placement-offers': 'placement',
   'placement-reports': 'placement',
+  transport: 'transport',
+  'transport-duty': 'transport',
   settings: 'academic_settings',
 }
 export const additionalScreens = [
   ['/subject-management', 'Subject Management'], ['/timetable', 'Timetable Management'], ['/student-management/profiles', 'Student Profiles'], ['/student-management/attendance', 'Student Attendance'], ['/marks-management/marks-entry', 'Marks Management'], ['/faculty/leave-management', 'Faculty Leave Management'],
   ['/college-institution-management', 'Colleges'], ['/academic-year-management', 'Academic Years'], ['/department-management', 'Departments'], ['/courses', 'Courses'], ['/branches', 'Branches'], ['/semester-management', 'Semesters'], ['/section-management', 'Sections'], ['/rooms-management', 'Rooms & Classrooms'],
-  ['/faculty', 'Faculty Directory'], ['/faculty/attendance', 'Faculty Attendance'], ['/faculty/payroll', 'Faculty Payroll'], ['/student-management/admissions', 'Student Admissions'], ['/student-management/promotions', 'Student Promotions'], ['/credits-management', 'Credits'], ['/elective-management', 'Electives'], ['/examination-setup', 'Exam Management'], ['/results', 'Grades & Results'], ['/fees', 'Fee Management'], ['/library', 'Library'], ['/meetings-events', 'Meetings / Events'], ['/placement', 'Placement'], ['/inventory', 'Inventory Management'], ['/roles-designations', 'Permissions'], ['/demo-requests', 'Demo Requests'], ['/subscriptions', 'Subscriptions'], ['/settings', 'Settings'],
+  ['/faculty', 'Faculty Directory'], ['/faculty/attendance', 'Faculty Attendance'], ['/faculty/payroll', 'Faculty Payroll'], ['/student-management/admissions', 'Student Admissions'], ['/student-management/promotions', 'Student Promotions'], ['/credits-management', 'Credits'], ['/elective-management', 'Electives'], ['/examination-setup', 'Exam Management'], ['/results', 'Grades & Results'], ['/fees', 'Fee Management'], ['/library', 'Library'], ['/meetings-events', 'Meetings / Events'], ['/placement', 'Placement'], ['/transport', 'Transport Management'], ['/inventory', 'Inventory Management'], ['/roles-designations', 'Permissions'], ['/demo-requests', 'Demo Requests'], ['/subscriptions', 'Subscriptions'], ['/settings', 'Settings'],
 ]
 
 export function permissionModuleForScreen(path) {
@@ -139,6 +141,7 @@ export function canViewScreen(path, role, permissions = {}, access = {}) {
   // student's placement overview and application endpoints.
   if (role === 'student' && pathname === '/student-portal/placements') return true
   if (role === 'student' && pathname === '/student-portal/placement-training-resources') return true
+  if (role === 'student' && pathname === '/student-portal/transport') return true
   // Student elective preferences are a self-service view; API reads and writes
   // remain scoped to the authenticated student's own record.
   if (role === 'student' && pathname === '/student-portal/electives') return true
