@@ -81,6 +81,7 @@ export const PLACEMENT_COORDINATOR_NAVIGATION = [
   { key: 'placement-interviews', label: 'Interview Schedule', path: '/staff-portal/placement-interviews', icon: CalendarCheck, tone: 'orange', section: 'PLACEMENT CELL', desc: 'Schedule Aptitude, Technical and HR rounds and record results.' },
   { key: 'placement-offers', label: 'Offers & Selections', path: '/staff-portal/placement-offers', icon: Award, tone: 'green', section: 'PLACEMENT CELL', desc: 'Finalize selections, issue offer letters and confirm joining.' },
   { key: 'placement-reports', label: 'Placement Reports', path: '/staff-portal/placement-reports', icon: FileBarChart2, tone: 'gold', section: 'PLACEMENT CELL', desc: 'Company-wise, branch-wise and drive-wise placement analytics.' },
+  { key: 'placement-inventory', label: 'Placement Inventory', path: '/staff-portal/placement-inventory', icon: Package, tone: 'teal', section: 'PLACEMENT CELL', desc: 'Interview kits, stationery, placement cell equipment and supply requests to Admin.' },
   { ...STAFF_NAVIGATION[1], icon: ClipboardCheck, label: 'My Profile', section: 'MY WORKSPACE' },
   { ...STAFF_NAVIGATION[2], icon: CalendarCheck, label: 'My Attendance', section: 'MY WORKSPACE' },
   { ...STAFF_NAVIGATION[3], icon: CalendarDays, section: 'MY WORKSPACE' },

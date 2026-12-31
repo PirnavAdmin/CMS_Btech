@@ -124,6 +124,7 @@ const placementNavigationIconModules = {
   'placement-interviews': 'timetable',
   'placement-offers': 'workspace_student_fees',
   'placement-reports': 'results',
+  'placement-inventory': 'inventory',
   'my-profile': 'faculty_directory',
   'my-attendance': 'faculty_attendance',
   leave: 'faculty_leaves',
