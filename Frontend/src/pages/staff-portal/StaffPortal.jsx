@@ -203,7 +203,7 @@ function StaffPortalWorkspace({ screen, search = '' }) {
         'fee-collection', 'pending-fees', 'payment-receipts', 'student-ledger', 'fee-structures', 'payment-plans', 'scholarships', 'refunds',
         'payroll', 'payslips', 'salary-structure', 'staff-claims', 'payroll-register', 'tax-salary-deductions',
         'vendors', 'budgets', 'general-ledger', 'trial-balance', 'asset-register', 'investments',
-        'income-expenditure', 'balance-sheet', 'cash-flow', 'audit-findings', 'documents',
+        'income-expenditure', 'balance-sheet', 'cash-flow', 'audit-findings',
       ].includes(screen) ? screen : normalizedKey} employee={identity} initialStaffCreate={new URLSearchParams(search).get('action') === 'create'} />}
       {isAccountant && currentNav.key === 'attendance-leave' && <AccountantAttendanceHub employee={identity} rights={accountantRights(access, status, collegeId, isPortalPreview())} />}
       {currentNav.key === 'my-profile' && !isAccountant && <StaffProfile />}

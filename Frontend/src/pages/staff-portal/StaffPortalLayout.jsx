@@ -87,7 +87,7 @@ const accountantSidebarLabels = {
   cashbook: 'Cashbook',
   reconciliation: 'Reconciliation',
   'tax-compliance': 'Tax Compliance',
-  'fee-reports': 'Fee Reports',
+  'fee-reports': 'Reports & Audit',
   'attendance-leave': 'Attendance & Leave',
 }
 const accountantStudentScreens = new Set(['dashboard', 'student-accounts', 'fee-collection', 'pending-fees', 'payment-receipts', 'student-ledger', 'fee-structures', 'payment-plans', 'scholarships', 'refunds'])

@@ -2,10 +2,10 @@ import './Pagination.css'
 
 export const DEFAULT_PAGE_SIZE = 5
 
-export default function Pagination({ page, currentPage, totalPages = 1, onPageChange, pageSize = DEFAULT_PAGE_SIZE, recordCount, recordLabel = 'records', firstRecord, lastRecord }) {
+export default function Pagination({ page, currentPage, totalPages = 1, onPageChange, pageSize = DEFAULT_PAGE_SIZE, recordCount, recordLabel = 'records', firstRecord, lastRecord, showWhenEmpty = false }) {
   const pages = Math.max(1, Number(totalPages) || 1)
   const current = Math.min(pages, Math.max(1, Number(page ?? currentPage) || 1))
-  if (Number.isFinite(recordCount) && recordCount <= 0) return null
+  if (Number.isFinite(recordCount) && recordCount <= 0 && !showWhenEmpty) return null
 
   const tokens = pages <= 7
     ? Array.from({ length: pages }, (_, index) => index + 1)
