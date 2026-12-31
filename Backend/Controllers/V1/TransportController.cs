@@ -1469,4 +1469,122 @@ public sealed class TransportController(ITenantConnectionFactory connections) : 
         if (affected == 0) return NotFound(new { success = false, message = "Maintenance record not found." });
         return Ok(new { success = true, message = "Maintenance record deleted." });
     }
+
+    // -------------------------------------------------------------------------
+    // Phase 3: Staff / Driver / Attendant My Duty Portal
+    // -------------------------------------------------------------------------
+    [HttpGet("staff/my-duty")]
+    public async Task<IActionResult> GetStaffMyDuty(CancellationToken ct)
+    {
+        var cid = CollegeDataScope.Resolve(HttpContext, required: true)!.Value;
+        var userId = CollegeDataScope.Actor(HttpContext);
+        if (userId <= 0)
+            return Unauthorized(new { success = false, message = "Signed-in user context is required." });
+
+        await using var db = await OpenScopedAsync(cid, ct);
+
+        var facultyId = await db.ExecuteScalarAsync<long?>(new CommandDefinition(
+            "SELECT faculty_id FROM faculty WHERE user_id = @UserId AND college_id = @CollegeId AND deleted_at IS NULL LIMIT 1",
+            new { UserId = userId, CollegeId = cid }, cancellationToken: ct));
+
+        var driver = await db.QueryFirstOrDefaultAsync<TransportDriverDto>(new CommandDefinition("""
+            SELECT driver_id AS DriverId, campus_id AS CampusId, staff_id AS StaffId, user_id AS UserId,
+                   employee_id AS EmployeeId, driver_name AS DriverName, license_no AS LicenseNo,
+                   license_expiry AS LicenseExpiry, mobile_no AS MobileNo, alternate_mobile_no AS AlternateMobileNo,
+                   email AS Email, address AS Address, experience_years AS ExperienceYears,
+                   blood_group AS BloodGroup, emergency_contact_name AS EmergencyContactName,
+                   emergency_contact_number AS EmergencyContactNumber, assigned_vehicle_id AS AssignedVehicleId,
+                   is_active AS IsActive
+            FROM transport_drivers
+            WHERE college_id = @CollegeId AND deleted_at IS NULL
+              AND (user_id = @UserId OR (@FacultyId IS NOT NULL AND staff_id = @FacultyId))
+            LIMIT 1
+            """, new { CollegeId = cid, UserId = userId, FacultyId = facultyId }, cancellationToken: ct));
+
+        var attendant = await db.QueryFirstOrDefaultAsync<TransportAttendantDto>(new CommandDefinition("""
+            SELECT attendant_id AS AttendantId, campus_id AS CampusId, staff_id AS StaffId, user_id AS UserId,
+                   employee_id AS EmployeeId, attendant_name AS AttendantName, mobile_no AS MobileNo,
+                   email AS Email, address AS Address, is_active AS IsActive
+            FROM transport_attendants
+            WHERE college_id = @CollegeId AND deleted_at IS NULL
+              AND (user_id = @UserId OR (@FacultyId IS NOT NULL AND staff_id = @FacultyId))
+            LIMIT 1
+            """, new { CollegeId = cid, UserId = userId, FacultyId = facultyId }, cancellationToken: ct));
+
+        if (driver == null && attendant == null)
+        {
+            return Ok(new { success = true, data = new StaffTransportDutyDto { IsTransportStaff = false } });
+        }
+
+        var assignments = (await db.QueryAsync<TransportVehicleAssignmentDto>(new CommandDefinition("""
+            SELECT va.assignment_id AS AssignmentId, va.campus_id AS CampusId,
+                   va.vehicle_id AS VehicleId, v.vehicle_number AS VehicleNumber, v.vehicle_name AS VehicleName, v.capacity AS Capacity,
+                   va.route_id AS RouteId, r.route_number AS RouteNumber, r.route_name AS RouteName,
+                   va.driver_id AS DriverId, d.driver_name AS DriverName, d.mobile_no AS DriverMobile,
+                   va.attendant_id AS AttendantId, a.attendant_name AS AttendantName,
+                   va.effective_from AS EffectiveFrom, va.effective_to AS EffectiveTo,
+                   va.remarks AS Remarks, va.is_active AS IsActive,
+                   (SELECT COUNT(*) FROM student_transport_assignments sta
+                    WHERE sta.vehicle_assignment_id = va.assignment_id AND sta.is_active = 1 AND sta.deleted_at IS NULL) AS OccupiedSeats
+            FROM transport_vehicle_assignments va
+            JOIN transport_vehicles v ON v.vehicle_id = va.vehicle_id
+            JOIN transport_routes r ON r.route_id = va.route_id
+            JOIN transport_drivers d ON d.driver_id = va.driver_id
+            LEFT JOIN transport_attendants a ON a.attendant_id = va.attendant_id
+            WHERE va.college_id = @CollegeId AND va.is_active = 1 AND va.deleted_at IS NULL
+              AND ((@DriverId IS NOT NULL AND va.driver_id = @DriverId)
+                OR (@AttendantId IS NOT NULL AND va.attendant_id = @AttendantId))
+            ORDER BY va.assignment_id DESC
+            """, new { CollegeId = cid, DriverId = driver?.DriverId, AttendantId = attendant?.AttendantId }, cancellationToken: ct))).ToList();
+
+        var routeIds = assignments.Select(a => a.RouteId).Distinct().ToArray();
+        var pickupPoints = routeIds.Length == 0
+            ? new List<TransportPickupPointDto>()
+            : (await db.QueryAsync<TransportPickupPointDto>(new CommandDefinition("""
+                SELECT p.pickup_point_id AS PickupPointId, p.route_id AS RouteId, r.route_name AS RouteName, r.route_number AS RouteNumber,
+                       p.campus_id AS CampusId, p.stop_name AS StopName, p.stop_address AS StopAddress, p.stop_order AS StopOrder,
+                       TIME_FORMAT(p.pickup_time, '%H:%i') AS PickupTime, TIME_FORMAT(p.drop_time, '%H:%i') AS DropTime,
+                       p.distance_from_college AS DistanceFromCollege, p.monthly_fee AS MonthlyFee, p.is_active AS IsActive
+                FROM transport_pickup_points p
+                JOIN transport_routes r ON r.route_id = p.route_id
+                WHERE p.college_id = @CollegeId AND p.deleted_at IS NULL AND p.route_id IN @RouteIds
+                ORDER BY p.route_id, p.stop_order
+                """, new { CollegeId = cid, RouteIds = routeIds }, cancellationToken: ct))).ToList();
+
+        var trips = (await db.QueryAsync<TransportTripDto>(new CommandDefinition("""
+            SELECT t.trip_id AS TripId, t.campus_id AS CampusId, t.assignment_id AS AssignmentId,
+                   t.vehicle_id AS VehicleId, v.vehicle_number AS VehicleNumber,
+                   t.route_id AS RouteId, r.route_number AS RouteNumber, r.route_name AS RouteName,
+                   t.driver_id AS DriverId, d.driver_name AS DriverName,
+                   t.attendant_id AS AttendantId, a.attendant_name AS AttendantName,
+                   t.trip_type AS TripType, t.trip_date AS TripDate,
+                   t.start_time AS StartTime, t.end_time AS EndTime,
+                   t.students_present AS StudentsPresent, t.status AS Status
+            FROM transport_trips t
+            JOIN transport_vehicles v ON v.vehicle_id = t.vehicle_id
+            JOIN transport_routes r ON r.route_id = t.route_id
+            JOIN transport_drivers d ON d.driver_id = t.driver_id
+            LEFT JOIN transport_attendants a ON a.attendant_id = t.attendant_id
+            WHERE t.college_id = @CollegeId AND t.deleted_at IS NULL
+              AND ((@DriverId IS NOT NULL AND t.driver_id = @DriverId)
+                OR (@AttendantId IS NOT NULL AND t.attendant_id = @AttendantId))
+            ORDER BY t.trip_date DESC, t.trip_id DESC
+            LIMIT 30
+            """, new { CollegeId = cid, DriverId = driver?.DriverId, AttendantId = attendant?.AttendantId }, cancellationToken: ct))).ToList();
+
+        return Ok(new
+        {
+            success = true,
+            data = new StaffTransportDutyDto
+            {
+                IsTransportStaff = true,
+                DutyRole = driver != null && attendant != null ? "Driver & Attendant" : driver != null ? "Driver" : "Attendant",
+                DriverProfile = driver,
+                AttendantProfile = attendant,
+                Assignments = assignments,
+                PickupPoints = pickupPoints,
+                Trips = trips
+            }
+        });
+    }
 }

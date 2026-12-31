@@ -407,3 +407,14 @@ public sealed class SaveTransportMaintenanceRequest
     public string? Remarks { get; set; }
     public bool IsActive { get; set; } = true;
 }
+
+public sealed class StaffTransportDutyDto
+{
+    public bool IsTransportStaff { get; set; }
+    public string? DutyRole { get; set; }
+    public TransportDriverDto? DriverProfile { get; set; }
+    public TransportAttendantDto? AttendantProfile { get; set; }
+    public List<TransportVehicleAssignmentDto> Assignments { get; set; } = new();
+    public List<TransportPickupPointDto> PickupPoints { get; set; } = new();
+    public List<TransportTripDto> Trips { get; set; } = new();
+}

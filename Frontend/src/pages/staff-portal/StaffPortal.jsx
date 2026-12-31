@@ -16,6 +16,7 @@ import StaffNotices from './StaffNotices.jsx'
 import StaffMeetings from './StaffMeetings.jsx'
 import StaffDocuments from './StaffDocuments.jsx'
 import StaffPayroll from './StaffPayroll.jsx'
+import StaffTransportDuty from './StaffTransportDuty.jsx'
 import LibrarianPortal from '../librarian/LibrarianPortal.jsx'
 import LabAssistantOperations from './LabAssistantOperations.jsx'
 import { getStaffEmployeeIdentity, getStaffPortalNavigation, isAccountantStaff, isHodStaff, isLabStaff, isPlacementStaff } from './staffPortalConfig.js'
@@ -211,6 +212,7 @@ function StaffPortalWorkspace({ screen, search = '' }) {
       {currentNav.key === 'leave' && <StaffLeave />}
       {currentNav.key === 'attendance-leave' && isLabRole && <StaffAttendanceLeave />}
       {currentNav.key === 'duty-roster' && <StaffDutyRoster employee={identity} />}
+      {currentNav.key === 'transport-duty' && <StaffTransportDuty />}
       {currentNav.key === 'tasks' && <StaffTasks />}
       {currentNav.key === 'notices' && <StaffNotices />}
       {currentNav.key === 'meetings-events' && <StaffMeetings />}
@@ -222,7 +224,7 @@ function StaffPortalWorkspace({ screen, search = '' }) {
         routeScreen={normalizedKey}
       />}
       {isLabRole && (currentNav.key === 'dashboard' || labScreens.includes(currentNav.key)) && <LabAssistantOperations key={currentNav.key} screen={currentNav.key} employee={identity} />}
-      {currentNav.key !== 'dashboard' && !isLabRole && !isAccountant && !examinationRoute && !['my-profile', 'my-attendance', 'leave', 'duty-roster', 'tasks', 'notices', 'meetings-events', 'documents'].includes(currentNav.key) && <DesignationWorkspace title={currentNav.label} identity={identity} screen={currentNav.key} />}
+      {currentNav.key !== 'dashboard' && !isLabRole && !isAccountant && !examinationRoute && !['my-profile', 'my-attendance', 'leave', 'duty-roster', 'transport-duty', 'tasks', 'notices', 'meetings-events', 'documents'].includes(currentNav.key) && <DesignationWorkspace title={currentNav.label} identity={identity} screen={currentNav.key} />}
     </StaffPortalLayout>
   )
 }

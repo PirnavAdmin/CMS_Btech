@@ -439,6 +439,10 @@ public sealed class ModulePermissionMiddleware
                 module == "inventory_management" &&
                 IsEmployeeInventorySelfService(context.Request.Method, path))
                 granted = 1;
+            if (!roleCodes.Contains("STUDENT") &&
+                module == "transport" &&
+                IsStaffTransportDutyRequest(context.Request.Method, path))
+                granted = 1;
             // Employee self-service attendance punch (own check-in / check-out) and own leave apply/cancel
             // are strictly scoped to the authenticated actor in their controllers.
             if (!roleCodes.Contains("STUDENT") &&
@@ -866,6 +870,25 @@ public sealed class ModulePermissionMiddleware
     private static bool IsStudentTransportRequest(string method, string path)
         => HttpMethods.IsGet(method) &&
            path.TrimEnd('/').Equals("/api/v1/transport/student/details", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsStaffTransportDutyRequest(string method, string path)
+    {
+        var normalized = path.TrimEnd('/');
+        if (HttpMethods.IsGet(method))
+        {
+            return normalized.Equals("/api/v1/transport/staff/my-duty", StringComparison.OrdinalIgnoreCase)
+                || System.Text.RegularExpressions.Regex.IsMatch(normalized, @"^/api/v1/transport/trips/\d+/attendance$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        }
+        if (HttpMethods.IsPost(method))
+        {
+            return System.Text.RegularExpressions.Regex.IsMatch(normalized, @"^/api/v1/transport/trips/\d+/attendance$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        }
+        if (HttpMethods.IsPut(method))
+        {
+            return System.Text.RegularExpressions.Regex.IsMatch(normalized, @"^/api/v1/transport/trips/\d+/status$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        }
+        return false;
+    }
 
     private static async Task Deny(HttpContext context, int status, string message)
     {
