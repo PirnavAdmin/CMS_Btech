@@ -163,7 +163,7 @@ export default function AccountantWorkspace({ screen: requestedScreen = 'dashboa
   const feeLoadSequence = useRef(0)
   const isStaffSection = useStaffFinanceMode() === 'staff'
   const canonicalScreen = payrollScreens.has(screen) ? 'staff-accounts' : screenAliases[screen] || screen
-  const activeWorkflowKey = payrollScreens.has(screen) ? 'payroll-register' : staffFinanceScreens.has(screen) ? 'staff-accounts' : screen === 'vendors' ? 'vendors' : expenseFinanceScreens.has(screen) ? 'budgets' : ['audit-findings', 'documents'].includes(screen) ? screen : canonicalScreen
+  const activeWorkflowKey = payrollScreens.has(screen) ? 'payroll-register' : staffFinanceScreens.has(screen) ? 'staff-accounts' : workflowTabs[canonicalScreen]?.some(([key]) => key === screen) ? screen : screen === 'vendors' ? 'vendors' : expenseFinanceScreens.has(screen) ? 'budgets' : ['audit-findings', 'documents'].includes(screen) ? screen : canonicalScreen
   const title = screen === 'dashboard' && isStaffSection ? 'Staff finance overview' : payrollScreens.has(screen) ? 'Payroll & Payslips' : expenseFinanceScreens.has(screen) ? 'Budgets & ledger' : ['cashbook', 'investments'].includes(screen) ? 'Cash book & fixed deposits' : screenContent[staffFinanceScreens.has(screen) ? 'staff-accounts' : screen] || 'Finance overview'
   const workflow = workflowTabs[canonicalScreen]?.filter(([key]) =>
     !adminView || !['fee-collection', 'staff-accounts', 'payroll'].includes(key))
