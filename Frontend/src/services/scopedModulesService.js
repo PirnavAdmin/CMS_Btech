@@ -335,8 +335,10 @@ export async function loadPlacements(scope) {
     companies: () => list('placements/companies', { collegeId }),
     drives: () => list('placements/drives', { collegeId }),
     applications: () => list('placements/applications', { collegeId }),
-    interviews: () => list('placements/interviews', { collegeId }),
-    offers: () => list('placements/selections', { collegeId }),
+    ...(scope.area === 'applications' ? {} : {
+      interviews: () => list('placements/interviews', { collegeId }),
+      offers: () => list('placements/selections', { collegeId }),
+    }),
     lookups: () => call('placements/lookups', { query: { collegeId } }),
   })
   const { resourceErrors, values } = resources
@@ -370,7 +372,7 @@ export async function loadPlacements(scope) {
     resourceErrors.interviews = resourceErrors.applications
     resourceErrors.offers = resourceErrors.applications
   }
-  const related = await readModuleResources(Object.fromEntries(drives.flatMap(drive => [
+  const related = scope.area === 'applications' ? { values: {}, resourceErrors: {} } : await readModuleResources(Object.fromEntries(drives.flatMap(drive => [
     ['rules-' + drive.driveId, () => list('placements/drives/' + drive.driveId + '/eligibility-rules', { collegeId })],
     ['eligibility-' + drive.driveId, () => list('placements/drives/' + drive.driveId + '/eligibility', { collegeId })],
   ])))
@@ -417,10 +419,10 @@ export async function loadPlacements(scope) {
     applications: applications.map(row => ({ ...row, ...enrich(row), id: String(row.applicationId),
       status: statusLabel(row.applicationStatus), driveId: String(row.driveId),
       role: enrich(row).jobTitle, rollNo: enrich(row).rollNumber, resumeUrl: row.resumePath || '' })),
-    interviews: values.interviews.filter(row => applicationIds.has(String(row.applicationId))).map(row => ({ ...row, ...enrich(row),
+    interviews: (values.interviews || []).filter(row => applicationIds.has(String(row.applicationId))).map(row => ({ ...row, ...enrich(row),
       id: String(row.interviewId), status: statusLabel(row.interviewStatus), role: enrich(row).jobTitle,
       start: row.scheduledAt, interviewer: row.interviewerName, meetLink: row.meetingUrl || '' })),
-    offers: values.offers.filter(row => applicationIds.has(String(row.applicationId))).map(row => ({ ...row, ...enrich(row),
+    offers: (values.offers || []).filter(row => applicationIds.has(String(row.applicationId))).map(row => ({ ...row, ...enrich(row),
       id: String(row.selectionId), role: row.offeredJobTitle, status: statusLabel(row.offerStatus || row.selectionStatus),
       ctcNum: row.offeredCtc == null ? null : Number(row.offeredCtc) / 100000,
       offerDate: row.offerIssuedAt, deadline: row.offerExpiresAt, location: row.jobLocation })),
@@ -446,6 +448,8 @@ export async function savePlacement(type, form, edit, scope, data) {
       companyId: requireId(company?.id, 'company'), academicYearId: requireId(form.academicYearId || scope.academicYearId, 'academic year'),
       driveCode: form.driveCode || 'DRV-' + crypto.randomUUID().slice(0, 12).toUpperCase(),
       driveName: form.title, jobTitle: form.role, jobDescription: form.description || null,
+      jobApplicationUrl: form.jobApplicationUrl || '', eligibilityCriteria: form.eligibilityCriteria || '',
+      driveStatus: statusCode(form.driveStatus || 'DRAFT'),
       employmentType: form.employmentType || 'FULL_TIME', driveType: form.driveType || 'ON_CAMPUS',
       jobLocation: form.jobLocation || null, ctcMin: optionalNumber(form.ctcMin),
       ctcMax: form.ctcMax !== undefined ? optionalNumber(form.ctcMax) : form.ctcNum == null ? null : Number(form.ctcNum) * 100000,
@@ -462,6 +466,14 @@ export async function savePlacement(type, form, edit, scope, data) {
     const body = { resumePath: form.resumeUrl || null, coverLetter: form.coverLetter || null, remarks: form.remarks || null }
     if (!edit) body.studentId = requireId(form.studentId, 'student')
     const path = edit ? 'placements/applications' + suffix : 'placements/drives/' + requireId(form.driveId, 'drive') + '/applications'
+    if (!edit && form.resumeFile) {
+      const multipart = new FormData()
+      multipart.append('studentId', body.studentId)
+      multipart.append('resume', form.resumeFile)
+      if (body.coverLetter) multipart.append('coverLetter', body.coverLetter)
+      if (body.remarks) multipart.append('remarks', body.remarks)
+      return unwrap(await call(path + '/with-resume', { method: 'POST', query, body: multipart }))
+    }
     return unwrap(await call(path, { method: edit ? 'PUT' : 'POST', query, body }))
   }
   const application = data.applications?.find(row => String(row.applicationId || row.id) === String(form.applicationId))

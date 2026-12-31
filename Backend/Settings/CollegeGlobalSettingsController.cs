@@ -171,4 +171,57 @@ public sealed class CollegeGlobalSettingsController : ControllerBase
         Run("Update notification policy", collegeId, async (resolvedCollege, actorId, ct) =>
             await _store.SaveNotificationPolicyAsync(resolvedCollege, actorId, request, ct),
         cancellationToken);
+
+    [HttpGet("regulations")]
+    public Task<IActionResult> ListRegulations([FromQuery] long? collegeId = null, CancellationToken cancellationToken = default) =>
+        Run("List academic regulations", collegeId, async (resolvedCollege, _, ct) =>
+        {
+            Response.Headers.CacheControl = "no-store";
+            return await _store.ListRegulationsAsync(resolvedCollege, ct);
+        }, cancellationToken);
+
+    [HttpPost("regulations")]
+    public Task<IActionResult> CreateRegulation(
+        [FromBody] RegulationSaveRequest request,
+        [FromQuery] long? collegeId = null,
+        CancellationToken cancellationToken = default) =>
+        Run("Create academic regulation", collegeId, async (resolvedCollege, actorId, ct) =>
+            await _store.SaveRegulationAsync(resolvedCollege, null, actorId, request, ct),
+        cancellationToken);
+
+    [HttpPut("regulations/{regulationId:long}")]
+    public Task<IActionResult> UpdateRegulation(
+        long regulationId,
+        [FromBody] RegulationSaveRequest request,
+        [FromQuery] long? collegeId = null,
+        CancellationToken cancellationToken = default) =>
+        Run("Update academic regulation", collegeId, async (resolvedCollege, actorId, ct) =>
+            await _store.SaveRegulationAsync(resolvedCollege, regulationId, actorId, request, ct),
+        cancellationToken);
+
+    [HttpDelete("regulations/{regulationId:long}")]
+    public Task<IActionResult> DeleteRegulation(
+        long regulationId,
+        [FromQuery] long? collegeId = null,
+        CancellationToken cancellationToken = default) =>
+        Run("Delete academic regulation", collegeId, async (resolvedCollege, _, ct) =>
+            await _store.DeleteRegulationAsync(resolvedCollege, regulationId, ct),
+        cancellationToken);
+
+    [HttpGet("branding")]
+    public Task<IActionResult> GetBranding([FromQuery] long? collegeId = null, CancellationToken cancellationToken = default) =>
+        Run("Get college branding", collegeId, async (resolvedCollege, _, ct) =>
+        {
+            Response.Headers.CacheControl = "no-store";
+            return await _store.GetBrandingAsync(resolvedCollege, ct);
+        }, cancellationToken);
+
+    [HttpPut("branding")]
+    public Task<IActionResult> SaveBranding(
+        [FromBody] BrandingUpdateRequest request,
+        [FromQuery] long? collegeId = null,
+        CancellationToken cancellationToken = default) =>
+        Run("Update college branding", collegeId, async (resolvedCollege, actorId, ct) =>
+            await _store.SaveBrandingAsync(resolvedCollege, actorId, request, ct),
+        cancellationToken);
 }

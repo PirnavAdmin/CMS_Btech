@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { FiArrowRight, FiBriefcase, FiCalendar, FiCheckCircle, FiCode, FiMonitor, FiSearch, FiSend, FiUsers, FiAward, FiBookOpen, FiX } from 'react-icons/fi'
-import { API_BASE_URL, authenticatedRequest, profileApi } from '../../api/apiEndpoints.js'
-import { studentPlacementsApi } from '../../api/apiEndpoints.js'
+import { FiArrowRight, FiBriefcase, FiCalendar, FiCheckCircle, FiCode, FiDownload, FiExternalLink, FiFileText, FiMonitor, FiSearch, FiSend, FiUsers, FiAward, FiBookOpen, FiX } from 'react-icons/fi'
+import { API_BASE_URL, authenticatedRequest, placementTrainingResourcesApi, profileApi, studentPlacementsApi } from '../../api/apiEndpoints.js'
 import './student-placements.css'
 
 const listFrom = value => Array.isArray(value) ? value : Array.isArray(value?.data) ? value.data : Array.isArray(value?.items) ? value.items : []
@@ -63,6 +62,9 @@ export default function StudentPlacements() {
   const [profile, setProfile] = useState(null)
   const [notice, setNotice] = useState('')
   const [companyDirectory, setCompanyDirectory] = useState([])
+  const [trainingResources, setTrainingResources] = useState([])
+  const [resourcesLoading, setResourcesLoading] = useState(true)
+  const [resourcesError, setResourcesError] = useState('')
   const pending = useRef(false)
   const latest = useRef(0)
   const pageSize = 3
@@ -98,6 +100,34 @@ export default function StudentPlacements() {
   useEffect(() => {
     if (showAllApplications && payload) document.getElementById('my-applications')?.scrollIntoView?.({ block: 'start' })
   }, [showAllApplications, payload])
+  useEffect(() => {
+    let active = true
+    placementTrainingResourcesApi.studentList()
+      .then(rows => { if (active) setTrainingResources(Array.isArray(rows) ? rows : []) })
+      .catch(reason => { if (active) setResourcesError(reason?.message || 'Published placement resources could not be loaded.') })
+      .finally(() => { if (active) setResourcesLoading(false) })
+    return () => { active = false }
+  }, [])
+
+  const downloadTrainingResource = async resource => {
+    setBusyId(`resource-${resource.resourceId}`)
+    setResourcesError('')
+    try {
+      const response = await placementTrainingResourcesApi.studentDownload(resource.resourceId)
+      const url = URL.createObjectURL(response.blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = resource.fileName || resource.title || 'placement-resource'
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch (reason) {
+      setResourcesError(reason?.message || 'Resource download failed.')
+    } finally {
+      setBusyId('')
+    }
+  }
 
   const drives = listFrom(payload?.drives ?? payload?.placementDrives ?? payload?.opportunities)
   const applications = listFrom(payload?.applications ?? payload?.myApplications)
@@ -252,6 +282,20 @@ export default function StudentPlacements() {
           <article className="sp-resource sp-resource-green"><FiCode /><h3>Technical Interview Preparation</h3><Link to="/student-portal/placement-training-resources?tab=technical">Learn More <FiArrowRight /></Link></article>
           <article className="sp-resource sp-resource-orange"><FiUsers /><h3>Mock Interviews</h3><Link to="/student-portal/placement-training-resources?tab=mock">Schedule <FiArrowRight /></Link></article>
         </div>
+        <section className="sp-published-resource-list" aria-label="Published placement resources">
+          <h3><FiFileText aria-hidden="true" /> Published materials</h3>
+          {resourcesError && <p className="sp-resource-feedback" role="alert">{resourcesError}</p>}
+          {resourcesLoading ? <p className="sp-resource-empty" role="status">Loading published materials…</p> : trainingResources.length ? <ul>
+            {trainingResources.map(resource => <li key={resource.resourceId}>
+              <div className="sp-published-resource-copy">
+                <strong>{resource.title}</strong>
+                <small>{[resource.companyName, resource.driveName, resource.jobRole, resource.type?.replaceAll('_', ' ')].filter(Boolean).join(' · ')}</small>
+                {resource.description && <p>{resource.description}</p>}
+              </div>
+              {resource.fileName ? <button type="button" disabled={busyId === `resource-${resource.resourceId}`} onClick={() => downloadTrainingResource(resource)}><FiDownload /> {busyId === `resource-${resource.resourceId}` ? 'Downloading…' : 'Download'}</button> : resource.link ? <a href={resource.link} target="_blank" rel="noopener noreferrer"><FiExternalLink /> Open</a> : <span className="sp-resource-no-content">No file attached</span>}
+            </li>)}
+          </ul> : !resourcesError && <p className="sp-resource-empty">No published materials are available for your account yet.</p>}
+        </section>
       </section>
     </div>
 

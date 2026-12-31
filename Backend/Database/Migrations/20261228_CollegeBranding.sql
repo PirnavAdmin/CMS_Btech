@@ -1,0 +1,22 @@
+CREATE TABLE IF NOT EXISTS college_branding (
+    college_id BIGINT NOT NULL PRIMARY KEY,
+    logo_data_url MEDIUMTEXT NULL,
+    logo_size INT NOT NULL DEFAULT 38,
+    first_line_text VARCHAR(150) NOT NULL DEFAULT '',
+    first_line_color VARCHAR(16) NOT NULL DEFAULT '#111827',
+    first_line_size INT NOT NULL DEFAULT 14,
+    first_line_weight VARCHAR(8) NOT NULL DEFAULT '700',
+    first_line_align VARCHAR(12) NOT NULL DEFAULT 'left',
+    second_line_text VARCHAR(100) NOT NULL DEFAULT 'College Administration',
+    second_line_color VARCHAR(16) NOT NULL DEFAULT '#4b5563',
+    second_line_size INT NOT NULL DEFAULT 11,
+    second_line_weight VARCHAR(8) NOT NULL DEFAULT '500',
+    second_line_align VARCHAR(12) NOT NULL DEFAULT 'left',
+    tagline_text VARCHAR(100) NOT NULL DEFAULT '',
+    tagline_color VARCHAR(16) NOT NULL DEFAULT '#6b7280',
+    tagline_size INT NOT NULL DEFAULT 10,
+    tagline_weight VARCHAR(8) NOT NULL DEFAULT '600',
+    tagline_align VARCHAR(12) NOT NULL DEFAULT 'left',
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    updated_by BIGINT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -10,6 +10,7 @@
 .rd-dialog .rd-main legend{margin-bottom:10px}
 .rd-dialog .rd-grid{align-items:start;gap:12px}
 .rd-dialog .rd-footer{margin-top:16px}
+.rd-dialog .rd-footer .lp-button:disabled{opacity:.48;cursor:not-allowed;filter:grayscale(20%);box-shadow:none;transform:none}
 
 /* Compact confirmation layout independent of the enquiry form. */
 .rd-dialog.rd-dialog--success{width:min(460px,calc(100vw - 32px));height:fit-content;min-height:0;max-height:calc(100dvh - 32px);margin:auto;border:1px solid var(--line,#d7e4ed);border-radius:18px}

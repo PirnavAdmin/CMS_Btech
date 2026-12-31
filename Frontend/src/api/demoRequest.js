@@ -14,18 +14,24 @@ export function normalizeDemo(values) {
 }
 export function validateDemo(v) {
   const errors = {}
-  const fullName = v.fullName.trim()
+  const fullName = v.fullName.trim().replace(/\s+/g, ' ')
   if (fullName && !/^\p{L}[\p{L}\p{M} ]*$/u.test(fullName)) {
     errors.fullName = 'Full Name cannot contain special characters or numbers. Use only letters and spaces.'
   } else if (fullName.length < 2) {
     errors.fullName = 'Enter your full name (at least 2 characters).'
+  } else if (fullName.length > 50) {
+    errors.fullName = 'Full Name must not exceed 50 characters.'
+  } else if (/\S{26,}/u.test(fullName) || /(.)\1{3,}/iu.test(fullName)) {
+    errors.fullName = 'Please enter a valid full name (avoid long unbroken or repeated characters).'
   }
   const email = v.email.trim()
   const atIndex = email.indexOf('@')
   if (atIndex < 1 || !EMAIL_LOCAL_PART_PATTERN.test(email.slice(0, atIndex)) || !EMAIL_DOMAIN_PATTERN.test(email.slice(atIndex + 1))) {
     errors.email = 'Please enter a valid email address.'
   }
-  if (!/^[6-9]\d{9}$/.test(v.mobile.trim())) errors.mobile = 'Enter a 10-digit Indian mobile number starting with 6-9.'
+  const mobile = v.mobile.trim()
+  if (!/^[6-9]\d{9}$/.test(mobile)) errors.mobile = 'Enter a 10-digit Indian mobile number starting with 6-9.'
+  else if (/^(\d)\1{9}$/.test(mobile)) errors.mobile = 'Mobile number cannot have the same digit repeated 10 times.'
   const institution = v.institution.trim()
   if (!institution) errors.institution = 'Enter your organization or college name.'
   else if (!INSTITUTION_NAME_PATTERN.test(institution)) errors.institution = 'Please enter a valid organization or college name.'

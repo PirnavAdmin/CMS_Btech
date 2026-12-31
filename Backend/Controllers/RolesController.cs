@@ -344,8 +344,64 @@ namespace BTech.Controllers
             var actorUserId = GetUserId();
             var actor = await GetActorContextAsync();
 
-            // College Admin changes only a college-scoped permission overlay. Role metadata,
-            // canonical admin roles, and global privileges are Super Admin-only.
+            long? targetRoleCollegeId;
+            await using (var roleScopeConn = new MySqlConnection(_connectionString))
+            {
+                targetRoleCollegeId = await roleScopeConn.ExecuteScalarAsync<long?>(
+                    "SELECT college_id FROM roles WHERE role_id=@roleId AND deleted_at IS NULL LIMIT 1;",
+                    new { roleId = id });
+            }
+
+            // College Admin may fully edit custom roles owned by their own college,
+            // while global/system roles only permit college-scoped permission matrix overrides.
+            var isOwnCollegeCustomRole = actor.IsCollegeAdmin && CanDelegateAccess(actor) &&
+                actor.CollegeId is > 0 && targetRoleCollegeId == actor.CollegeId && !existing.IsSystem;
+
+            if (!actor.IsSuperAdmin && isOwnCollegeCustomRole)
+            {
+                if (roleCode is "SUPER_ADMIN" or "COLLEGE_ADMIN")
+                {
+                    return StatusCode(StatusCodes.Status403Forbidden, new
+                    {
+                        success = false,
+                        message = "College Admin cannot modify canonical administrator roles or change role codes."
+                    });
+                }
+                if (permissions != null)
+                {
+                    NormalizePermissionMatrix(permissions);
+                    var exceeded = FindDelegationCeilingViolation(permissions, actor.Permissions);
+                    if (exceeded != null)
+                    {
+                        return StatusCode(StatusCodes.Status403Forbidden, new
+                        {
+                            success = false,
+                            message = $"Delegation exceeds your effective permissions at '{exceeded}'."
+                        });
+                    }
+                }
+                try
+                {
+                    var updatedCustom = permissions != null
+                        ? await _accessGovernanceService.UpdateRoleAndPermissionsAsync(id, saveRequest, permissions, actorUserId, actor.CollegeId)
+                        : await _accessGovernanceService.UpdateRoleAsync(id, saveRequest, actorUserId);
+                    return Ok(new
+                    {
+                        success = true,
+                        data = ToFrontendRole(updatedCustom),
+                        message = "Role updated successfully."
+                    });
+                }
+                catch (ArgumentException ex)
+                {
+                    return BadRequest(new { success = false, message = ex.Message });
+                }
+                catch (InvalidOperationException ex)
+                {
+                    return BadRequest(new { success = false, message = ex.Message });
+                }
+            }
+
             if (!actor.IsSuperAdmin)
             {
                 if (!actor.IsCollegeAdmin || !CanDelegateAccess(actor) || actor.CollegeId is null || permissions is null)
@@ -529,7 +585,17 @@ namespace BTech.Controllers
             }
 
             var actor = await GetActorContextAsync();
-            if (!actor.IsSuperAdmin)
+            long? targetRoleCollegeId;
+            await using (var roleScopeConn = new MySqlConnection(_connectionString))
+            {
+                targetRoleCollegeId = await roleScopeConn.ExecuteScalarAsync<long?>(
+                    "SELECT college_id FROM roles WHERE role_id=@roleId AND deleted_at IS NULL LIMIT 1;",
+                    new { roleId = id });
+            }
+            var canDeleteOwnCustomRole = actor.IsCollegeAdmin && CanDelegateAccess(actor) &&
+                actor.CollegeId is > 0 && targetRoleCollegeId == actor.CollegeId && !role.IsSystem;
+
+            if (!actor.IsSuperAdmin && !canDeleteOwnCustomRole)
             {
                 return StatusCode(StatusCodes.Status403Forbidden, new
                 {
@@ -869,7 +935,9 @@ namespace BTech.Controllers
             "electives", "materials", "faculty_directory", "faculty_attendance", "faculty_leaves", "faculty_payroll",
             "canteen-dashboard", "canteen-menu", "canteen-orders", "canteen-inventory", "canteen-outlets", "canteen-categories", "canteen-reports", "canteen-feedback", "canteen-wallets", "canteen-settings",
             "student_admissions", "student_profiles", "student_attendance", "student_promotions", "examinations",
-            "marks", "results", "fees", "library", "meetings_events", "placement", "roles_permissions", "academic_settings", "lab_operations", "inventory_management"
+            "marks", "results", "fees", "library", "meetings_events", "placement", "roles_permissions", "academic_settings", "lab_operations", "inventory_management",
+            "student-accounts", "staff-accounts", "expenses", "vendors", "funds-grants",
+            "cashbook", "reconciliation", "tax-compliance", "financial-statements", "fee-reports", "attendance-leave"
         };
 
         private static readonly HashSet<string> SupportedPermissionActions = new(StringComparer.OrdinalIgnoreCase)

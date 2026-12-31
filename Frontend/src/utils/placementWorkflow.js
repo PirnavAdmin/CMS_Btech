@@ -1,12 +1,10 @@
 export const driveTransitions = {
-  DRAFT: ['PUBLISHED', 'CANCELLED'],
-  PUBLISHED: ['REGISTRATION_OPEN', 'CANCELLED'],
-  REGISTRATION_OPEN: ['REGISTRATION_CLOSED', 'CANCELLED'],
-  REGISTRATION_CLOSED: ['ONGOING', 'CANCELLED'],
-  ONGOING: ['COMPLETED', 'CANCELLED'],
+  DRAFT: ['PUBLISHED'],
+  PUBLISHED: ['REGISTRATION_OPEN'],
 }
 
 export const applicationTransitions = {
+  INITIATED: ['APPLIED', 'WITHDRAWN'],
   APPLIED: ['UNDER_REVIEW', 'ON_HOLD', 'WITHDRAWN'],
   UNDER_REVIEW: ['SHORTLISTED', 'ON_HOLD', 'WITHDRAWN'],
   SHORTLISTED: ['ON_HOLD', 'WITHDRAWN'],
@@ -125,14 +123,44 @@ export function validatePlacementForm(type, form, data = {}, edit = false) {
   const errors = {}
   const required = (key, message) => { if (!String(form[key] ?? '').trim()) errors[key] = message }
   if (type === 'company') {
+    const name = String(form.name ?? '').trim()
+    const industries = ['IT', 'Core', 'Banking', 'Manufacturing', 'Other']
     required('name', 'Enter the company name.')
-    if (form.contactEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.contactEmail)) errors.contactEmail = 'Enter a valid email address.'
+    if (name && (name.length < 2 || name.length > 100)) errors.name = 'Company name must be 2–100 characters.'
+    if (name && data.companies?.some(row =>
+      String(row.companyId ?? row.id) !== String(form.companyId ?? form.id ?? '') &&
+      String(row.name ?? row.companyName ?? '').trim().toLocaleLowerCase() === name.toLocaleLowerCase()
+    )) errors.name = 'A company with this name already exists.'
+    required('industry', 'Select an industry.')
+    if (form.industry && !industries.includes(form.industry)) errors.industry = 'Select a valid industry.'
+    required('contactPerson', 'Enter the contact person.')
+    if (form.contactPerson && !/^[\p{L} .]+$/u.test(String(form.contactPerson).trim())) errors.contactPerson = 'Use letters, spaces, and dots only.'
+    required('contactEmail', 'Enter the contact email.')
+    if (form.contactEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(form.contactEmail).trim())) errors.contactEmail = 'Enter a valid email address.'
+    required('contactPhone', 'Enter the contact phone number.')
+    if (form.contactPhone) {
+      const phone = String(form.contactPhone).trim()
+      const digits = phone.replace(/\D/g, '')
+      const tenDigitIndianMobile = digits.length === 10 && /^[6-9]\d{9}$/.test(digits)
+      const tenDigitLandline = digits.length === 10 && digits.startsWith('0')
+      const countryCodeIndianMobile = digits.length === 12 && digits.startsWith('91') && /^[6-9]\d{9}$/.test(digits.slice(2))
+      const otherPhone = digits.length >= 7 && digits.length <= 15 && /^\+?[\d\s().-]+$/.test(phone) && (digits.length !== 10 || tenDigitLandline)
+      if (!tenDigitIndianMobile && !tenDigitLandline && !countryCodeIndianMobile && !otherPhone) errors.contactPhone = 'Enter a valid 10-digit Indian mobile, landline, or international phone number.'
+    }
+    if (form.website && !isHttpUrl(form.website)) errors.website = 'Enter a valid website URL starting with http:// or https://.'
+    if (String(form.hq ?? '').length > 250) errors.hq = 'Address must be 250 characters or fewer.'
+    required('status', 'Select a status.')
+    if (form.status && !['Active', 'Inactive'].includes(form.status)) errors.status = 'Select Active or Inactive.'
   }
   if (type === 'drive') {
     required('title', 'Enter a drive title.')
     required('role', 'Enter the job role.')
     required('companyId', 'Select a saved company.')
     required('driveStartAt', 'Select the drive date and time.')
+    required('venue', 'Enter the drive venue.')
+    required('ctcMax', 'Enter the drive package.')
+    required('applicationOpenAt', 'Select the registration start date and time.')
+    required('applicationCloseAt', 'Select the registration end date and time.')
     if (form.driveEndAt && new Date(form.driveEndAt) < new Date(form.driveStartAt)) errors.driveEndAt = 'End must be on or after the start.'
     if (form.applicationCloseAt && new Date(form.applicationCloseAt) > new Date(form.driveEndAt || form.driveStartAt)) errors.applicationCloseAt = 'Deadline must be on or before the drive ends.'
     if (form.applicationOpenAt && new Date(form.applicationOpenAt) > new Date(form.driveStartAt)) errors.applicationOpenAt = 'Applications must open before the drive starts.'

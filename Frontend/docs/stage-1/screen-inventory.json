@@ -8,7 +8,7 @@
       "route": "/",
       "component": "LandingPage",
       "componentFile": "src/pages/Pages.jsx",
-      "source": "src/App.jsx:202",
+      "source": "src/App.jsx:187",
       "permission": null,
       "roles": [],
       "guard": "No role guard declared here",
@@ -25,7 +25,7 @@
       "route": "/login",
       "component": "Login",
       "componentFile": "src/pages/Pages.jsx",
-      "source": "src/App.jsx:203",
+      "source": "src/App.jsx:188",
       "permission": null,
       "roles": [],
       "guard": "No role guard declared here",
@@ -42,7 +42,7 @@
       "route": "/activate-account",
       "component": "ActivateAccount",
       "componentFile": "src/pages/Pages.jsx",
-      "source": "src/App.jsx:204",
+      "source": "src/App.jsx:189",
       "permission": null,
       "roles": [],
       "guard": "No role guard declared here",
@@ -59,7 +59,7 @@
       "route": "/register",
       "component": "Register",
       "componentFile": "src/pages/Pages.jsx",
-      "source": "src/App.jsx:205",
+      "source": "src/App.jsx:190",
       "permission": null,
       "roles": [],
       "guard": "No role guard declared here",
@@ -76,7 +76,7 @@
       "route": "/portal-preview",
       "component": "PortalPreview",
       "componentFile": "src/pages/portals/PortalPreview.jsx",
-      "source": "src/App.jsx:207",
+      "source": "src/App.jsx:192",
       "permission": null,
       "roles": [],
       "guard": "No role guard declared here",
@@ -91,9 +91,9 @@
       "moduleId": "my_profile",
       "moduleName": "My Profile",
       "route": "/my-profile",
-      "component": "MyProfile",
-      "componentFile": "src/pages/profile/MyProfile.jsx",
-      "source": "src/App.jsx:209",
+      "component": "AccountProfileRoute",
+      "componentFile": "src/App.jsx",
+      "source": "src/App.jsx:194",
       "permission": "my_profile",
       "roles": [
         "admin",
@@ -114,7 +114,7 @@
       "route": "/dashboard",
       "component": "RoleDashboard",
       "componentFile": "src/App.jsx",
-      "source": "src/App.jsx:211",
+      "source": "src/App.jsx:196",
       "permission": "dashboard",
       "roles": [
         "admin",
@@ -131,37 +131,82 @@
       "kind": "screen-or-redirect"
     },
     {
-      "moduleId": null,
-      "moduleName": "Unclassified / system route",
-      "route": "/admin/dashboard",
+      "moduleId": "canteen_management",
+      "moduleName": "Canteen",
+      "route": "/admin-dashboard/canteen/*",
       "component": "ScreenPermissionBoundary",
       "componentFile": "src/auth/ScreenPermissionBoundary.jsx",
-      "source": "src/App.jsx:213",
-      "permission": null,
+      "source": "src/App.jsx:198",
+      "permission": "canteen-dashboard",
       "roles": [
-        "admin"
+        "admin",
+        "staff"
       ],
       "guard": "PortalRoute",
-      "scope": "unclassified",
-      "dependencies": [],
-      "icon": null,
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "store",
       "uiPattern": "Dashboard",
       "redirect": null,
       "kind": "screen-or-redirect"
     },
     {
-      "moduleId": null,
-      "moduleName": "Unclassified / system route",
+      "moduleId": "canteen_management",
+      "moduleName": "Canteen",
+      "route": "/canteen-manager/*",
+      "component": "ScreenPermissionBoundary",
+      "componentFile": "src/auth/ScreenPermissionBoundary.jsx",
+      "source": "src/App.jsx:199",
+      "permission": "canteen-dashboard",
+      "roles": [
+        "admin",
+        "staff"
+      ],
+      "guard": "PortalRoute",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "store",
+      "uiPattern": "List / Workspace",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "dashboard",
+      "moduleName": "Overview",
+      "route": "/admin/dashboard",
+      "component": "ScreenPermissionBoundary",
+      "componentFile": "src/auth/ScreenPermissionBoundary.jsx",
+      "source": "src/App.jsx:200",
+      "permission": "dashboard",
+      "roles": [
+        "admin",
+        "staff"
+      ],
+      "guard": "PortalRoute",
+      "scope": "platform-and-college",
+      "dependencies": [],
+      "icon": "layout-dashboard",
+      "uiPattern": "Dashboard",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "dashboard",
+      "moduleName": "Overview",
       "route": "/superadmin/dashboard",
       "component": "ScreenPermissionBoundary",
       "componentFile": "src/auth/ScreenPermissionBoundary.jsx",
-      "source": "src/App.jsx:216",
-      "permission": null,
+      "source": "src/App.jsx:203",
+      "permission": "dashboard",
       "roles": [],
       "guard": "PortalRoute",
-      "scope": "unclassified",
+      "scope": "platform-and-college",
       "dependencies": [],
-      "icon": null,
+      "icon": "layout-dashboard",
       "uiPattern": "Dashboard",
       "redirect": null,
       "kind": "screen-or-redirect"
@@ -172,7 +217,7 @@
       "route": "/superadmin/settings",
       "component": "ScreenPermissionBoundary",
       "componentFile": "src/auth/ScreenPermissionBoundary.jsx",
-      "source": "src/App.jsx:217",
+      "source": "src/App.jsx:204",
       "permission": "academic_settings",
       "roles": [],
       "guard": "PortalRoute",
@@ -189,7 +234,7 @@
       "route": "/college-institution-management",
       "component": "CollegeInstitutionManagement",
       "componentFile": "src/pages/admin-management/AdminManagement.jsx",
-      "source": "src/App.jsx:220",
+      "source": "src/App.jsx:207",
       "permission": "colleges",
       "roles": [
         "admin"
@@ -208,7 +253,7 @@
       "route": "/college-institution-management/add",
       "component": "AddCollege",
       "componentFile": "src/pages/admin-management/AdminManagement.jsx",
-      "source": "src/App.jsx:221",
+      "source": "src/App.jsx:208",
       "permission": "colleges",
       "roles": [
         "admin"
@@ -227,7 +272,7 @@
       "route": "/college-profile",
       "component": "CollegeInstitutionManagement",
       "componentFile": "src/pages/admin-management/AdminManagement.jsx",
-      "source": "src/App.jsx:222",
+      "source": "src/App.jsx:209",
       "permission": "colleges",
       "roles": [
         "admin"
@@ -246,7 +291,7 @@
       "route": "/roles-designations",
       "component": "RolesAndDesignations",
       "componentFile": "src/pages/admin-management/AdminManagement.jsx",
-      "source": "src/App.jsx:223",
+      "source": "src/App.jsx:210",
       "permission": "roles_permissions",
       "roles": [
         "admin"
@@ -265,7 +310,7 @@
       "route": "/roles-permissions",
       "component": "RolesAndDesignations",
       "componentFile": "src/pages/admin-management/AdminManagement.jsx",
-      "source": "src/App.jsx:224",
+      "source": "src/App.jsx:211",
       "permission": "roles_permissions",
       "roles": [
         "admin"
@@ -284,7 +329,7 @@
       "route": "/demo-requests",
       "component": "DemoRequests",
       "componentFile": "src/pages/platform/DemoRequests.jsx",
-      "source": "src/App.jsx:225",
+      "source": "src/App.jsx:212",
       "permission": "colleges",
       "roles": [
         "admin"
@@ -303,7 +348,7 @@
       "route": "/subscriptions",
       "component": "Subscriptions",
       "componentFile": "src/pages/platform/Subscriptions.jsx",
-      "source": "src/App.jsx:226",
+      "source": "src/App.jsx:213",
       "permission": "colleges",
       "roles": [
         "admin"
@@ -322,7 +367,7 @@
       "route": "/accounts-billing",
       "component": "AccountsBilling",
       "componentFile": "src/pages/platform/AccountsBilling.jsx",
-      "source": "src/App.jsx:227",
+      "source": "src/App.jsx:214",
       "permission": "colleges",
       "roles": [
         "admin"
@@ -341,7 +386,7 @@
       "route": "/meetings-events",
       "component": "MeetingsEventsWorkspace",
       "componentFile": "src/pages/campus/CampusWorkspace.jsx",
-      "source": "src/App.jsx:228",
+      "source": "src/App.jsx:215",
       "permission": "meetings_events",
       "roles": [
         "admin"
@@ -362,7 +407,7 @@
       "route": "/faculty-portal/session-expired",
       "component": "FacultySessionExpiredPage",
       "componentFile": "src/features/faculty/FacultySessionExpiredPage.jsx",
-      "source": "src/App.jsx:230",
+      "source": "src/App.jsx:217",
       "permission": null,
       "roles": [],
       "guard": "No role guard declared here",
@@ -379,7 +424,7 @@
       "route": "/faculty-portal",
       "component": "Navigate",
       "componentFile": "react-router-dom",
-      "source": "src/App.jsx:232",
+      "source": "src/App.jsx:219",
       "permission": null,
       "roles": [
         "faculty"
@@ -398,7 +443,7 @@
       "route": "/faculty-portal/dashboard",
       "component": "FacultyDashboardPage",
       "componentFile": "src/features/faculty/dashboard/pages/FacultyDashboardPage.jsx",
-      "source": "src/App.jsx:233",
+      "source": "src/App.jsx:220",
       "permission": null,
       "roles": [
         "faculty"
@@ -417,7 +462,7 @@
       "route": "/faculty-portal/:screen?",
       "component": "FacultyScreenBoundary",
       "componentFile": "src/App.jsx",
-      "source": "src/App.jsx:234",
+      "source": "src/App.jsx:221",
       "permission": null,
       "roles": [
         "faculty"
@@ -436,7 +481,7 @@
       "route": "/student-portal/:screen?",
       "component": "AcademicPortal",
       "componentFile": "src/pages/portals/AcademicPortal.jsx",
-      "source": "src/App.jsx:237",
+      "source": "src/App.jsx:224",
       "permission": null,
       "roles": [
         "student"
@@ -455,7 +500,7 @@
       "route": "/staff-portal/:screen?",
       "component": "StaffPortal",
       "componentFile": "src/pages/staff-portal/StaffPortal.jsx",
-      "source": "src/App.jsx:240",
+      "source": "src/App.jsx:227",
       "permission": null,
       "roles": [
         "staff"
@@ -469,12 +514,35 @@
       "kind": "screen-or-redirect"
     },
     {
+      "moduleId": "placement_coordinator",
+      "moduleName": "Placement Coordinator",
+      "route": "/placement-coordinator/:screen?",
+      "component": "PlacementCoordinatorEntry",
+      "componentFile": "src/App.jsx",
+      "source": "src/App.jsx:230",
+      "permission": "placement",
+      "roles": [
+        "staff",
+        "faculty"
+      ],
+      "guard": "PortalRoute",
+      "scope": "college-and-academic-year",
+      "dependencies": [
+        "college",
+        "academic-year"
+      ],
+      "icon": "briefcase-business",
+      "uiPattern": "View / route-dependent",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
       "moduleId": "user_access",
       "moduleName": "User Access Management",
       "route": "/user-access",
       "component": "UserAccessManagement",
       "componentFile": "src/pages/admin-management/UserAccessManagement.jsx",
-      "source": "src/App.jsx:243",
+      "source": "src/App.jsx:233",
       "permission": "roles_permissions",
       "roles": [
         "admin"
@@ -493,7 +561,7 @@
       "route": "/client-onboarding",
       "component": "Navigate",
       "componentFile": "react-router-dom",
-      "source": "src/App.jsx:244",
+      "source": "src/App.jsx:234",
       "permission": "roles_permissions",
       "roles": [
         "admin"
@@ -512,7 +580,7 @@
       "route": "/library",
       "component": "LibraryWorkspace",
       "componentFile": "src/pages/campus/CampusWorkspace.jsx",
-      "source": "src/App.jsx:249",
+      "source": "src/App.jsx:239",
       "permission": "library",
       "roles": [
         "admin"
@@ -533,7 +601,7 @@
       "route": "/inventory/*",
       "component": "ScreenPermissionBoundary",
       "componentFile": "src/auth/ScreenPermissionBoundary.jsx",
-      "source": "src/App.jsx:250",
+      "source": "src/App.jsx:240",
       "permission": "inventory_management",
       "roles": [
         "admin"
@@ -554,7 +622,7 @@
       "route": "/placement",
       "component": "PlacementWorkspace",
       "componentFile": "src/pages/campus/CampusWorkspace.jsx",
-      "source": "src/App.jsx:251",
+      "source": "src/App.jsx:241",
       "permission": "placement",
       "roles": [
         "admin"
@@ -575,7 +643,7 @@
       "route": "/results",
       "component": "ResultGeneration",
       "componentFile": "src/pages/examinations/grade-result-management/GradeResultManagement.jsx",
-      "source": "src/App.jsx:252",
+      "source": "src/App.jsx:242",
       "permission": "results",
       "roles": [
         "admin"
@@ -596,7 +664,7 @@
       "route": "/results/semester-result",
       "component": "SemesterResult",
       "componentFile": "src/pages/examinations/grade-result-management/GradeResultManagement.jsx",
-      "source": "src/App.jsx:253",
+      "source": "src/App.jsx:243",
       "permission": "results",
       "roles": [
         "admin"
@@ -617,7 +685,7 @@
       "route": "/results/department-result",
       "component": "DepartmentResult",
       "componentFile": "src/pages/examinations/grade-result-management/GradeResultManagement.jsx",
-      "source": "src/App.jsx:254",
+      "source": "src/App.jsx:244",
       "permission": "results",
       "roles": [
         "admin"
@@ -638,7 +706,7 @@
       "route": "/results/consolidated-marks-memo",
       "component": "ConsolidatedMarksMemo",
       "componentFile": "src/pages/examinations/grade-result-management/GradeResultManagement.jsx",
-      "source": "src/App.jsx:255",
+      "source": "src/App.jsx:245",
       "permission": "results",
       "roles": [
         "admin"
@@ -659,7 +727,7 @@
       "route": "/results/backlog-report",
       "component": "BacklogReport",
       "componentFile": "src/pages/examinations/grade-result-management/GradeResultManagement.jsx",
-      "source": "src/App.jsx:256",
+      "source": "src/App.jsx:246",
       "permission": "results",
       "roles": [
         "admin"
@@ -680,7 +748,7 @@
       "route": "/results/student-result",
       "component": "StudentResult",
       "componentFile": "src/pages/examinations/grade-result-management/GradeResultManagement.jsx",
-      "source": "src/App.jsx:257",
+      "source": "src/App.jsx:247",
       "permission": "results",
       "roles": [
         "admin"
@@ -701,7 +769,7 @@
       "route": "/settings",
       "component": "Settings",
       "componentFile": "src/pages/profile/MyProfile.jsx",
-      "source": "src/App.jsx:258",
+      "source": "src/App.jsx:248",
       "permission": "academic_settings",
       "roles": [
         "admin"
@@ -722,7 +790,7 @@
       "route": "/global-settings",
       "component": "Settings",
       "componentFile": "src/pages/profile/MyProfile.jsx",
-      "source": "src/App.jsx:259",
+      "source": "src/App.jsx:249",
       "permission": "academic_settings",
       "roles": [
         "admin"
@@ -743,7 +811,7 @@
       "route": "/settings/academic-context",
       "component": "Settings",
       "componentFile": "src/pages/profile/MyProfile.jsx",
-      "source": "src/App.jsx:260",
+      "source": "src/App.jsx:250",
       "permission": "academic_settings",
       "roles": [
         "admin"
@@ -764,7 +832,7 @@
       "route": "/settings/configuration",
       "component": "SettingsConfiguration",
       "componentFile": "src/pages/settings/SettingsConfiguration.jsx",
-      "source": "src/App.jsx:261",
+      "source": "src/App.jsx:251",
       "permission": "academic_settings",
       "roles": [
         "admin"
@@ -785,7 +853,7 @@
       "route": "/settings/number-series",
       "component": "NumberSeriesManagement",
       "componentFile": "src/pages/settings/NumberSeriesManagement.jsx",
-      "source": "src/App.jsx:262",
+      "source": "src/App.jsx:252",
       "permission": "academic_settings",
       "roles": [
         "admin"
@@ -806,7 +874,7 @@
       "route": "/settings/number-series/:seriesId/edit",
       "component": "NumberSeriesEdit",
       "componentFile": "src/pages/settings/NumberSeriesManagement.jsx",
-      "source": "src/App.jsx:263",
+      "source": "src/App.jsx:253",
       "permission": "academic_settings",
       "roles": [
         "admin"
@@ -827,7 +895,7 @@
       "route": "/settings/attendance-policy",
       "component": "CollegePolicySettings",
       "componentFile": "src/pages/settings/CollegePolicySettings.jsx",
-      "source": "src/App.jsx:264",
+      "source": "src/App.jsx:254",
       "permission": "academic_settings",
       "roles": [
         "admin"
@@ -848,7 +916,7 @@
       "route": "/settings/exam-policy",
       "component": "CollegeExamPolicySettings",
       "componentFile": "src/pages/settings/CollegeExamPolicySettings.jsx",
-      "source": "src/App.jsx:265",
+      "source": "src/App.jsx:255",
       "permission": "academic_settings",
       "roles": [
         "admin"
@@ -869,7 +937,7 @@
       "route": "/settings/fee-policy",
       "component": "CollegeFeePolicySettings",
       "componentFile": "src/pages/settings/CollegeFeePolicySettings.jsx",
-      "source": "src/App.jsx:266",
+      "source": "src/App.jsx:256",
       "permission": "academic_settings",
       "roles": [
         "admin"
@@ -890,7 +958,7 @@
       "route": "/settings/promotion-policy",
       "component": "CollegePromotionPolicySettings",
       "componentFile": "src/pages/settings/CollegePromotionPolicySettings.jsx",
-      "source": "src/App.jsx:267",
+      "source": "src/App.jsx:257",
       "permission": "academic_settings",
       "roles": [
         "admin"
@@ -911,7 +979,7 @@
       "route": "/settings/hall-ticket-policy",
       "component": "CollegeHallTicketPolicySettings",
       "componentFile": "src/pages/settings/CollegeHallTicketPolicySettings.jsx",
-      "source": "src/App.jsx:268",
+      "source": "src/App.jsx:258",
       "permission": "academic_settings",
       "roles": [
         "admin"
@@ -932,7 +1000,7 @@
       "route": "/settings/notification-policy",
       "component": "CollegeNotificationPolicySettings",
       "componentFile": "src/pages/settings/CollegeNotificationPolicySettings.jsx",
-      "source": "src/App.jsx:269",
+      "source": "src/App.jsx:259",
       "permission": "academic_settings",
       "roles": [
         "admin"
@@ -953,7 +1021,7 @@
       "route": "/settings/branding",
       "component": "CollegeBrandingSettings",
       "componentFile": "src/pages/settings/CollegeBrandingSettings.jsx",
-      "source": "src/App.jsx:270",
+      "source": "src/App.jsx:260",
       "permission": "academic_settings",
       "roles": [
         "admin"
@@ -974,7 +1042,7 @@
       "route": "/faculty/*",
       "component": "FacultyManagement",
       "componentFile": "src/pages/faculty/FacultyManagement.jsx",
-      "source": "src/App.jsx:273",
+      "source": "src/App.jsx:263",
       "permission": "faculty_directory",
       "roles": [
         "admin"
@@ -995,7 +1063,7 @@
       "route": "/faculty/leave-management",
       "component": "FacultyLeaveManagement",
       "componentFile": "src/pages/faculty/FacultyManagement.jsx",
-      "source": "src/App.jsx:274",
+      "source": "src/App.jsx:264",
       "permission": "faculty_leaves",
       "roles": [
         "admin"
@@ -1016,7 +1084,7 @@
       "route": "/faculty/payroll",
       "component": "Payroll",
       "componentFile": "src/pages/faculty/FacultyManagement.jsx",
-      "source": "src/App.jsx:275",
+      "source": "src/App.jsx:265",
       "permission": "faculty_payroll",
       "roles": [
         "admin"
@@ -1037,7 +1105,7 @@
       "route": "/attendance/*",
       "component": "Navigate",
       "componentFile": "react-router-dom",
-      "source": "src/App.jsx:279",
+      "source": "src/App.jsx:269",
       "permission": "student_attendance",
       "roles": [
         "admin"
@@ -1063,7 +1131,7 @@
       "route": "/exam/student-schedule",
       "component": "StudentExamSchedule",
       "componentFile": "src/pages/examinations/exam-timetable/ExamModule.jsx",
-      "source": "src/App.jsx:282",
+      "source": "src/App.jsx:272",
       "permission": "examinations",
       "roles": [
         "admin"
@@ -1084,7 +1152,7 @@
       "route": "/exam/create",
       "component": "Navigate",
       "componentFile": "react-router-dom",
-      "source": "src/App.jsx:286",
+      "source": "src/App.jsx:276",
       "permission": "examinations",
       "roles": [
         "admin"
@@ -1105,7 +1173,7 @@
       "route": "/exam/department-schedule",
       "component": "DepartmentExamSchedule",
       "componentFile": "src/pages/examinations/exam-timetable/ExamModule.jsx",
-      "source": "src/App.jsx:287",
+      "source": "src/App.jsx:277",
       "permission": "examinations",
       "roles": [
         "admin"
@@ -1126,7 +1194,7 @@
       "route": "/exam/schedules",
       "component": "ExamScheduleList",
       "componentFile": "src/pages/examinations/exam-timetable/ExamModule.jsx",
-      "source": "src/App.jsx:288",
+      "source": "src/App.jsx:278",
       "permission": "examinations",
       "roles": [
         "admin"
@@ -1147,7 +1215,7 @@
       "route": "/exam/timetable",
       "component": "ExamTimetable",
       "componentFile": "src/pages/examinations/exam-timetable/ExamModule.jsx",
-      "source": "src/App.jsx:289",
+      "source": "src/App.jsx:279",
       "permission": "examinations",
       "roles": [
         "admin"
@@ -1168,7 +1236,7 @@
       "route": "/exam/hall-allocation",
       "component": "HallAllocation",
       "componentFile": "src/pages/examinations/exam-timetable/ExamModule.jsx",
-      "source": "src/App.jsx:290",
+      "source": "src/App.jsx:280",
       "permission": "examinations",
       "roles": [
         "admin"
@@ -1189,7 +1257,7 @@
       "route": "/exam/configuration",
       "component": "ExamConfiguration",
       "componentFile": "src/pages/examinations/exam-timetable/ExamModule.jsx",
-      "source": "src/App.jsx:291",
+      "source": "src/App.jsx:281",
       "permission": "examinations",
       "roles": [
         "admin"
@@ -1210,7 +1278,7 @@
       "route": "/examination/completed-exams",
       "component": "ExaminationList",
       "componentFile": "src/pages/examinations/examination-setup/ExaminationSetup.jsx",
-      "source": "src/App.jsx:292",
+      "source": "src/App.jsx:282",
       "permission": "examinations",
       "roles": [
         "admin"
@@ -1231,7 +1299,7 @@
       "route": "/examination/completed-exams/:examId",
       "component": "CompletedExams",
       "componentFile": "src/pages/examinations/exam-timetable/ExamModule.jsx",
-      "source": "src/App.jsx:293",
+      "source": "src/App.jsx:283",
       "permission": "examinations",
       "roles": [
         "admin"
@@ -1252,7 +1320,7 @@
       "route": "/examination-setup",
       "component": "ExaminationList",
       "componentFile": "src/pages/examinations/examination-setup/ExaminationSetup.jsx",
-      "source": "src/App.jsx:294",
+      "source": "src/App.jsx:284",
       "permission": "examinations",
       "roles": [
         "admin"
@@ -1273,7 +1341,7 @@
       "route": "/examination-setup/*",
       "component": "ExaminationSetup",
       "componentFile": "src/pages/examinations/examination-setup/ExaminationSetup.jsx",
-      "source": "src/App.jsx:295",
+      "source": "src/App.jsx:285",
       "permission": "examinations",
       "roles": [
         "admin"
@@ -1294,7 +1362,7 @@
       "route": "/examination-setup/examination-list",
       "component": "ExaminationList",
       "componentFile": "src/pages/examinations/examination-setup/ExaminationSetup.jsx",
-      "source": "src/App.jsx:296",
+      "source": "src/App.jsx:286",
       "permission": "examinations",
       "roles": [
         "admin"
@@ -1315,7 +1383,7 @@
       "route": "/examination-setup/create-examination",
       "component": "CreateExamination",
       "componentFile": "src/pages/examinations/examination-setup/ExaminationSetup.jsx",
-      "source": "src/App.jsx:297",
+      "source": "src/App.jsx:287",
       "permission": "examinations",
       "roles": [
         "admin"
@@ -1336,7 +1404,7 @@
       "route": "/examination-setup/exam-type",
       "component": "ExamType",
       "componentFile": "src/pages/examinations/examination-setup/ExaminationSetup.jsx",
-      "source": "src/App.jsx:298",
+      "source": "src/App.jsx:288",
       "permission": "examinations",
       "roles": [
         "admin"
@@ -1355,9 +1423,9 @@
       "moduleId": "examinations",
       "moduleName": "Exam Management",
       "route": "/examination-setup/exam-schedule",
-      "component": "Navigate",
-      "componentFile": "react-router-dom",
-      "source": "src/App.jsx:299",
+      "component": "ExamSchedule",
+      "componentFile": "src/pages/examinations/examination-setup/ExaminationSetup.jsx",
+      "source": "src/App.jsx:289",
       "permission": "examinations",
       "roles": [
         "admin"
@@ -1368,17 +1436,17 @@
         "college"
       ],
       "icon": "file-pen-line",
-      "uiPattern": "Redirect",
-      "redirect": "/examination-setup/examination-list",
+      "uiPattern": "List / Workspace",
+      "redirect": null,
       "kind": "screen-or-redirect"
     },
     {
       "moduleId": "examinations",
       "moduleName": "Exam Management",
       "route": "/examination-setup/exam-rules",
-      "component": "Navigate",
-      "componentFile": "react-router-dom",
-      "source": "src/App.jsx:300",
+      "component": "ExamRules",
+      "componentFile": "src/pages/examinations/examination-setup/ExaminationSetup.jsx",
+      "source": "src/App.jsx:290",
       "permission": "examinations",
       "roles": [
         "admin"
@@ -1389,8 +1457,8 @@
         "college"
       ],
       "icon": "file-pen-line",
-      "uiPattern": "Redirect",
-      "redirect": "/examination-setup/examination-list",
+      "uiPattern": "List / Workspace",
+      "redirect": null,
       "kind": "screen-or-redirect"
     },
     {
@@ -1399,7 +1467,7 @@
       "route": "/exam-timetable/*",
       "component": "ExamTimetable",
       "componentFile": "src/pages/examinations/exam-timetable/ExamModule.jsx",
-      "source": "src/App.jsx:301",
+      "source": "src/App.jsx:291",
       "permission": "examinations",
       "roles": [
         "admin"
@@ -1420,7 +1488,7 @@
       "route": "/exam-timetable/create-exam-timetable",
       "component": "Navigate",
       "componentFile": "react-router-dom",
-      "source": "src/App.jsx:302",
+      "source": "src/App.jsx:292",
       "permission": "examinations",
       "roles": [
         "admin"
@@ -1441,7 +1509,7 @@
       "route": "/exam-timetable/exam-schedule-list",
       "component": "ExamScheduleList",
       "componentFile": "src/pages/examinations/exam-timetable/ExamModule.jsx",
-      "source": "src/App.jsx:303",
+      "source": "src/App.jsx:293",
       "permission": "examinations",
       "roles": [
         "admin"
@@ -1462,7 +1530,7 @@
       "route": "/exam-timetable/department-exam-schedule",
       "component": "DepartmentExamSchedule",
       "componentFile": "src/pages/examinations/exam-timetable/ExamModule.jsx",
-      "source": "src/App.jsx:304",
+      "source": "src/App.jsx:294",
       "permission": "examinations",
       "roles": [
         "admin"
@@ -1483,7 +1551,7 @@
       "route": "/exam-timetable/student-exam-schedule",
       "component": "StudentExamSchedule",
       "componentFile": "src/pages/examinations/exam-timetable/ExamModule.jsx",
-      "source": "src/App.jsx:305",
+      "source": "src/App.jsx:295",
       "permission": "examinations",
       "roles": [
         "admin"
@@ -1504,7 +1572,7 @@
       "route": "/exam-timetable/hall-allocation",
       "component": "HallAllocation",
       "componentFile": "src/pages/examinations/exam-timetable/ExamModule.jsx",
-      "source": "src/App.jsx:306",
+      "source": "src/App.jsx:296",
       "permission": "examinations",
       "roles": [
         "admin"
@@ -1525,7 +1593,7 @@
       "route": "/marks-management",
       "component": "Navigate",
       "componentFile": "react-router-dom",
-      "source": "src/App.jsx:307",
+      "source": "src/App.jsx:297",
       "permission": "marks",
       "roles": [
         "admin"
@@ -1546,7 +1614,7 @@
       "route": "/marks-management/*",
       "component": "MarksManagement",
       "componentFile": "src/pages/examinations/marks-management/MarksManagement.jsx",
-      "source": "src/App.jsx:308",
+      "source": "src/App.jsx:298",
       "permission": "marks",
       "roles": [
         "admin"
@@ -1567,7 +1635,7 @@
       "route": "/marks-management/marks-entry",
       "component": "MarksEntry",
       "componentFile": "src/pages/examinations/marks-management/MarksManagement.jsx",
-      "source": "src/App.jsx:309",
+      "source": "src/App.jsx:299",
       "permission": "marks",
       "roles": [
         "admin"
@@ -1588,7 +1656,7 @@
       "route": "/marks-management/bulk-marks-upload",
       "component": "MarksEntry",
       "componentFile": "src/pages/examinations/marks-management/MarksManagement.jsx",
-      "source": "src/App.jsx:310",
+      "source": "src/App.jsx:300",
       "permission": "marks",
       "roles": [
         "admin"
@@ -1609,7 +1677,7 @@
       "route": "/marks-management/edit-marks",
       "component": "EditMarks",
       "componentFile": "src/pages/examinations/marks-management/MarksManagement.jsx",
-      "source": "src/App.jsx:311",
+      "source": "src/App.jsx:301",
       "permission": "marks",
       "roles": [
         "admin"
@@ -1630,7 +1698,7 @@
       "route": "/marks-management/student-marks",
       "component": "StudentMarks",
       "componentFile": "src/pages/examinations/marks-management/MarksManagement.jsx",
-      "source": "src/App.jsx:312",
+      "source": "src/App.jsx:302",
       "permission": "marks",
       "roles": [
         "admin"
@@ -1651,7 +1719,7 @@
       "route": "/marks-management/subject-marks-report",
       "component": "SubjectMarksReport",
       "componentFile": "src/pages/examinations/marks-management/MarksManagement.jsx",
-      "source": "src/App.jsx:313",
+      "source": "src/App.jsx:303",
       "permission": "marks",
       "roles": [
         "admin"
@@ -1672,7 +1740,7 @@
       "route": "/marks-management/marks-approval",
       "component": "MarksApproval",
       "componentFile": "src/pages/examinations/marks-management/MarksManagement.jsx",
-      "source": "src/App.jsx:314",
+      "source": "src/App.jsx:304",
       "permission": "marks",
       "roles": [
         "admin"
@@ -1693,7 +1761,7 @@
       "route": "/marks-management/submitted-marks",
       "component": "MarksApproval",
       "componentFile": "src/pages/examinations/marks-management/MarksManagement.jsx",
-      "source": "src/App.jsx:315",
+      "source": "src/App.jsx:305",
       "permission": "marks",
       "roles": [
         "admin"
@@ -1714,7 +1782,7 @@
       "route": "/marks-management/publish-results",
       "component": "MarksApproval",
       "componentFile": "src/pages/examinations/marks-management/MarksManagement.jsx",
-      "source": "src/App.jsx:316",
+      "source": "src/App.jsx:306",
       "permission": "marks",
       "roles": [
         "admin"
@@ -1735,7 +1803,7 @@
       "route": "/grade-result-management",
       "component": "GradeResultManagement",
       "componentFile": "src/pages/examinations/grade-result-management/GradeResultManagement.jsx",
-      "source": "src/App.jsx:317",
+      "source": "src/App.jsx:307",
       "permission": "results",
       "roles": [
         "admin"
@@ -1756,7 +1824,7 @@
       "route": "/grade-result-management/grade-configuration",
       "component": "GradeConfiguration",
       "componentFile": "src/pages/examinations/grade-result-management/GradeResultManagement.jsx",
-      "source": "src/App.jsx:318",
+      "source": "src/App.jsx:308",
       "permission": "results",
       "roles": [
         "admin"
@@ -1777,7 +1845,7 @@
       "route": "/grade-result-management/cgpa-calculator",
       "component": "CGPACalculatorPage",
       "componentFile": "src/pages/examinations/grade-result-management/GradeResultManagement.jsx",
-      "source": "src/App.jsx:319",
+      "source": "src/App.jsx:309",
       "permission": "results",
       "roles": [
         "admin"
@@ -1798,7 +1866,7 @@
       "route": "/grade-result-management/result-generation",
       "component": "Navigate",
       "componentFile": "react-router-dom",
-      "source": "src/App.jsx:320",
+      "source": "src/App.jsx:310",
       "permission": "results",
       "roles": [
         "admin"
@@ -1819,7 +1887,7 @@
       "route": "/grade-result-management/semester-result",
       "component": "Navigate",
       "componentFile": "react-router-dom",
-      "source": "src/App.jsx:321",
+      "source": "src/App.jsx:311",
       "permission": "results",
       "roles": [
         "admin"
@@ -1840,7 +1908,7 @@
       "route": "/grade-result-management/department-result",
       "component": "Navigate",
       "componentFile": "react-router-dom",
-      "source": "src/App.jsx:322",
+      "source": "src/App.jsx:312",
       "permission": "results",
       "roles": [
         "admin"
@@ -1861,7 +1929,7 @@
       "route": "/grade-result-management/consolidated-marks-memo",
       "component": "Navigate",
       "componentFile": "react-router-dom",
-      "source": "src/App.jsx:323",
+      "source": "src/App.jsx:313",
       "permission": "results",
       "roles": [
         "admin"
@@ -1882,7 +1950,7 @@
       "route": "/grade-result-management/backlog-report",
       "component": "Navigate",
       "componentFile": "react-router-dom",
-      "source": "src/App.jsx:324",
+      "source": "src/App.jsx:314",
       "permission": "results",
       "roles": [
         "admin"
@@ -1903,7 +1971,7 @@
       "route": "/grade-result-management/student-result",
       "component": "Navigate",
       "componentFile": "react-router-dom",
-      "source": "src/App.jsx:325",
+      "source": "src/App.jsx:315",
       "permission": "results",
       "roles": [
         "admin"
@@ -1924,7 +1992,7 @@
       "route": "/grade-result-management/*",
       "component": "GradeResultManagement",
       "componentFile": "src/pages/examinations/grade-result-management/GradeResultManagement.jsx",
-      "source": "src/App.jsx:326",
+      "source": "src/App.jsx:316",
       "permission": "results",
       "roles": [
         "admin"
@@ -1945,7 +2013,7 @@
       "route": "/campus-management",
       "component": "CampusManagement",
       "componentFile": "src/pages/settings/CollegeProfile.jsx",
-      "source": "src/App.jsx:330",
+      "source": "src/App.jsx:320",
       "permission": "colleges",
       "roles": [
         "admin"
@@ -1964,7 +2032,7 @@
       "route": "/academic-year-management",
       "component": "AcademicYearManagement",
       "componentFile": "src/pages/admin-management/AdminManagement.jsx",
-      "source": "src/App.jsx:331",
+      "source": "src/App.jsx:321",
       "permission": "academic_years",
       "roles": [
         "admin"
@@ -1985,7 +2053,7 @@
       "route": "/academic-year-management/:id",
       "component": "AcademicYearManagement",
       "componentFile": "src/pages/admin-management/AdminManagement.jsx",
-      "source": "src/App.jsx:332",
+      "source": "src/App.jsx:322",
       "permission": "academic_years",
       "roles": [
         "admin"
@@ -2006,7 +2074,7 @@
       "route": "/academic-structure",
       "component": "AcademicStructure",
       "componentFile": "src/pages/academic-structure/AcademicStructure.jsx",
-      "source": "src/App.jsx:334",
+      "source": "src/App.jsx:324",
       "permission": "departments",
       "roles": [
         "admin"
@@ -2027,7 +2095,7 @@
       "route": "/department-management/*",
       "component": "AcademicStructureRedirect",
       "componentFile": "src/pages/academic-structure/AcademicStructureRedirect.jsx",
-      "source": "src/App.jsx:337",
+      "source": "src/App.jsx:327",
       "permission": "departments",
       "roles": [
         "admin"
@@ -2043,13 +2111,13 @@
       "kind": "screen-or-redirect"
     },
     {
-      "moduleId": "academic_structure",
-      "moduleName": "Program Configuration",
+      "moduleId": "courses",
+      "moduleName": "Courses",
       "route": "/courses/*",
       "component": "AcademicStructureRedirect",
       "componentFile": "src/pages/academic-structure/AcademicStructureRedirect.jsx",
-      "source": "src/App.jsx:338",
-      "permission": "departments",
+      "source": "src/App.jsx:328",
+      "permission": "courses",
       "roles": [
         "admin"
       ],
@@ -2058,47 +2126,50 @@
       "dependencies": [
         "college"
       ],
-      "icon": "layers-3",
+      "icon": "book-open",
       "uiPattern": "List / Workspace",
       "redirect": null,
       "kind": "screen-or-redirect"
     },
     {
-      "moduleId": "academic_structure",
-      "moduleName": "Program Configuration",
+      "moduleId": "branches",
+      "moduleName": "Branches",
       "route": "/branches/*",
       "component": "AcademicStructureRedirect",
       "componentFile": "src/pages/academic-structure/AcademicStructureRedirect.jsx",
-      "source": "src/App.jsx:339",
-      "permission": "departments",
+      "source": "src/App.jsx:329",
+      "permission": "branches",
       "roles": [
         "admin"
       ],
       "guard": "PortalRoute → ProtectedRoute",
       "scope": "college",
       "dependencies": [
-        "college"
+        "college",
+        "course"
       ],
-      "icon": "layers-3",
+      "icon": "git-branch",
       "uiPattern": "List / Workspace",
       "redirect": null,
       "kind": "screen-or-redirect"
     },
     {
-      "moduleId": "academic_structure",
-      "moduleName": "Program Configuration",
+      "moduleId": "semesters",
+      "moduleName": "Semesters",
       "route": "/semester-management/*",
       "component": "Navigate",
       "componentFile": "react-router-dom",
-      "source": "src/App.jsx:340",
-      "permission": "departments",
+      "source": "src/App.jsx:330",
+      "permission": "semesters",
       "roles": [
         "admin"
       ],
       "guard": "PortalRoute → ProtectedRoute",
       "scope": "college",
       "dependencies": [
-        "college"
+        "college",
+        "course",
+        "branch"
       ],
       "icon": "layers-3",
       "uiPattern": "Redirect",
@@ -2106,20 +2177,22 @@
       "kind": "screen-or-redirect"
     },
     {
-      "moduleId": "academic_structure",
-      "moduleName": "Program Configuration",
+      "moduleId": "semesters",
+      "moduleName": "Semesters",
       "route": "/semester-management",
       "component": "SemesterManagement",
       "componentFile": "src/pages/semester-management/SemesterManagement.jsx",
-      "source": "src/App.jsx:341",
-      "permission": "departments",
+      "source": "src/App.jsx:331",
+      "permission": "semesters",
       "roles": [
         "admin"
       ],
       "guard": "PortalRoute → ProtectedRoute",
       "scope": "college",
       "dependencies": [
-        "college"
+        "college",
+        "course",
+        "branch"
       ],
       "icon": "layers-3",
       "uiPattern": "List / Workspace",
@@ -2127,20 +2200,22 @@
       "kind": "screen-or-redirect"
     },
     {
-      "moduleId": "academic_structure",
-      "moduleName": "Program Configuration",
+      "moduleId": "semesters",
+      "moduleName": "Semesters",
       "route": "/semester-management/add",
       "component": "Navigate",
       "componentFile": "react-router-dom",
-      "source": "src/App.jsx:342",
-      "permission": "departments",
+      "source": "src/App.jsx:332",
+      "permission": "semesters",
       "roles": [
         "admin"
       ],
       "guard": "PortalRoute → ProtectedRoute",
       "scope": "college",
       "dependencies": [
-        "college"
+        "college",
+        "course",
+        "branch"
       ],
       "icon": "layers-3",
       "uiPattern": "Redirect",
@@ -2148,20 +2223,22 @@
       "kind": "screen-or-redirect"
     },
     {
-      "moduleId": "academic_structure",
-      "moduleName": "Program Configuration",
+      "moduleId": "semesters",
+      "moduleName": "Semesters",
       "route": "/semester-management/:id/edit",
       "component": "SemesterManagement",
       "componentFile": "src/pages/semester-management/SemesterManagement.jsx",
-      "source": "src/App.jsx:343",
-      "permission": "departments",
+      "source": "src/App.jsx:333",
+      "permission": "semesters",
       "roles": [
         "admin"
       ],
       "guard": "PortalRoute → ProtectedRoute",
       "scope": "college",
       "dependencies": [
-        "college"
+        "college",
+        "course",
+        "branch"
       ],
       "icon": "layers-3",
       "uiPattern": "Form",
@@ -2169,20 +2246,22 @@
       "kind": "screen-or-redirect"
     },
     {
-      "moduleId": "academic_structure",
-      "moduleName": "Program Configuration",
+      "moduleId": "semesters",
+      "moduleName": "Semesters",
       "route": "/semester-management/:id",
       "component": "SemesterManagement",
       "componentFile": "src/pages/semester-management/SemesterManagement.jsx",
-      "source": "src/App.jsx:344",
-      "permission": "departments",
+      "source": "src/App.jsx:334",
+      "permission": "semesters",
       "roles": [
         "admin"
       ],
       "guard": "PortalRoute → ProtectedRoute",
       "scope": "college",
       "dependencies": [
-        "college"
+        "college",
+        "course",
+        "branch"
       ],
       "icon": "layers-3",
       "uiPattern": "View / route-dependent",
@@ -2195,7 +2274,7 @@
       "route": "/section-management",
       "component": "SectionManagement",
       "componentFile": "src/pages/section-management/SectionManagement.jsx",
-      "source": "src/App.jsx:345",
+      "source": "src/App.jsx:335",
       "permission": "sections",
       "roles": [
         "admin"
@@ -2220,7 +2299,7 @@
       "route": "/section-management/add",
       "component": "SectionManagement",
       "componentFile": "src/pages/section-management/SectionManagement.jsx",
-      "source": "src/App.jsx:346",
+      "source": "src/App.jsx:336",
       "permission": "sections",
       "roles": [
         "admin"
@@ -2245,7 +2324,7 @@
       "route": "/section-management/:id/edit",
       "component": "SectionManagement",
       "componentFile": "src/pages/section-management/SectionManagement.jsx",
-      "source": "src/App.jsx:347",
+      "source": "src/App.jsx:337",
       "permission": "sections",
       "roles": [
         "admin"
@@ -2270,7 +2349,7 @@
       "route": "/section-management/:id",
       "component": "SectionManagement",
       "componentFile": "src/pages/section-management/SectionManagement.jsx",
-      "source": "src/App.jsx:348",
+      "source": "src/App.jsx:338",
       "permission": "sections",
       "roles": [
         "admin"
@@ -2295,7 +2374,7 @@
       "route": "/rooms-management",
       "component": "RoomsManagement",
       "componentFile": "src/pages/admin-management/AdminManagement.jsx",
-      "source": "src/App.jsx:349",
+      "source": "src/App.jsx:339",
       "permission": "rooms",
       "roles": [
         "admin"
@@ -2316,7 +2395,7 @@
       "route": "/rooms-management/add",
       "component": "RoomsManagement",
       "componentFile": "src/pages/admin-management/AdminManagement.jsx",
-      "source": "src/App.jsx:350",
+      "source": "src/App.jsx:340",
       "permission": "rooms",
       "roles": [
         "admin"
@@ -2337,7 +2416,7 @@
       "route": "/rooms-management/:roomId/edit",
       "component": "RoomsManagement",
       "componentFile": "src/pages/admin-management/AdminManagement.jsx",
-      "source": "src/App.jsx:351",
+      "source": "src/App.jsx:341",
       "permission": "rooms",
       "roles": [
         "admin"
@@ -2358,7 +2437,7 @@
       "route": "/rooms-management/:roomId",
       "component": "RoomsManagement",
       "componentFile": "src/pages/admin-management/AdminManagement.jsx",
-      "source": "src/App.jsx:352",
+      "source": "src/App.jsx:342",
       "permission": "rooms",
       "roles": [
         "admin"
@@ -2379,7 +2458,7 @@
       "route": "/rooms",
       "component": "RoomsManagement",
       "componentFile": "src/pages/admin-management/AdminManagement.jsx",
-      "source": "src/App.jsx:353",
+      "source": "src/App.jsx:343",
       "permission": "rooms",
       "roles": [
         "admin"
@@ -2400,7 +2479,7 @@
       "route": "/rooms/:roomId",
       "component": "RoomsManagement",
       "componentFile": "src/pages/admin-management/AdminManagement.jsx",
-      "source": "src/App.jsx:354",
+      "source": "src/App.jsx:344",
       "permission": "rooms",
       "roles": [
         "admin"
@@ -2421,7 +2500,7 @@
       "route": "/subject-management",
       "component": "SubjectManagement",
       "componentFile": "src/App.jsx",
-      "source": "src/App.jsx:355",
+      "source": "src/App.jsx:345",
       "permission": "subjects",
       "roles": [
         "admin"
@@ -2442,7 +2521,7 @@
       "route": "/subject-management/:id",
       "component": "SubjectDetailsPage",
       "componentFile": "src/App.jsx",
-      "source": "src/App.jsx:356",
+      "source": "src/App.jsx:346",
       "permission": "subjects",
       "roles": [
         "admin"
@@ -2463,7 +2542,7 @@
       "route": "/syllabus-management",
       "component": "ScreenPermissionBoundary",
       "componentFile": "src/auth/ScreenPermissionBoundary.jsx",
-      "source": "src/App.jsx:357",
+      "source": "src/App.jsx:347",
       "permission": "syllabus_management",
       "roles": [
         "admin"
@@ -2488,7 +2567,7 @@
       "route": "/syllabus-management/:semesterId",
       "component": "ScreenPermissionBoundary",
       "componentFile": "src/auth/ScreenPermissionBoundary.jsx",
-      "source": "src/App.jsx:358",
+      "source": "src/App.jsx:348",
       "permission": "syllabus_management",
       "roles": [
         "admin"
@@ -2513,7 +2592,7 @@
       "route": "/credits-management",
       "component": "CreditsManagement",
       "componentFile": "src/pages/credits-management/CreditsManagement.jsx",
-      "source": "src/App.jsx:359",
+      "source": "src/App.jsx:349",
       "permission": "credits",
       "roles": [
         "admin"
@@ -2534,7 +2613,7 @@
       "route": "/timetable",
       "component": "TimetableManagement",
       "componentFile": "src/pages/timetable/TimetableManagement.jsx",
-      "source": "src/App.jsx:360",
+      "source": "src/App.jsx:350",
       "permission": "timetable",
       "roles": [
         "admin"
@@ -2560,7 +2639,7 @@
       "route": "/elective-management",
       "component": "ElectiveManagement",
       "componentFile": "src/pages/elective-management/ElectiveManagement.jsx",
-      "source": "src/App.jsx:361",
+      "source": "src/App.jsx:351",
       "permission": "electives",
       "roles": [
         "admin"
@@ -2581,7 +2660,7 @@
       "route": "/student-management/admissions",
       "component": "StudentAdmission",
       "componentFile": "src/pages/student-management/StudentAdmission/StudentAdmission.jsx",
-      "source": "src/App.jsx:362",
+      "source": "src/App.jsx:352",
       "permission": "student_admissions",
       "roles": [
         "admin"
@@ -2606,7 +2685,7 @@
       "route": "/student-management/admissions/new",
       "component": "StudentAdmission",
       "componentFile": "src/pages/student-management/StudentAdmission/StudentAdmission.jsx",
-      "source": "src/App.jsx:363",
+      "source": "src/App.jsx:353",
       "permission": "student_admissions",
       "roles": [
         "admin"
@@ -2631,7 +2710,7 @@
       "route": "/student-management/admissions/add",
       "component": "StudentAdmission",
       "componentFile": "src/pages/student-management/StudentAdmission/StudentAdmission.jsx",
-      "source": "src/App.jsx:364",
+      "source": "src/App.jsx:354",
       "permission": "student_admissions",
       "roles": [
         "admin"
@@ -2656,7 +2735,7 @@
       "route": "/student-management/admissions/:id/edit",
       "component": "StudentAdmission",
       "componentFile": "src/pages/student-management/StudentAdmission/StudentAdmission.jsx",
-      "source": "src/App.jsx:365",
+      "source": "src/App.jsx:355",
       "permission": "student_admissions",
       "roles": [
         "admin"
@@ -2681,7 +2760,7 @@
       "route": "/student-management/admissions/:id/approval",
       "component": "StudentAdmission",
       "componentFile": "src/pages/student-management/StudentAdmission/StudentAdmission.jsx",
-      "source": "src/App.jsx:366",
+      "source": "src/App.jsx:356",
       "permission": "student_admissions",
       "roles": [
         "admin"
@@ -2706,7 +2785,7 @@
       "route": "/student-management/admissions/:id",
       "component": "StudentAdmission",
       "componentFile": "src/pages/student-management/StudentAdmission/StudentAdmission.jsx",
-      "source": "src/App.jsx:367",
+      "source": "src/App.jsx:357",
       "permission": "student_admissions",
       "roles": [
         "admin"
@@ -2731,7 +2810,7 @@
       "route": "/student-management/profiles",
       "component": "StudentProfile",
       "componentFile": "src/pages/student-management/StudentProfile/StudentProfile.jsx",
-      "source": "src/App.jsx:368",
+      "source": "src/App.jsx:358",
       "permission": "student_profiles",
       "roles": [
         "admin"
@@ -2752,7 +2831,7 @@
       "route": "/student-management/profiles/:id",
       "component": "StudentProfile",
       "componentFile": "src/pages/student-management/StudentProfile/StudentProfile.jsx",
-      "source": "src/App.jsx:369",
+      "source": "src/App.jsx:359",
       "permission": "student_profiles",
       "roles": [
         "admin"
@@ -2773,7 +2852,7 @@
       "route": "/student-management/attendance/sessions/:sessionId",
       "component": "AttendanceSessionDetails",
       "componentFile": "src/pages/attendance/Attendance.jsx",
-      "source": "src/App.jsx:370",
+      "source": "src/App.jsx:360",
       "permission": "student_attendance",
       "roles": [
         "admin"
@@ -2799,7 +2878,7 @@
       "route": "/student-management/attendance/*",
       "component": "Attendance",
       "componentFile": "src/pages/attendance/Attendance.jsx",
-      "source": "src/App.jsx:371",
+      "source": "src/App.jsx:361",
       "permission": "student_attendance",
       "roles": [
         "admin"
@@ -2825,7 +2904,7 @@
       "route": "/student-management/promotions",
       "component": "StudentPromotion",
       "componentFile": "src/pages/student-management/StudentPromotion/StudentPromotion.jsx",
-      "source": "src/App.jsx:372",
+      "source": "src/App.jsx:362",
       "permission": "student_promotions",
       "roles": [
         "admin"
@@ -2847,7 +2926,7 @@
       "route": "/fees/*",
       "component": "Fees",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/App.jsx:373",
+      "source": "src/App.jsx:363",
       "permission": "fees",
       "roles": [
         "admin"
@@ -2868,7 +2947,7 @@
       "route": "/my-subjects",
       "component": "RoleAlias",
       "componentFile": "src/App.jsx",
-      "source": "src/App.jsx:378",
+      "source": "src/App.jsx:368",
       "permission": null,
       "roles": [
         "faculty",
@@ -2888,7 +2967,7 @@
       "route": "/unauthorized",
       "component": "Unauthorized",
       "componentFile": "src/pages/Pages.jsx",
-      "source": "src/App.jsx:382",
+      "source": "src/App.jsx:372",
       "permission": null,
       "roles": [],
       "guard": "No role guard declared here",
@@ -2905,7 +2984,7 @@
       "route": "*",
       "component": "Navigate",
       "componentFile": "react-router-dom",
-      "source": "src/App.jsx:385",
+      "source": "src/App.jsx:375",
       "permission": null,
       "roles": [],
       "guard": "No role guard declared here",
@@ -2917,12 +2996,1156 @@
       "kind": "screen-or-redirect"
     },
     {
+      "moduleId": "canteen_management",
+      "moduleName": "Canteen",
+      "route": "/",
+      "component": "DashboardPage",
+      "componentFile": "src/pages/canteen/modules/admin/dashboard/pages/DashboardPage.jsx",
+      "source": "src/pages/canteen/portals/AdminCanteenRoutes.jsx:99",
+      "permission": "canteen-dashboard",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "store",
+      "uiPattern": "List / Workspace",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "dashboard",
+      "moduleName": "Overview",
+      "route": "/dashboard",
+      "component": "Navigate",
+      "componentFile": "react-router-dom",
+      "source": "src/pages/canteen/portals/AdminCanteenRoutes.jsx:100",
+      "permission": "dashboard",
+      "roles": [
+        "admin",
+        "faculty",
+        "student",
+        "staff"
+      ],
+      "guard": "No role guard declared here",
+      "scope": "platform-and-college",
+      "dependencies": [],
+      "icon": "layout-dashboard",
+      "uiPattern": "Redirect",
+      "redirect": "basePath",
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "canteen_management",
+      "moduleName": "Canteen",
+      "route": "/menu",
+      "component": "MenuListPage",
+      "componentFile": "src/pages/canteen/modules/admin/menu/pages/MenuListPage.jsx",
+      "source": "src/pages/canteen/portals/AdminCanteenRoutes.jsx:101",
+      "permission": "canteen-dashboard",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "store",
+      "uiPattern": "List / Workspace",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "canteen_management",
+      "moduleName": "Canteen",
+      "route": "/orders",
+      "component": "OrderListPage",
+      "componentFile": "src/pages/canteen/modules/admin/orders/pages/OrderListPage.jsx",
+      "source": "src/pages/canteen/portals/AdminCanteenRoutes.jsx:102",
+      "permission": "canteen-dashboard",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "store",
+      "uiPattern": "List / Workspace",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "inventory",
+      "moduleName": "Inventory Management",
+      "route": "/inventory",
+      "component": "InventoryPage",
+      "componentFile": "src/pages/canteen/modules/admin/inventory/pages/InventoryPage.jsx",
+      "source": "src/pages/canteen/portals/AdminCanteenRoutes.jsx:103",
+      "permission": "inventory_management",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "boxes",
+      "uiPattern": "List / Workspace",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "canteen_management",
+      "moduleName": "Canteen",
+      "route": "/reports",
+      "component": "ReportsPage",
+      "componentFile": "src/pages/canteen/modules/admin/reports/pages/ReportsPage.jsx",
+      "source": "src/pages/canteen/portals/AdminCanteenRoutes.jsx:104",
+      "permission": "canteen-dashboard",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "store",
+      "uiPattern": "Report / List",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "canteen_management",
+      "moduleName": "Canteen",
+      "route": "/feedback",
+      "component": "FeedbackPage",
+      "componentFile": "src/pages/canteen/modules/admin/feedback/pages/FeedbackPage.jsx",
+      "source": "src/pages/canteen/portals/AdminCanteenRoutes.jsx:105",
+      "permission": "canteen-dashboard",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "store",
+      "uiPattern": "List / Workspace",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "canteen_management",
+      "moduleName": "Canteen",
+      "route": "/outlets",
+      "component": "CanteenListPage",
+      "componentFile": "src/pages/canteen/modules/admin/outlets/pages/CanteenListPage.jsx",
+      "source": "src/pages/canteen/portals/AdminCanteenRoutes.jsx:106",
+      "permission": "canteen-dashboard",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "store",
+      "uiPattern": "List / Workspace",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "canteen_management",
+      "moduleName": "Canteen",
+      "route": "/outlets/create",
+      "component": "AddCanteenPage",
+      "componentFile": "src/pages/canteen/modules/admin/outlets/pages/AddCanteenPage.jsx",
+      "source": "src/pages/canteen/portals/AdminCanteenRoutes.jsx:107",
+      "permission": "canteen-dashboard",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "store",
+      "uiPattern": "Form",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "canteen_management",
+      "moduleName": "Canteen",
+      "route": "/outlets/:id",
+      "component": "CanteenDetailsPage",
+      "componentFile": "src/pages/canteen/modules/admin/outlets/pages/CanteenDetailsPage.jsx",
+      "source": "src/pages/canteen/portals/AdminCanteenRoutes.jsx:108",
+      "permission": "canteen-dashboard",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "store",
+      "uiPattern": "View / route-dependent",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "canteen_management",
+      "moduleName": "Canteen",
+      "route": "/outlets/:id/edit",
+      "component": "EditCanteenPage",
+      "componentFile": "src/pages/canteen/modules/admin/outlets/pages/EditCanteenPage.jsx",
+      "source": "src/pages/canteen/portals/AdminCanteenRoutes.jsx:109",
+      "permission": "canteen-dashboard",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "store",
+      "uiPattern": "Form",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "canteen_management",
+      "moduleName": "Canteen",
+      "route": "/assign-staff",
+      "component": "StaffAssignmentsInfo",
+      "componentFile": "src/pages/canteen/components/common/StaffAssignmentsInfo.jsx",
+      "source": "src/pages/canteen/portals/AdminCanteenRoutes.jsx:110",
+      "permission": "canteen-dashboard",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "store",
+      "uiPattern": "List / Workspace",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "canteen_management",
+      "moduleName": "Canteen",
+      "route": "/assign-staff/add",
+      "component": "StaffAssignmentsInfo",
+      "componentFile": "src/pages/canteen/components/common/StaffAssignmentsInfo.jsx",
+      "source": "src/pages/canteen/portals/AdminCanteenRoutes.jsx:111",
+      "permission": "canteen-dashboard",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "store",
+      "uiPattern": "Form",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "canteen_management",
+      "moduleName": "Canteen",
+      "route": "/assign-staff/:id/edit",
+      "component": "StaffAssignmentsInfo",
+      "componentFile": "src/pages/canteen/components/common/StaffAssignmentsInfo.jsx",
+      "source": "src/pages/canteen/portals/AdminCanteenRoutes.jsx:112",
+      "permission": "canteen-dashboard",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "store",
+      "uiPattern": "Form",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "canteen_management",
+      "moduleName": "Canteen",
+      "route": "/assign-staff/:id",
+      "component": "StaffAssignmentsInfo",
+      "componentFile": "src/pages/canteen/components/common/StaffAssignmentsInfo.jsx",
+      "source": "src/pages/canteen/portals/AdminCanteenRoutes.jsx:113",
+      "permission": "canteen-dashboard",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "store",
+      "uiPattern": "View / route-dependent",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "canteen_management",
+      "moduleName": "Canteen",
+      "route": "/categories",
+      "component": "CategoryListPage",
+      "componentFile": "src/pages/canteen/modules/admin/categories/pages/CategoryListPage.jsx",
+      "source": "src/pages/canteen/portals/AdminCanteenRoutes.jsx:114",
+      "permission": "canteen-dashboard",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "store",
+      "uiPattern": "List / Workspace",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "canteen_management",
+      "moduleName": "Canteen",
+      "route": "/categories/create",
+      "component": "AddCategoryPage",
+      "componentFile": "src/pages/canteen/modules/admin/categories/pages/AddCategoryPage.jsx",
+      "source": "src/pages/canteen/portals/AdminCanteenRoutes.jsx:115",
+      "permission": "canteen-dashboard",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "store",
+      "uiPattern": "Form",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "canteen_management",
+      "moduleName": "Canteen",
+      "route": "/categories/:id",
+      "component": "CategoryDetailsPage",
+      "componentFile": "src/pages/canteen/modules/admin/categories/pages/CategoryDetailsPage.jsx",
+      "source": "src/pages/canteen/portals/AdminCanteenRoutes.jsx:116",
+      "permission": "canteen-dashboard",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "store",
+      "uiPattern": "View / route-dependent",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "canteen_management",
+      "moduleName": "Canteen",
+      "route": "/categories/:id/edit",
+      "component": "EditCategoryPage",
+      "componentFile": "src/pages/canteen/modules/admin/categories/pages/EditCategoryPage.jsx",
+      "source": "src/pages/canteen/portals/AdminCanteenRoutes.jsx:117",
+      "permission": "canteen-dashboard",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "store",
+      "uiPattern": "Form",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "canteen_management",
+      "moduleName": "Canteen",
+      "route": "/wallets",
+      "component": "WalletManagementPage",
+      "componentFile": "src/pages/canteen/modules/admin/wallets/pages/WalletManagementPage.jsx",
+      "source": "src/pages/canteen/portals/AdminCanteenRoutes.jsx:118",
+      "permission": "canteen-dashboard",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "store",
+      "uiPattern": "List / Workspace",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "academic_settings",
+      "moduleName": "Settings",
+      "route": "/settings",
+      "component": "SettingsPage",
+      "componentFile": "src/pages/canteen/modules/admin/settings/pages/SettingsPage.jsx",
+      "source": "src/pages/canteen/portals/AdminCanteenRoutes.jsx:119",
+      "permission": "academic_settings",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "settings",
+      "uiPattern": "List / Workspace",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "landing",
+      "moduleName": "Landing Page",
+      "route": "*",
+      "component": "Navigate",
+      "componentFile": "react-router-dom",
+      "source": "src/pages/canteen/portals/AdminCanteenRoutes.jsx:120",
+      "permission": null,
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "public",
+      "dependencies": [],
+      "icon": "house",
+      "uiPattern": "Redirect",
+      "redirect": "basePath",
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "canteen_management",
+      "moduleName": "Canteen",
+      "route": "/",
+      "component": "CashierDashboardPage",
+      "componentFile": "src/pages/canteen/modules/cashier/pages/CashierDashboardPage.jsx",
+      "source": "src/pages/canteen/portals/CashierPortalRoutes.jsx:51",
+      "permission": "canteen-dashboard",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "store",
+      "uiPattern": "List / Workspace",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "dashboard",
+      "moduleName": "Overview",
+      "route": "/dashboard",
+      "component": "Navigate",
+      "componentFile": "react-router-dom",
+      "source": "src/pages/canteen/portals/CashierPortalRoutes.jsx:59",
+      "permission": "dashboard",
+      "roles": [
+        "admin",
+        "faculty",
+        "student",
+        "staff"
+      ],
+      "guard": "No role guard declared here",
+      "scope": "platform-and-college",
+      "dependencies": [],
+      "icon": "layout-dashboard",
+      "uiPattern": "Redirect",
+      "redirect": "/cashier-dashboard",
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "canteen_management",
+      "moduleName": "Canteen",
+      "route": "/pos",
+      "component": "Navigate",
+      "componentFile": "react-router-dom",
+      "source": "src/pages/canteen/portals/CashierPortalRoutes.jsx:60",
+      "permission": "canteen-dashboard",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "store",
+      "uiPattern": "Redirect",
+      "redirect": "/cashier-dashboard",
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "canteen_management",
+      "moduleName": "Canteen",
+      "route": "/orders",
+      "component": "AssignedOutletGuard",
+      "componentFile": "src/pages/canteen/components/common/AssignedOutletGuard.jsx",
+      "source": "src/pages/canteen/portals/CashierPortalRoutes.jsx:61",
+      "permission": "canteen-dashboard",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "store",
+      "uiPattern": "List / Workspace",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "canteen_management",
+      "moduleName": "Canteen",
+      "route": "/wallets",
+      "component": "AssignedOutletGuard",
+      "componentFile": "src/pages/canteen/components/common/AssignedOutletGuard.jsx",
+      "source": "src/pages/canteen/portals/CashierPortalRoutes.jsx:71",
+      "permission": "canteen-dashboard",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "store",
+      "uiPattern": "List / Workspace",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "canteen_management",
+      "moduleName": "Canteen",
+      "route": "/reports",
+      "component": "AssignedOutletGuard",
+      "componentFile": "src/pages/canteen/components/common/AssignedOutletGuard.jsx",
+      "source": "src/pages/canteen/portals/CashierPortalRoutes.jsx:81",
+      "permission": "canteen-dashboard",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "store",
+      "uiPattern": "Report / List",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "landing",
+      "moduleName": "Landing Page",
+      "route": "*",
+      "component": "Navigate",
+      "componentFile": "react-router-dom",
+      "source": "src/pages/canteen/portals/CashierPortalRoutes.jsx:91",
+      "permission": null,
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "public",
+      "dependencies": [],
+      "icon": "house",
+      "uiPattern": "Redirect",
+      "redirect": "/cashier-dashboard",
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "canteen_management",
+      "moduleName": "Canteen",
+      "route": "/",
+      "component": "CustomerDashboardPage",
+      "componentFile": "src/pages/canteen/modules/customer.jsx",
+      "source": "src/pages/canteen/portals/CustomerCanteenRoutes.jsx:23",
+      "permission": "canteen-dashboard",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "store",
+      "uiPattern": "List / Workspace",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "dashboard",
+      "moduleName": "Overview",
+      "route": "/dashboard",
+      "component": "Navigate",
+      "componentFile": "react-router-dom",
+      "source": "src/pages/canteen/portals/CustomerCanteenRoutes.jsx:24",
+      "permission": "dashboard",
+      "roles": [
+        "admin",
+        "faculty",
+        "student",
+        "staff"
+      ],
+      "guard": "No role guard declared here",
+      "scope": "platform-and-college",
+      "dependencies": [],
+      "icon": "layout-dashboard",
+      "uiPattern": "Redirect",
+      "redirect": "..",
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "canteen_management",
+      "moduleName": "Canteen",
+      "route": "/menu",
+      "component": "CustomerMenuPage",
+      "componentFile": "src/pages/canteen/modules/customer.jsx",
+      "source": "src/pages/canteen/portals/CustomerCanteenRoutes.jsx:25",
+      "permission": "canteen-dashboard",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "store",
+      "uiPattern": "List / Workspace",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "canteen_management",
+      "moduleName": "Canteen",
+      "route": "/item/:itemId",
+      "component": "ItemDetailsPage",
+      "componentFile": "src/pages/canteen/modules/customer.jsx",
+      "source": "src/pages/canteen/portals/CustomerCanteenRoutes.jsx:26",
+      "permission": "canteen-dashboard",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "store",
+      "uiPattern": "View / route-dependent",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "canteen_management",
+      "moduleName": "Canteen",
+      "route": "/cart",
+      "component": "CartPage",
+      "componentFile": "src/pages/canteen/modules/customer.jsx",
+      "source": "src/pages/canteen/portals/CustomerCanteenRoutes.jsx:27",
+      "permission": "canteen-dashboard",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "store",
+      "uiPattern": "List / Workspace",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "canteen_management",
+      "moduleName": "Canteen",
+      "route": "/checkout",
+      "component": "CheckoutPage",
+      "componentFile": "src/pages/canteen/modules/customer.jsx",
+      "source": "src/pages/canteen/portals/CustomerCanteenRoutes.jsx:28",
+      "permission": "canteen-dashboard",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "store",
+      "uiPattern": "List / Workspace",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "canteen_management",
+      "moduleName": "Canteen",
+      "route": "/payment",
+      "component": "PaymentPage",
+      "componentFile": "src/pages/canteen/modules/customer.jsx",
+      "source": "src/pages/canteen/portals/CustomerCanteenRoutes.jsx:29",
+      "permission": "canteen-dashboard",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "store",
+      "uiPattern": "List / Workspace",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "canteen_management",
+      "moduleName": "Canteen",
+      "route": "/orders",
+      "component": "MyOrdersPage",
+      "componentFile": "src/pages/canteen/modules/customer.jsx",
+      "source": "src/pages/canteen/portals/CustomerCanteenRoutes.jsx:30",
+      "permission": "canteen-dashboard",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "store",
+      "uiPattern": "List / Workspace",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "canteen_management",
+      "moduleName": "Canteen",
+      "route": "/order-history",
+      "component": "OrderHistoryPage",
+      "componentFile": "src/pages/canteen/modules/customer.jsx",
+      "source": "src/pages/canteen/portals/CustomerCanteenRoutes.jsx:31",
+      "permission": "canteen-dashboard",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "store",
+      "uiPattern": "List / Workspace",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "canteen_management",
+      "moduleName": "Canteen",
+      "route": "/history",
+      "component": "OrderHistoryPage",
+      "componentFile": "src/pages/canteen/modules/customer.jsx",
+      "source": "src/pages/canteen/portals/CustomerCanteenRoutes.jsx:32",
+      "permission": "canteen-dashboard",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "store",
+      "uiPattern": "List / Workspace",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "canteen_management",
+      "moduleName": "Canteen",
+      "route": "/feedback",
+      "component": "RateAndPrivacyPage",
+      "componentFile": "src/pages/canteen/modules/customer.jsx",
+      "source": "src/pages/canteen/portals/CustomerCanteenRoutes.jsx:33",
+      "permission": "canteen-dashboard",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "store",
+      "uiPattern": "List / Workspace",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "canteen_management",
+      "moduleName": "Canteen",
+      "route": "/wallet",
+      "component": "CustomerWalletPage",
+      "componentFile": "src/pages/canteen/modules/customer.jsx",
+      "source": "src/pages/canteen/portals/CustomerCanteenRoutes.jsx:34",
+      "permission": "canteen-dashboard",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "store",
+      "uiPattern": "List / Workspace",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "landing",
+      "moduleName": "Landing Page",
+      "route": "*",
+      "component": "Navigate",
+      "componentFile": "react-router-dom",
+      "source": "src/pages/canteen/portals/CustomerCanteenRoutes.jsx:35",
+      "permission": null,
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "public",
+      "dependencies": [],
+      "icon": "house",
+      "uiPattern": "Redirect",
+      "redirect": ".",
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "canteen_management",
+      "moduleName": "Canteen",
+      "route": "/",
+      "component": "StaffDashboardPage",
+      "componentFile": "src/pages/canteen/modules/canteen-staff.jsx",
+      "source": "src/pages/canteen/portals/StaffPortalRoutes.jsx:26",
+      "permission": "canteen-dashboard",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "store",
+      "uiPattern": "List / Workspace",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "dashboard",
+      "moduleName": "Overview",
+      "route": "/dashboard",
+      "component": "Navigate",
+      "componentFile": "react-router-dom",
+      "source": "src/pages/canteen/portals/StaffPortalRoutes.jsx:27",
+      "permission": "dashboard",
+      "roles": [
+        "admin",
+        "faculty",
+        "student",
+        "staff"
+      ],
+      "guard": "No role guard declared here",
+      "scope": "platform-and-college",
+      "dependencies": [],
+      "icon": "layout-dashboard",
+      "uiPattern": "Redirect",
+      "redirect": "/canteen-staff-dashboard",
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "canteen_management",
+      "moduleName": "Canteen",
+      "route": "/board",
+      "component": "AssignedOutletGuard",
+      "componentFile": "src/pages/canteen/components/common/AssignedOutletGuard.jsx",
+      "source": "src/pages/canteen/portals/StaffPortalRoutes.jsx:28",
+      "permission": "canteen-dashboard",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "store",
+      "uiPattern": "List / Workspace",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "canteen_management",
+      "moduleName": "Canteen",
+      "route": "/order-board",
+      "component": "Navigate",
+      "componentFile": "react-router-dom",
+      "source": "src/pages/canteen/portals/StaffPortalRoutes.jsx:29",
+      "permission": "canteen-dashboard",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "store",
+      "uiPattern": "Redirect",
+      "redirect": "/canteen-staff-dashboard/board",
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "canteen_management",
+      "moduleName": "Canteen",
+      "route": "/kitchen",
+      "component": "AssignedOutletGuard",
+      "componentFile": "src/pages/canteen/components/common/AssignedOutletGuard.jsx",
+      "source": "src/pages/canteen/portals/StaffPortalRoutes.jsx:30",
+      "permission": "canteen-dashboard",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "store",
+      "uiPattern": "List / Workspace",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "canteen_management",
+      "moduleName": "Canteen",
+      "route": "/kitchen-display",
+      "component": "Navigate",
+      "componentFile": "react-router-dom",
+      "source": "src/pages/canteen/portals/StaffPortalRoutes.jsx:31",
+      "permission": "canteen-dashboard",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "store",
+      "uiPattern": "Redirect",
+      "redirect": "/canteen-staff-dashboard/kitchen",
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "canteen_management",
+      "moduleName": "Canteen",
+      "route": "/menu",
+      "component": "AssignedOutletGuard",
+      "componentFile": "src/pages/canteen/components/common/AssignedOutletGuard.jsx",
+      "source": "src/pages/canteen/portals/StaffPortalRoutes.jsx:32",
+      "permission": "canteen-dashboard",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "store",
+      "uiPattern": "List / Workspace",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "canteen_management",
+      "moduleName": "Canteen",
+      "route": "/verify",
+      "component": "AssignedOutletGuard",
+      "componentFile": "src/pages/canteen/components/common/AssignedOutletGuard.jsx",
+      "source": "src/pages/canteen/portals/StaffPortalRoutes.jsx:33",
+      "permission": "canteen-dashboard",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "store",
+      "uiPattern": "List / Workspace",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "canteen_management",
+      "moduleName": "Canteen",
+      "route": "/verify-pickup",
+      "component": "Navigate",
+      "componentFile": "react-router-dom",
+      "source": "src/pages/canteen/portals/StaffPortalRoutes.jsx:34",
+      "permission": "canteen-dashboard",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "store",
+      "uiPattern": "Redirect",
+      "redirect": "/canteen-staff-dashboard/verify",
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "inventory",
+      "moduleName": "Inventory Management",
+      "route": "/inventory",
+      "component": "AssignedOutletGuard",
+      "componentFile": "src/pages/canteen/components/common/AssignedOutletGuard.jsx",
+      "source": "src/pages/canteen/portals/StaffPortalRoutes.jsx:35",
+      "permission": "inventory_management",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "boxes",
+      "uiPattern": "List / Workspace",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "inventory",
+      "moduleName": "Inventory Management",
+      "route": "/inventory/expiry",
+      "component": "AssignedOutletGuard",
+      "componentFile": "src/pages/canteen/components/common/AssignedOutletGuard.jsx",
+      "source": "src/pages/canteen/portals/StaffPortalRoutes.jsx:36",
+      "permission": "inventory_management",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "boxes",
+      "uiPattern": "List / Workspace",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "inventory",
+      "moduleName": "Inventory Management",
+      "route": "/inventory/alerts",
+      "component": "Navigate",
+      "componentFile": "react-router-dom",
+      "source": "src/pages/canteen/portals/StaffPortalRoutes.jsx:37",
+      "permission": "inventory_management",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "boxes",
+      "uiPattern": "Redirect",
+      "redirect": "/canteen-staff-dashboard/alerts",
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "inventory",
+      "moduleName": "Inventory Management",
+      "route": "/inventory/:itemId",
+      "component": "AssignedOutletGuard",
+      "componentFile": "src/pages/canteen/components/common/AssignedOutletGuard.jsx",
+      "source": "src/pages/canteen/portals/StaffPortalRoutes.jsx:38",
+      "permission": "inventory_management",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "boxes",
+      "uiPattern": "View / route-dependent",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "canteen_management",
+      "moduleName": "Canteen",
+      "route": "/expiry",
+      "component": "Navigate",
+      "componentFile": "react-router-dom",
+      "source": "src/pages/canteen/portals/StaffPortalRoutes.jsx:39",
+      "permission": "canteen-dashboard",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "store",
+      "uiPattern": "Redirect",
+      "redirect": "/canteen-staff-dashboard/inventory/expiry",
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "canteen_management",
+      "moduleName": "Canteen",
+      "route": "/alerts",
+      "component": "AssignedOutletGuard",
+      "componentFile": "src/pages/canteen/components/common/AssignedOutletGuard.jsx",
+      "source": "src/pages/canteen/portals/StaffPortalRoutes.jsx:40",
+      "permission": "canteen-dashboard",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "store",
+      "uiPattern": "List / Workspace",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "canteen_management",
+      "moduleName": "Canteen",
+      "route": "/stock-requests",
+      "component": "AssignedOutletGuard",
+      "componentFile": "src/pages/canteen/components/common/AssignedOutletGuard.jsx",
+      "source": "src/pages/canteen/portals/StaffPortalRoutes.jsx:41",
+      "permission": "canteen-dashboard",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "store",
+      "uiPattern": "List / Workspace",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "canteen_management",
+      "moduleName": "Canteen",
+      "route": "/stock-requests/history",
+      "component": "AssignedOutletGuard",
+      "componentFile": "src/pages/canteen/components/common/AssignedOutletGuard.jsx",
+      "source": "src/pages/canteen/portals/StaffPortalRoutes.jsx:42",
+      "permission": "canteen-dashboard",
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "store",
+      "uiPattern": "List / Workspace",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "landing",
+      "moduleName": "Landing Page",
+      "route": "*",
+      "component": "Navigate",
+      "componentFile": "react-router-dom",
+      "source": "src/pages/canteen/portals/StaffPortalRoutes.jsx:43",
+      "permission": null,
+      "roles": [],
+      "guard": "No role guard declared here",
+      "scope": "public",
+      "dependencies": [],
+      "icon": "house",
+      "uiPattern": "Redirect",
+      "redirect": "/canteen-staff-dashboard",
+      "kind": "screen-or-redirect"
+    },
+    {
       "moduleId": "fee_management",
       "moduleName": "Fee Management",
       "route": "/fees/types",
       "component": "FeeTypesConfiguration",
       "componentFile": "src/pages/fees/FeeTypesConfiguration.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6842",
+      "source": "src/pages/fees/FeeManagement.jsx:6861",
       "permission": "fees",
       "roles": [
         "admin"
@@ -2943,7 +4166,7 @@
       "route": "/fees/reports",
       "component": "Navigate",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6843",
+      "source": "src/pages/fees/FeeManagement.jsx:6862",
       "permission": "fees",
       "roles": [
         "admin"
@@ -2964,7 +4187,7 @@
       "route": "/fees/payments",
       "component": "Navigate",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6844",
+      "source": "src/pages/fees/FeeManagement.jsx:6863",
       "permission": "fees",
       "roles": [
         "admin"
@@ -2985,7 +4208,7 @@
       "route": "/fees/receipts",
       "component": "Navigate",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6845",
+      "source": "src/pages/fees/FeeManagement.jsx:6864",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3006,7 +4229,7 @@
       "route": "/fees/dues",
       "component": "Navigate",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6846",
+      "source": "src/pages/fees/FeeManagement.jsx:6865",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3027,7 +4250,7 @@
       "route": "/fees",
       "component": "Navigate",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6847",
+      "source": "src/pages/fees/FeeManagement.jsx:6866",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3048,7 +4271,7 @@
       "route": "/fees/overview",
       "component": "Navigate",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6850",
+      "source": "src/pages/fees/FeeManagement.jsx:6869",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3069,7 +4292,7 @@
       "route": "/fees/structures",
       "component": "FeeStructureConfiguration",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6853",
+      "source": "src/pages/fees/FeeManagement.jsx:6872",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3084,7 +4307,7 @@
         "batch",
         "semester"
       ],
-      "icon": "wallet-cards",
+      "icon": "file-check-2",
       "uiPattern": "List / Workspace",
       "redirect": null,
       "kind": "screen-or-redirect"
@@ -3095,7 +4318,7 @@
       "route": "/fees/components",
       "component": "Navigate",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6892",
+      "source": "src/pages/fees/FeeManagement.jsx:6911",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3110,7 +4333,7 @@
         "batch",
         "semester"
       ],
-      "icon": "wallet-cards",
+      "icon": "file-check-2",
       "uiPattern": "Redirect",
       "redirect": "/fees/structures",
       "kind": "screen-or-redirect"
@@ -3121,7 +4344,7 @@
       "route": "/fees/structures/create",
       "component": "FeeRequestState",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6896",
+      "source": "src/pages/fees/FeeManagement.jsx:6915",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3136,7 +4359,7 @@
         "batch",
         "semester"
       ],
-      "icon": "wallet-cards",
+      "icon": "file-check-2",
       "uiPattern": "Form",
       "redirect": null,
       "kind": "screen-or-redirect"
@@ -3147,7 +4370,7 @@
       "route": "/fees/structures/:structureId/edit",
       "component": "FeeRequestState",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6930",
+      "source": "src/pages/fees/FeeManagement.jsx:6949",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3162,7 +4385,7 @@
         "batch",
         "semester"
       ],
-      "icon": "wallet-cards",
+      "icon": "file-check-2",
       "uiPattern": "Form",
       "redirect": null,
       "kind": "screen-or-redirect"
@@ -3173,7 +4396,7 @@
       "route": "/fees/structures/:structureId/view",
       "component": "FeeStructureConfiguration",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6942",
+      "source": "src/pages/fees/FeeManagement.jsx:6961",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3188,7 +4411,7 @@
         "batch",
         "semester"
       ],
-      "icon": "wallet-cards",
+      "icon": "file-check-2",
       "uiPattern": "View / route-dependent",
       "redirect": null,
       "kind": "screen-or-redirect"
@@ -3199,7 +4422,7 @@
       "route": "/fees/structures/hostel",
       "component": null,
       "componentFile": null,
-      "source": "src/pages/fees/FeeManagement.jsx:6944",
+      "source": "src/pages/fees/FeeManagement.jsx:6963",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3210,7 +4433,7 @@
         "college",
         "academicYear"
       ],
-      "icon": "wallet-cards",
+      "icon": "file-check-2",
       "uiPattern": "List / Workspace",
       "redirect": null,
       "kind": "nested-container"
@@ -3221,7 +4444,7 @@
       "route": "/fees/structures/transport",
       "component": null,
       "componentFile": null,
-      "source": "src/pages/fees/FeeManagement.jsx:6944",
+      "source": "src/pages/fees/FeeManagement.jsx:6963",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3232,7 +4455,7 @@
         "college",
         "academicYear"
       ],
-      "icon": "wallet-cards",
+      "icon": "file-check-2",
       "uiPattern": "List / Workspace",
       "redirect": null,
       "kind": "nested-container"
@@ -3243,7 +4466,7 @@
       "route": "/fees/structures/hostel/:facilityId/view",
       "component": "FeeStructureConfiguration",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6944",
+      "source": "src/pages/fees/FeeManagement.jsx:6963",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3254,7 +4477,7 @@
         "college",
         "academicYear"
       ],
-      "icon": "wallet-cards",
+      "icon": "file-check-2",
       "uiPattern": "View / route-dependent",
       "redirect": null,
       "kind": "screen-or-redirect"
@@ -3265,7 +4488,7 @@
       "route": "/fees/structures/transport/:facilityId/view",
       "component": "FeeStructureConfiguration",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6944",
+      "source": "src/pages/fees/FeeManagement.jsx:6963",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3276,7 +4499,7 @@
         "college",
         "academicYear"
       ],
-      "icon": "wallet-cards",
+      "icon": "file-check-2",
       "uiPattern": "View / route-dependent",
       "redirect": null,
       "kind": "screen-or-redirect"
@@ -3287,7 +4510,7 @@
       "route": "/fees/structures/hostel/create",
       "component": "FeeStructureConfiguration",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6945",
+      "source": "src/pages/fees/FeeManagement.jsx:6964",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3298,7 +4521,7 @@
         "college",
         "academicYear"
       ],
-      "icon": "wallet-cards",
+      "icon": "file-check-2",
       "uiPattern": "Form",
       "redirect": null,
       "kind": "screen-or-redirect"
@@ -3309,7 +4532,7 @@
       "route": "/fees/structures/transport/create",
       "component": "FeeStructureConfiguration",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6945",
+      "source": "src/pages/fees/FeeManagement.jsx:6964",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3320,7 +4543,7 @@
         "college",
         "academicYear"
       ],
-      "icon": "wallet-cards",
+      "icon": "file-check-2",
       "uiPattern": "Form",
       "redirect": null,
       "kind": "screen-or-redirect"
@@ -3331,7 +4554,7 @@
       "route": "/fees/structures/hostel/:facilityId/edit",
       "component": "FeeStructureConfiguration",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6949",
+      "source": "src/pages/fees/FeeManagement.jsx:6968",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3342,7 +4565,7 @@
         "college",
         "academicYear"
       ],
-      "icon": "wallet-cards",
+      "icon": "file-check-2",
       "uiPattern": "Form",
       "redirect": null,
       "kind": "screen-or-redirect"
@@ -3353,7 +4576,7 @@
       "route": "/fees/structures/transport/:facilityId/edit",
       "component": "FeeStructureConfiguration",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6949",
+      "source": "src/pages/fees/FeeManagement.jsx:6968",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3364,7 +4587,7 @@
         "college",
         "academicYear"
       ],
-      "icon": "wallet-cards",
+      "icon": "file-check-2",
       "uiPattern": "Form",
       "redirect": null,
       "kind": "screen-or-redirect"
@@ -3375,7 +4598,7 @@
       "route": "/fees/path",
       "component": "StudentFees",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6957",
+      "source": "src/pages/fees/FeeManagement.jsx:6976",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3396,7 +4619,7 @@
       "route": "/fees/accounts/:studentId",
       "component": "StudentFeeDetails",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6976",
+      "source": "src/pages/fees/FeeManagement.jsx:6995",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3417,7 +4640,7 @@
       "route": "/fees/ledger/:assignmentId",
       "component": "StudentFeeDetails",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6988",
+      "source": "src/pages/fees/FeeManagement.jsx:7007",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3438,7 +4661,7 @@
       "route": "/fees/assignments",
       "component": "FeeRequestState",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:7000",
+      "source": "src/pages/fees/FeeManagement.jsx:7019",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3459,7 +4682,28 @@
       "route": "/fees/reimbursement",
       "component": "FeeWorkspaceTabs",
       "componentFile": "src/pages/fees/FeeWorkspaceTabs.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:7011",
+      "source": "src/pages/fees/FeeManagement.jsx:7030",
+      "permission": "fees",
+      "roles": [
+        "admin"
+      ],
+      "guard": "App.jsx PortalRoute + ProtectedRoute (admin)",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "receipt-indian-rupee",
+      "uiPattern": "List / Workspace",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "fee_management",
+      "moduleName": "Fee Management",
+      "route": "/fees/management-quota",
+      "component": "ManagementQuotaDashboard",
+      "componentFile": "src/pages/fees/ManagementQuotaDashboard.jsx",
+      "source": "src/pages/fees/FeeManagement.jsx:7045",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3480,7 +4724,7 @@
       "route": "/fees/scholarships",
       "component": "Navigate",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:7026",
+      "source": "src/pages/fees/FeeManagement.jsx:7049",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3501,7 +4745,7 @@
       "route": "/fees/student-lookup",
       "component": "Navigate",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:7027",
+      "source": "src/pages/fees/FeeManagement.jsx:7050",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3522,7 +4766,7 @@
       "route": "/fees/concessions",
       "component": "Navigate",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:7028",
+      "source": "src/pages/fees/FeeManagement.jsx:7051",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3543,7 +4787,7 @@
       "route": "/fees/collection",
       "component": "ServerFeeCollection",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:7030",
+      "source": "src/pages/fees/FeeManagement.jsx:7053",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3564,7 +4808,7 @@
       "route": "/fees/refunds",
       "component": "Navigate",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:7034",
+      "source": "src/pages/fees/FeeManagement.jsx:7057",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3585,7 +4829,7 @@
       "route": "/fees/*",
       "component": "Navigate",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:7036",
+      "source": "src/pages/fees/FeeManagement.jsx:7059",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3601,12 +4845,33 @@
       "kind": "screen-or-redirect"
     },
     {
+      "moduleId": "fee_management",
+      "moduleName": "Fee Management",
+      "route": "/fees/registers",
+      "component": "DashboardLayout",
+      "componentFile": "src/pages/fees/FeeManagement.jsx",
+      "source": "src/pages/fees/FeeManagement.jsx:7070",
+      "permission": "fees",
+      "roles": [
+        "admin"
+      ],
+      "guard": "App.jsx PortalRoute + ProtectedRoute (admin)",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "receipt-indian-rupee",
+      "uiPattern": "List / Workspace",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
       "moduleId": "fee_structures",
       "moduleName": "Fee Structure",
       "route": "/fees/legacy",
       "component": "Navigate",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:7047",
+      "source": "src/pages/fees/FeeManagement.jsx:7071",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3621,7 +4886,7 @@
         "batch",
         "semester"
       ],
-      "icon": "wallet-cards",
+      "icon": "file-check-2",
       "uiPattern": "Redirect",
       "redirect": "/fees/structures",
       "kind": "screen-or-redirect"
@@ -3632,7 +4897,7 @@
       "route": "/fees/*",
       "component": "FeeWorkspace",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:7048",
+      "source": "src/pages/fees/FeeManagement.jsx:7072",
       "permission": "fees",
       "roles": [
         "admin"
@@ -4087,6 +5352,25 @@
     {
       "moduleId": "student_portal",
       "moduleName": "Student Portal",
+      "route": "/student-portal/electives",
+      "component": "AcademicPortal",
+      "componentFile": "src/pages/portals/AcademicPortal.jsx",
+      "source": "src/components/portals/portalNavigation.js",
+      "permission": null,
+      "roles": [
+        "student"
+      ],
+      "guard": "PortalRoute + existing useScreenAccess screen mapping; no invented blanket permission",
+      "scope": "assigned-college",
+      "dependencies": [],
+      "icon": "FiLayers",
+      "uiPattern": "Workspace",
+      "kind": "configured-screen",
+      "title": "My Electives"
+    },
+    {
+      "moduleId": "student_portal",
+      "moduleName": "Student Portal",
       "route": "/student-portal/syllabus",
       "component": "AcademicPortal",
       "componentFile": "src/pages/portals/AcademicPortal.jsx",
@@ -4212,7 +5496,7 @@
       "guard": "PortalRoute + existing useScreenAccess screen mapping; no invented blanket permission",
       "scope": "assigned-college",
       "dependencies": [],
-      "icon": "FiFileText",
+      "icon": "FiBarChart2",
       "uiPattern": "Workspace",
       "kind": "configured-screen",
       "title": "Grades & Reports"
@@ -4250,7 +5534,7 @@
       "guard": "PortalRoute + existing useScreenAccess screen mapping; no invented blanket permission",
       "scope": "assigned-college",
       "dependencies": [],
-      "icon": "FiGrid",
+      "icon": "FiMonitor",
       "uiPattern": "Workspace",
       "kind": "configured-screen",
       "title": "Training & Resources"
@@ -4440,7 +5724,7 @@
       "guard": "PortalRoute + existing personal-workspace rules",
       "scope": "assigned-college",
       "dependencies": [],
-      "icon": "FiCheckCircle",
+      "icon": "FiClipboard",
       "uiPattern": "Workspace",
       "kind": "configured-screen",
       "title": "My Tasks"
@@ -4462,7 +5746,7 @@
       "icon": "FiBell",
       "uiPattern": "Workspace",
       "kind": "configured-screen",
-      "title": "Announcements"
+      "title": "Notices"
     },
     {
       "moduleId": "staff_portal",
@@ -4481,7 +5765,7 @@
       "icon": "FiUsers",
       "uiPattern": "Workspace",
       "kind": "configured-screen",
-      "title": "Campus Calendar"
+      "title": "Meetings and Events"
     },
     {
       "moduleId": "staff_portal",
@@ -4497,390 +5781,10 @@
       "guard": "PortalRoute + existing personal-workspace rules",
       "scope": "assigned-college",
       "dependencies": [],
-      "icon": "FiFileText",
+      "icon": "FiFolder",
       "uiPattern": "Workspace",
       "kind": "configured-screen",
-      "title": "Documents"
-    },
-    {
-      "moduleId": "staff_portal",
-      "moduleName": "Staff Portal",
-      "route": "/staff-portal/student-accounts",
-      "component": "StaffPortal",
-      "componentFile": "src/pages/staff-portal/StaffPortal.jsx",
-      "source": "src/pages/staff-portal/StaffPortalLayout.jsx",
-      "permission": null,
-      "roles": [
-        "staff"
-      ],
-      "guard": "PortalRoute + existing personal-workspace rules",
-      "scope": "assigned-college",
-      "dependencies": [],
-      "icon": "FiUsers",
-      "uiPattern": "Workspace",
-      "kind": "configured-screen",
-      "title": "Student Accounts"
-    },
-    {
-      "moduleId": "staff_portal",
-      "moduleName": "Staff Portal",
-      "route": "/staff-portal/staff-accounts",
-      "component": "StaffPortal",
-      "componentFile": "src/pages/staff-portal/StaffPortal.jsx",
-      "source": "src/pages/staff-portal/StaffPortalLayout.jsx",
-      "permission": null,
-      "roles": [
-        "staff"
-      ],
-      "guard": "PortalRoute + existing personal-workspace rules",
-      "scope": "assigned-college",
-      "dependencies": [],
-      "icon": "FiUsers",
-      "uiPattern": "Workspace",
-      "kind": "configured-screen",
-      "title": "Staff Accounts"
-    },
-    {
-      "moduleId": "staff_portal",
-      "moduleName": "Staff Portal",
-      "route": "/staff-portal/student-ledger",
-      "component": "StaffPortal",
-      "componentFile": "src/pages/staff-portal/StaffPortal.jsx",
-      "source": "src/pages/staff-portal/StaffPortalLayout.jsx",
-      "permission": null,
-      "roles": [
-        "staff"
-      ],
-      "guard": "PortalRoute + existing personal-workspace rules",
-      "scope": "assigned-college",
-      "dependencies": [],
-      "icon": "FiBookOpen",
-      "uiPattern": "Workspace",
-      "kind": "configured-screen",
-      "title": "Student Ledger"
-    },
-    {
-      "moduleId": "staff_portal",
-      "moduleName": "Staff Portal",
-      "route": "/staff-portal/fee-structures",
-      "component": "StaffPortal",
-      "componentFile": "src/pages/staff-portal/StaffPortal.jsx",
-      "source": "src/pages/staff-portal/StaffPortalLayout.jsx",
-      "permission": null,
-      "roles": [
-        "staff"
-      ],
-      "guard": "PortalRoute + existing personal-workspace rules",
-      "scope": "assigned-college",
-      "dependencies": [],
-      "icon": "FiLayers",
-      "uiPattern": "Workspace",
-      "kind": "configured-screen",
-      "title": "Fee Structures"
-    },
-    {
-      "moduleId": "staff_portal",
-      "moduleName": "Staff Portal",
-      "route": "/staff-portal/scholarships",
-      "component": "StaffPortal",
-      "componentFile": "src/pages/staff-portal/StaffPortal.jsx",
-      "source": "src/pages/staff-portal/StaffPortalLayout.jsx",
-      "permission": null,
-      "roles": [
-        "staff"
-      ],
-      "guard": "PortalRoute + existing personal-workspace rules",
-      "scope": "assigned-college",
-      "dependencies": [],
-      "icon": "FiAward",
-      "uiPattern": "Workspace",
-      "kind": "configured-screen",
-      "title": "Scholarships & Concessions"
-    },
-    {
-      "moduleId": "staff_portal",
-      "moduleName": "Staff Portal",
-      "route": "/staff-portal/expenses",
-      "component": "StaffPortal",
-      "componentFile": "src/pages/staff-portal/StaffPortal.jsx",
-      "source": "src/pages/staff-portal/StaffPortalLayout.jsx",
-      "permission": null,
-      "roles": [
-        "staff"
-      ],
-      "guard": "PortalRoute + existing personal-workspace rules",
-      "scope": "assigned-college",
-      "dependencies": [],
-      "icon": "FiCreditCard",
-      "uiPattern": "Workspace",
-      "kind": "configured-screen",
-      "title": "Expenses & Payables"
-    },
-    {
-      "moduleId": "staff_portal",
-      "moduleName": "Staff Portal",
-      "route": "/staff-portal/payroll",
-      "component": "StaffPortal",
-      "componentFile": "src/pages/staff-portal/StaffPortal.jsx",
-      "source": "src/pages/staff-portal/StaffPortalLayout.jsx",
-      "permission": null,
-      "roles": [
-        "staff"
-      ],
-      "guard": "PortalRoute + existing personal-workspace rules",
-      "scope": "assigned-college",
-      "dependencies": [],
-      "icon": "FiDollarSign",
-      "uiPattern": "Workspace",
-      "kind": "configured-screen",
-      "title": "Payroll Register"
-    },
-    {
-      "moduleId": "staff_portal",
-      "moduleName": "Staff Portal",
-      "route": "/staff-portal/budgets",
-      "component": "StaffPortal",
-      "componentFile": "src/pages/staff-portal/StaffPortal.jsx",
-      "source": "src/pages/staff-portal/StaffPortalLayout.jsx",
-      "permission": null,
-      "roles": [
-        "staff"
-      ],
-      "guard": "PortalRoute + existing personal-workspace rules",
-      "scope": "assigned-college",
-      "dependencies": [],
-      "icon": "FiDollarSign",
-      "uiPattern": "Workspace",
-      "kind": "configured-screen",
-      "title": "Budgets & Funds"
-    },
-    {
-      "moduleId": "staff_portal",
-      "moduleName": "Staff Portal",
-      "route": "/staff-portal/funds-grants",
-      "component": "StaffPortal",
-      "componentFile": "src/pages/staff-portal/StaffPortal.jsx",
-      "source": "src/pages/staff-portal/StaffPortalLayout.jsx",
-      "permission": null,
-      "roles": [
-        "staff"
-      ],
-      "guard": "PortalRoute + existing personal-workspace rules",
-      "scope": "assigned-college",
-      "dependencies": [],
-      "icon": "FiDollarSign",
-      "uiPattern": "Workspace",
-      "kind": "configured-screen",
-      "title": "Grants & Project Funds"
-    },
-    {
-      "moduleId": "staff_portal",
-      "moduleName": "Staff Portal",
-      "route": "/staff-portal/cashbook",
-      "component": "StaffPortal",
-      "componentFile": "src/pages/staff-portal/StaffPortal.jsx",
-      "source": "src/pages/staff-portal/StaffPortalLayout.jsx",
-      "permission": null,
-      "roles": [
-        "staff"
-      ],
-      "guard": "PortalRoute + existing personal-workspace rules",
-      "scope": "assigned-college",
-      "dependencies": [],
-      "icon": "FiBookOpen",
-      "uiPattern": "Workspace",
-      "kind": "configured-screen",
-      "title": "Cash Book & Deposits"
-    },
-    {
-      "moduleId": "staff_portal",
-      "moduleName": "Staff Portal",
-      "route": "/staff-portal/reconciliation",
-      "component": "StaffPortal",
-      "componentFile": "src/pages/staff-portal/StaffPortal.jsx",
-      "source": "src/pages/staff-portal/StaffPortalLayout.jsx",
-      "permission": null,
-      "roles": [
-        "staff"
-      ],
-      "guard": "PortalRoute + existing personal-workspace rules",
-      "scope": "assigned-college",
-      "dependencies": [],
-      "icon": "FiRefreshCw",
-      "uiPattern": "Workspace",
-      "kind": "configured-screen",
-      "title": "Bank Reconciliation"
-    },
-    {
-      "moduleId": "staff_portal",
-      "moduleName": "Staff Portal",
-      "route": "/staff-portal/tax-compliance",
-      "component": "StaffPortal",
-      "componentFile": "src/pages/staff-portal/StaffPortal.jsx",
-      "source": "src/pages/staff-portal/StaffPortalLayout.jsx",
-      "permission": null,
-      "roles": [
-        "staff"
-      ],
-      "guard": "PortalRoute + existing personal-workspace rules",
-      "scope": "assigned-college",
-      "dependencies": [],
-      "icon": "FiShield",
-      "uiPattern": "Workspace",
-      "kind": "configured-screen",
-      "title": "Tax & Compliance"
-    },
-    {
-      "moduleId": "staff_portal",
-      "moduleName": "Staff Portal",
-      "route": "/staff-portal/financial-statements",
-      "component": "StaffPortal",
-      "componentFile": "src/pages/staff-portal/StaffPortal.jsx",
-      "source": "src/pages/staff-portal/StaffPortalLayout.jsx",
-      "permission": null,
-      "roles": [
-        "staff"
-      ],
-      "guard": "PortalRoute + existing personal-workspace rules",
-      "scope": "assigned-college",
-      "dependencies": [],
-      "icon": "FiPieChart",
-      "uiPattern": "Workspace",
-      "kind": "configured-screen",
-      "title": "Financial Statements"
-    },
-    {
-      "moduleId": "staff_portal",
-      "moduleName": "Staff Portal",
-      "route": "/staff-portal/vendors",
-      "component": "StaffPortal",
-      "componentFile": "src/pages/staff-portal/StaffPortal.jsx",
-      "source": "src/pages/staff-portal/StaffPortalLayout.jsx",
-      "permission": null,
-      "roles": [
-        "staff"
-      ],
-      "guard": "PortalRoute + existing personal-workspace rules",
-      "scope": "assigned-college",
-      "dependencies": [],
-      "icon": "FiBriefcase",
-      "uiPattern": "Workspace",
-      "kind": "configured-screen",
-      "title": "Vendor Register"
-    },
-    {
-      "moduleId": "staff_portal",
-      "moduleName": "Staff Portal",
-      "route": "/staff-portal/staff-claims",
-      "component": "StaffPortal",
-      "componentFile": "src/pages/staff-portal/StaffPortal.jsx",
-      "source": "src/pages/staff-portal/StaffPortalLayout.jsx",
-      "permission": null,
-      "roles": [
-        "staff"
-      ],
-      "guard": "PortalRoute + existing personal-workspace rules",
-      "scope": "assigned-college",
-      "dependencies": [],
-      "icon": "FiCreditCard",
-      "uiPattern": "Workspace",
-      "kind": "configured-screen",
-      "title": "Staff Claims & Advances"
-    },
-    {
-      "moduleId": "staff_portal",
-      "moduleName": "Staff Portal",
-      "route": "/staff-portal/general-ledger",
-      "component": "StaffPortal",
-      "componentFile": "src/pages/staff-portal/StaffPortal.jsx",
-      "source": "src/pages/staff-portal/StaffPortalLayout.jsx",
-      "permission": null,
-      "roles": [
-        "staff"
-      ],
-      "guard": "PortalRoute + existing personal-workspace rules",
-      "scope": "assigned-college",
-      "dependencies": [],
-      "icon": "FiBookOpen",
-      "uiPattern": "Workspace",
-      "kind": "configured-screen",
-      "title": "General Ledger"
-    },
-    {
-      "moduleId": "staff_portal",
-      "moduleName": "Staff Portal",
-      "route": "/staff-portal/tax-compliance",
-      "component": "StaffPortal",
-      "componentFile": "src/pages/staff-portal/StaffPortal.jsx",
-      "source": "src/pages/staff-portal/StaffPortalLayout.jsx",
-      "permission": null,
-      "roles": [
-        "staff"
-      ],
-      "guard": "PortalRoute + existing personal-workspace rules",
-      "scope": "assigned-college",
-      "dependencies": [],
-      "icon": "FiShield",
-      "uiPattern": "Workspace",
-      "kind": "configured-screen",
-      "title": "Tax & Compliance"
-    },
-    {
-      "moduleId": "staff_portal",
-      "moduleName": "Staff Portal",
-      "route": "/staff-portal/asset-register",
-      "component": "StaffPortal",
-      "componentFile": "src/pages/staff-portal/StaffPortal.jsx",
-      "source": "src/pages/staff-portal/StaffPortalLayout.jsx",
-      "permission": null,
-      "roles": [
-        "staff"
-      ],
-      "guard": "PortalRoute + existing personal-workspace rules",
-      "scope": "assigned-college",
-      "dependencies": [],
-      "icon": "FiPackage",
-      "uiPattern": "Workspace",
-      "kind": "configured-screen",
-      "title": "Fixed Asset Register"
-    },
-    {
-      "moduleId": "staff_portal",
-      "moduleName": "Staff Portal",
-      "route": "/staff-portal/fee-reports",
-      "component": "StaffPortal",
-      "componentFile": "src/pages/staff-portal/StaffPortal.jsx",
-      "source": "src/pages/staff-portal/StaffPortalLayout.jsx",
-      "permission": null,
-      "roles": [
-        "staff"
-      ],
-      "guard": "PortalRoute + existing personal-workspace rules",
-      "scope": "assigned-college",
-      "dependencies": [],
-      "icon": "FiPieChart",
-      "uiPattern": "Workspace",
-      "kind": "configured-screen",
-      "title": "Reports & Audit"
-    },
-    {
-      "moduleId": "staff_portal",
-      "moduleName": "Staff Portal",
-      "route": "/staff-portal/attendance-leave",
-      "component": "StaffPortal",
-      "componentFile": "src/pages/staff-portal/StaffPortal.jsx",
-      "source": "src/pages/staff-portal/StaffPortalLayout.jsx",
-      "permission": null,
-      "roles": [
-        "staff"
-      ],
-      "guard": "PortalRoute + existing personal-workspace rules",
-      "scope": "assigned-college",
-      "dependencies": [],
-      "icon": "FiCalendar",
-      "uiPattern": "Workspace",
-      "kind": "configured-screen",
-      "title": "Attendance & Leave"
+      "title": "My Documents"
     },
     {
       "moduleId": "staff_portal",

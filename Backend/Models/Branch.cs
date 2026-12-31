@@ -2,6 +2,8 @@
 {
     public class Branch
     {
+        // Campus-aware queries supply this optional value separately from the base academic tables.
+        [System.ComponentModel.DataAnnotations.Schema.NotMapped]
         public long? CampusId { get; set; }
         public long BranchId { get; set; }
 

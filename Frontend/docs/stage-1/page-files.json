@@ -50,6 +50,11 @@
     "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
   },
   {
+    "file": "src/pages/AdminDashboardMock.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
     "file": "src/pages/attendance/Attendance.jsx",
     "referencedByInventory": true,
     "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
@@ -85,6 +90,866 @@
     "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
   },
   {
+    "file": "src/pages/canteen/app/providers/AppProviders.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/app/providers/AuthProvider.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/app/providers/CanteenProvider.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/app/providers/CanteenProviders.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/app/providers/CategoryProvider.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/app/providers/NotificationProvider.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/app/providers/ThemeProvider.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/app/providers/ToastProvider.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/CanteenAdminScreen.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/components/common/AssignedOutletGuard.jsx",
+    "referencedByInventory": true,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/components/common/Breadcrumb.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/components/common/Button.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/components/common/CanteenNavbarOutletPill.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/components/common/Card.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/components/common/ConfirmationModal.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/components/common/DynamicQrCode.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/components/common/EmptyState.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/components/common/FilterDropdown.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/components/common/NotFoundPage.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/components/common/NotificationDropdown.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/components/common/PageHeader.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/components/common/Pagination.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/components/common/SafeImage.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/components/common/SearchInput.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/components/common/StaffAssignmentsInfo.jsx",
+    "referencedByInventory": true,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/components/common/StatCard.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/components/common/StatusBadge.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/components/common/Toast.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/components/common/WalletBalanceBadge.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/components/forms/FormInput.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/components/forms/FormSelect.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/components/forms/FormTextarea.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/components/forms/TimeInput.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/components/forms/WorkingDaysSelector.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/components/layout/AppLayout.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/components/layout/Header.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/components/layout/Sidebar.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/components/modals/Modal.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/components/tables/DataTable.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/categories/components/CategoryFilters.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/categories/components/CategoryForm.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/categories/components/CategorySummaryCards.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/categories/components/CategoryTable.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/categories/pages/AddCategoryPage.jsx",
+    "referencedByInventory": true,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/categories/pages/CategoryDetailsPage.jsx",
+    "referencedByInventory": true,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/categories/pages/CategoryListPage.jsx",
+    "referencedByInventory": true,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/categories/pages/EditCategoryPage.jsx",
+    "referencedByInventory": true,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/dashboard/components/CanteenStaffCards.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/dashboard/components/DashboardKPICards.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/dashboard/components/KitchenRequestsCard.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/dashboard/components/LiveOrderQueue.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/dashboard/components/OutletSalesCard.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/dashboard/components/SalesAnalyticsChart.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/dashboard/components/StockAlertsCard.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/dashboard/components/TopSellingItems.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/dashboard/pages/DashboardPage.jsx",
+    "referencedByInventory": true,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/feedback/components/FeedbackDetailsModal.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/feedback/components/FeedbackFilters.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/feedback/components/FeedbackTable.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/feedback/pages/FeedbackPage.jsx",
+    "referencedByInventory": true,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/inventory/components/ApproveKitchenRequestModal.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/inventory/components/EditKitchenRequestModal.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/inventory/components/IngredientMultiSelectDropdown.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/inventory/components/InventoryItemModal.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/inventory/components/KitchenRequestsTable.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/inventory/components/PurchaseOrderModal.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/inventory/components/PurchaseOrdersTable.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/inventory/components/ReceivePurchaseOrderModal.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/inventory/components/RejectKitchenRequestModal.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/inventory/components/RequestStockModal.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/inventory/components/SearchableSelect.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/inventory/components/StockLedgerTable.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/inventory/components/StockMovementModal.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/inventory/components/StockRequestsTable.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/inventory/components/StockTable.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/inventory/components/SupplierModal.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/inventory/components/SuppliersTable.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/inventory/pages/InventoryPage.jsx",
+    "referencedByInventory": true,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/menu/components/MenuFilters.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/menu/components/MenuItemDetailsModal.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/menu/components/MenuModal.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/menu/components/MenuTable.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/menu/pages/MenuListPage.jsx",
+    "referencedByInventory": true,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/orders/components/CancelOrderModal.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/orders/components/CartDrawer.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/orders/components/OrderDetailsModal.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/orders/components/OrderFilters.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/orders/components/OrderReceiptModal.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/orders/components/OrdersA4SheetModal.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/orders/components/OrderTable.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/orders/components/PlaceOrderCatalog.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/orders/components/ProductCard.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/orders/pages/OrderListPage.jsx",
+    "referencedByInventory": true,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/outlets/components/CanteenFilters.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/outlets/components/CanteenForm.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/outlets/components/CanteenStaffCard.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/outlets/components/CanteenSummaryCards.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/outlets/components/CanteenTable.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/outlets/pages/AddCanteenPage.jsx",
+    "referencedByInventory": true,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/outlets/pages/CanteenDetailsPage.jsx",
+    "referencedByInventory": true,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/outlets/pages/CanteenListPage.jsx",
+    "referencedByInventory": true,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/outlets/pages/EditCanteenPage.jsx",
+    "referencedByInventory": true,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/reports/components/ReportFilters.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/reports/components/ReportPrintPreviewModal.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/reports/components/ReportSummaryHeader.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/reports/pages/ReportsPage.jsx",
+    "referencedByInventory": true,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/settings/components/OrderRulesTab.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/settings/components/PaymentSettingsTab.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/settings/pages/SettingsPage.jsx",
+    "referencedByInventory": true,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/slots/components/AdjustCapacityModal.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/slots/components/SlotFilters.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/slots/components/SlotModal.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/slots/components/SlotTable.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/slots/pages/SlotListPage.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/admin/wallets/pages/WalletManagementPage.jsx",
+    "referencedByInventory": true,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/canteen-staff/components/ConfirmReceiptModal.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/canteen-staff/components/LogKitchenUsageModal.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/canteen-staff/components/SearchableIngredientSelect.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/canteen-staff/components/StaffOrderDetailsModal.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/canteen-staff/components/StaffOrderHistoryTable.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/canteen-staff/components/StaffOrderNotificationCard.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/canteen-staff/components/StaffOrderStatusModal.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/canteen-staff/components/StaffOrderTable.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/canteen-staff/components/StaffRequestStockModal.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/canteen-staff/components/StaffVerifyPickupModal.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/canteen-staff/layouts/StaffHeader.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/canteen-staff/layouts/StaffLayout.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/canteen-staff/layouts/StaffSidebar.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/canteen-staff/pages/KitchenDisplayPage.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/canteen-staff/pages/StaffAttendancePage.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/canteen-staff/pages/StaffDashboardPage.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/canteen-staff/pages/StaffExpiryTrackingPage.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/canteen-staff/pages/StaffHolidaysPage.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/canteen-staff/pages/StaffInventoryPage.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/canteen-staff/pages/StaffLeavePage.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/canteen-staff/pages/StaffOrderBoardPage.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/canteen-staff/pages/StaffProfilePage.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/canteen-staff/pages/StaffReimbursementPage.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/canteen-staff/pages/StaffSettingsPage.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/canteen-staff/pages/StaffStockAlertsPage.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/canteen-staff/pages/StaffStockDetailsPage.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/canteen-staff/pages/StaffStockRequestHistoryPage.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/canteen-staff/pages/StaffStockRequestsPage.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/canteen-staff/pages/VerifyPickupPage.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/cashier/components/CashierReportFilters.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/cashier/layouts/CashierLayout.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/cashier/pages/CashierDashboardPage.jsx",
+    "referencedByInventory": true,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/cashier/pages/CashierReportsPage.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/customer/cart/components/CartDrawer.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/customer/cart/context/CartContext.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/customer/cart/pages/CartPage.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/customer/checkout/pages/CheckoutPage.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/customer/dashboard/pages/CustomerDashboardPage.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/customer/feedback/components/FoodRatingModal.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/customer/feedback/pages/RateAndPrivacyPage.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/customer/item-details/pages/ItemDetailsPage.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/customer/layout/components/CustomerFooter.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/customer/layout/components/CustomerHeader.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/customer/layout/components/CustomerLayout.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/customer/layout/components/CustomerNavbar.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/customer/layout/components/CustomerSidebar.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/customer/menu/components/FoodItemCard.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/customer/menu/pages/CustomerMenuPage.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/customer/order-history/pages/OrderHistoryPage.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/customer/orders/components/FloatingOrderBubble.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/customer/orders/pages/MyOrdersPage.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/customer/payment/pages/PaymentPage.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/modules/customer/wallet/pages/CustomerWalletPage.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/portals/AdminCanteenRoutes.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/portals/CashierPortalRoutes.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/portals/CustomerCanteenRoutes.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/canteen/portals/StaffPortalRoutes.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
     "file": "src/pages/courseManagement/Course.jsx",
     "referencedByInventory": false,
     "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
@@ -97,6 +962,21 @@
   {
     "file": "src/pages/elective-management/ElectiveManagement.jsx",
     "referencedByInventory": true,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/elective-management/ProposalDraft.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/elective-management/ProposalWorkspace.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/elective-management/StudentPreferences.jsx",
+    "referencedByInventory": false,
     "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
   },
   {
@@ -190,12 +1070,32 @@
     "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
   },
   {
+    "file": "src/pages/fees/ManagementQuotaDashboard.jsx",
+    "referencedByInventory": true,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
     "file": "src/pages/inventory/InventoryManagement.jsx",
     "referencedByInventory": false,
     "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
   },
   {
+    "file": "src/pages/LandingProductSections.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/LandingShowcase.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
     "file": "src/pages/librarian/LibrarianDailyAttendance.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/librarian/LibrarianPayslips.jsx",
     "referencedByInventory": false,
     "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
   },
@@ -225,6 +1125,11 @@
     "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
   },
   {
+    "file": "src/pages/placement/PlacementCoordinatorPortal.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
     "file": "src/pages/platform/AccountsBilling.jsx",
     "referencedByInventory": true,
     "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
@@ -235,7 +1140,27 @@
     "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
   },
   {
+    "file": "src/pages/platform/MaximumUsersField.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/platform/PlanNameField.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
     "file": "src/pages/platform/PlatformDashboard.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/platform/SubscriptionDates.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/platform/SubscriptionPriceField.jsx",
     "referencedByInventory": false,
     "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
   },
@@ -316,6 +1241,11 @@
   },
   {
     "file": "src/pages/portals/StudentDashboard.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/portals/StudentElectives.jsx",
     "referencedByInventory": false,
     "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
   },
@@ -410,6 +1340,11 @@
     "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
   },
   {
+    "file": "src/pages/PublicLandingPage.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
     "file": "src/pages/section-management/AutoAllocateModal.jsx",
     "referencedByInventory": false,
     "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
@@ -500,7 +1435,87 @@
     "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
   },
   {
+    "file": "src/pages/staff-portal/AccountantPayroll.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/staff-portal/AccountantReport.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/staff-portal/AccountantSalaryStructures.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
     "file": "src/pages/staff-portal/AccountantWorkspace.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/staff-portal/AccountingPanel.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/staff-portal/ExaminationDashboard.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/staff-portal/ExaminationDedicatedScreens.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/staff-portal/ExaminationOperationsView.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/staff-portal/ExaminationScheduleScreens.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/staff-portal/ExaminationWorkspace.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/staff-portal/FinanceWorkflows.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/staff-portal/HodElectives.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/staff-portal/HodElectiveSubjectDialog.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/staff-portal/HodTeachingModules.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/staff-portal/HodTeachingScreen.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/staff-portal/HodWorkspace.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/staff-portal/InventoryPayablesPanel.jsx",
     "referencedByInventory": false,
     "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
   },
@@ -516,6 +1531,21 @@
   },
   {
     "file": "src/pages/staff-portal/LabAssistantProfile.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/staff-portal/PaginatedTableRows.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/staff-portal/PlacementCoordinatorPortal.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/staff-portal/PlacementTrainingResources.jsx",
     "referencedByInventory": false,
     "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
   },

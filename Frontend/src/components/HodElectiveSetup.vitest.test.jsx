@@ -34,7 +34,7 @@ async function setup() {
   await screen.findByText('CSE')
   fireEvent.click(screen.getByText('+ Add Group'))
   change(/Academic year/,'2')
-  change(/Branch/,'3')
+  change(/Sub branch/,'3')
   change(/Semester/,'4')
   change('Group name','Professional Elective I')
   change('Preference opens','2099-01-01T10:00')
@@ -81,6 +81,23 @@ test('creates only an elective and sends the saved ID in the HOD draft', async (
     title:'Professional Elective I', departmentId:7, branchIds:[8], options:[{ subjectId:18, facultyId:12, capacity:30, minimumIntake:10 }],
   })))
 })
+test('All sub branches selects every branch with an active matching semester and saves the shared scope', async () => {
+  await setup()
+  fireEvent.change(screen.getByLabelText(/Sub branch/), { target: { value: '__all_sub_branches__' } })
+  expect(screen.getByLabelText(/Sub branch/).value).toBe('__all_sub_branches__')
+  expect(screen.getByLabelText('CSE DS').checked).toBe(true)
+  expect(screen.getByLabelText('CSE-AIML').checked).toBe(false)
+  expect(screen.getByLabelText('CSE-AIML').disabled).toBe(true)
+  fireEvent.click(screen.getByText('Use existing subject'))
+  fireEvent.click(await screen.findByRole('button', { name: '+ Add AI (CS501)' }))
+  change(/Department faculty/,'12')
+  change(/Minimum intake/,'10')
+  change(/Seat capacity/,'30')
+  fireEvent.click(screen.getByText('Save group draft'))
+  await waitFor(() => expect(electiveProposalApi.create).toHaveBeenCalledWith(expect.objectContaining({
+    branchId:3, branchIds:[8], title:'Professional Elective I',
+  })))
+})
 test('retains the form and draft when subject creation is denied', async () => {
   subjectApi.create.mockRejectedValue({status:403})
   await setup()
@@ -124,7 +141,7 @@ test('switches from an unmapped semester to the Admin catalog term and adds its 
   render(<HodElectives departmentId={3} />)
   await screen.findByText('CSE')
   change(/Academic year/,'1')
-  change(/Branch/,'2')
+  change(/Sub branch/,'2')
   change(/Semester/,'7')
   fireEvent.click(screen.getByText('Use existing subject'))
   fireEvent.click(await screen.findByText('2026-27 / CSE / Semester 2'))

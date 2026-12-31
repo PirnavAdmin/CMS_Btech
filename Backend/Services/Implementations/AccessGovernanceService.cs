@@ -93,7 +93,7 @@ public sealed class AccessGovernanceService : IAccessGovernanceService
     {
         NormalizeAndValidateRole(request);
         if (await _repository.RoleNameExistsAsync(request.Name, collegeId: collegeId)) throw new InvalidOperationException("Role name already exists.");
-        if (await _repository.RoleCodeExistsAsync(request.Code)) throw new InvalidOperationException("A role with this code already exists.");
+        if (await _repository.RoleCodeExistsAsync(request.Code, collegeId: collegeId)) throw new InvalidOperationException("A role with this code already exists.");
         var unsupported = permissions.Keys.FirstOrDefault(key => !SupportedModuleKeys.Contains(key));
         if (unsupported != null) throw new ArgumentException($"Unsupported permission module '{unsupported}'.");
         var matrix = CompletePermissionMatrix(permissions);
@@ -127,9 +127,9 @@ public sealed class AccessGovernanceService : IAccessGovernanceService
         NormalizeAndValidateRole(request);
         if (existing.IsSystem && !string.Equals(existing.Code, request.Code, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("System role code cannot be changed.");
-        if (await _repository.RoleNameExistsAsync(request.Name, roleId))
+        if (await _repository.RoleNameExistsAsync(request.Name, roleId, collegeId))
             throw new InvalidOperationException($"Another role with name '{request.Name}' already exists.");
-        if (await _repository.RoleCodeExistsAsync(request.Code, roleId))
+        if (await _repository.RoleCodeExistsAsync(request.Code, roleId, collegeId))
             throw new InvalidOperationException("A role with this code already exists.");
         var unsupported = permissions.Keys.FirstOrDefault(key => !SupportedModuleKeys.Contains(key));
         if (unsupported != null) throw new ArgumentException($"Unsupported permission module '{unsupported}'.");
@@ -201,6 +201,8 @@ public sealed class AccessGovernanceService : IAccessGovernanceService
         await NormalizeAndValidateDesignationAsync(request, collegeId);
         if (await _repository.DesignationCodeExistsAsync(collegeId, request.Code))
             throw new InvalidOperationException("A designation with this code already exists.");
+        if (await _repository.DesignationTitleExistsAsync(collegeId, request.Title))
+            throw new InvalidOperationException($"Another designation with title '{request.Title.Trim()}' already exists.");
         var id = await _repository.CreateDesignationAsync(collegeId, request, ParseRequiredStatus(request.Status), actorUserId);
         _logger.LogInformation("Designation created. DesignationId={DesignationId}, CollegeId={CollegeId}, ActorUserId={ActorUserId}", id, collegeId, actorUserId);
         return await GetDesignationAsync(id, collegeId);
@@ -212,6 +214,8 @@ public sealed class AccessGovernanceService : IAccessGovernanceService
         await NormalizeAndValidateDesignationAsync(request, collegeId);
         if (await _repository.DesignationCodeExistsAsync(collegeId, request.Code, designationId))
             throw new InvalidOperationException("A designation with this code already exists.");
+        if (await _repository.DesignationTitleExistsAsync(collegeId, request.Title, designationId))
+            throw new InvalidOperationException($"Another designation with title '{request.Title.Trim()}' already exists.");
         if (!await _repository.UpdateDesignationAsync(designationId, collegeId, request, ParseRequiredStatus(request.Status), actorUserId))
             throw new KeyNotFoundException("Designation not found.");
         _logger.LogInformation("Designation updated. DesignationId={DesignationId}, CollegeId={CollegeId}, ActorUserId={ActorUserId}", designationId, collegeId, actorUserId);
@@ -410,8 +414,12 @@ public sealed class AccessGovernanceService : IAccessGovernanceService
             return "College-wide";
         }
 
-        if (trimmed.Equals("Self / Assigned Classes", StringComparison.OrdinalIgnoreCase) ||
-            trimmed.Equals("Department-scoped", StringComparison.OrdinalIgnoreCase) ||
+        if (trimmed.Equals("Self / Assigned Classes", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Self / Assigned Classes";
+        }
+
+        if (trimmed.Equals("Department-scoped", StringComparison.OrdinalIgnoreCase) ||
             trimmed.StartsWith("Department:", StringComparison.OrdinalIgnoreCase))
         {
             return "Department-scoped";

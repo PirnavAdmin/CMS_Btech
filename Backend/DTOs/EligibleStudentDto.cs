@@ -24,6 +24,8 @@
 
         public string? AcademicYearName { get; set; }
 
+        public string? Regulation { get; set; }
+
         public long? SectionId { get; set; }
 
         public string? SectionName { get; set; }
