@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { FiCheckCircle, FiClock, FiDownload, FiFileText, FiSearch, FiShield, FiAlertCircle, FiEye } from 'react-icons/fi'
 import Pagination, { DEFAULT_PAGE_SIZE as PAGE_SIZE } from '../../components/common/Pagination.jsx'
 import useStaffPortal from './useStaffPortal.js'
+import { documentCategories } from './staffDocumentsStore.js'
 import './staff-documents.css'
 
 const EMPTY_DOCUMENTS = []
@@ -19,7 +20,6 @@ export default function StaffDocuments() {
   const [page, setPage] = useState(1)
   const pageSize = PAGE_SIZE
   const documents = snapshot?.documents || EMPTY_DOCUMENTS
-  const categories = useMemo(() => [...new Set(documents.map(doc => doc.type || 'Other'))].sort(), [documents])
   const filteredDocuments = useMemo(() => documents.filter(doc => {
     const matchesQuery = `${doc.name} ${doc.fileName} ${doc.type} ${doc.remarks}`.toLowerCase().includes(query.trim().toLowerCase())
     return matchesQuery && (category === 'all' || doc.type === category) && (status === 'all' || doc.status === status)
@@ -77,7 +77,7 @@ export default function StaffDocuments() {
 
         <div className="sd-toolbar">
           <label className="sd-search"><FiSearch aria-hidden="true" /><input type="search" placeholder="Search documents" aria-label="Search documents" value={query} onChange={event => setQuery(event.target.value)} /></label>
-          <label className="sd-filter-label"><span>Category</span><select aria-label="Filter by category" value={category} onChange={event => setCategory(event.target.value)}><option value="all">All categories</option>{categories.map(value => <option value={value} key={value}>{value}</option>)}</select></label>
+          <label className="sd-filter-label"><span>Category</span><select aria-label="Filter by category" value={category} onChange={event => setCategory(event.target.value)}><option value="all">All categories</option>{documentCategories.map(value => <option value={value} key={value}>{value}</option>)}</select></label>
           <label className="sd-filter-label"><span>Status</span><select aria-label="Filter by verification status" value={status} onChange={event => setStatus(event.target.value)}><option value="all">All statuses</option><option>Verified</option><option>Pending</option><option>Rejected</option></select></label>
           {(query || category !== 'all' || status !== 'all') && <button type="button" className="sd-clear-button" onClick={() => { setQuery(''); setCategory('all'); setStatus('all') }}>Clear filters</button>}
         </div>

@@ -1,4 +1,4 @@
-﻿import { accountInvitationFailure, invitationDeliveryMessage } from '../utils/accountInvitationFailure.js'
+import { accountInvitationFailure, invitationDeliveryMessage } from '../utils/accountInvitationFailure.js'
 import { GENERIC_ERROR_MESSAGE, userErrorMessage } from '../utils/userError.js'
 import { collegeRequest } from '../utils/collegeRequest.js'
 import { selectedCollegeId, createCollegeScope, collegeField } from '../utils/collegeScope.js'
@@ -894,7 +894,7 @@ export async function login({ identifier, password, rememberMe = false }) {
     })
   } catch {
     notifyApiUnavailable()
-    throw new AuthRequestError('We’re having trouble signing you in right now. Please try again shortly.')
+    throw new AuthRequestError('We�re having trouble signing you in right now. Please try again shortly.')
   }
   const body = await readBody(response)
   authResponseDiagnostic('login response', response, body)
@@ -904,11 +904,11 @@ export async function login({ identifier, password, rememberMe = false }) {
       ? 'The email, mobile number, or password is incorrect.'
       : response.status === 429
         ? 'Too many sign-in attempts. Please wait a moment and try again.'
-        : 'We couldn’t sign you in right now. Please try again.'
+        : 'We couldn�t sign you in right now. Please try again.'
     throw new AuthRequestError(message, response.status || 400)
   }
   const data = body?.data
-  if (!data?.accessToken || !data?.refreshToken) throw new AuthRequestError('We couldn’t complete sign in. Please try again.')
+  if (!data?.accessToken || !data?.refreshToken) throw new AuthRequestError('We couldn�t complete sign in. Please try again.')
 
   const session = normalizeLoginSession(body)
   const claims = decodeAccessClaims(session.accessToken)
@@ -966,7 +966,7 @@ const profileCompletion = response => [response?.data?.profileCompleted, respons
 export const profileApi = {
   getProfile: async ({ fresh = false } = {}) => {
     const response = await request(API_ENDPOINTS.profile.get, fresh ? { cache: 'no-store' } : {})
-    if (!response?.data) throw new Error('We couldn’t load your profile right now. Please try again.')
+    if (!response?.data) throw new Error('We couldn�t load your profile right now. Please try again.')
     const profile = normalizeProfile(response.data)
     if (profile.profileImagePath) {
       try { const key = studentPhotoCacheKey(); if (key) localStorage.setItem(key, profile.profileImagePath) }
@@ -2324,6 +2324,80 @@ export const studentExaminationApi = {
     return listData(await request(endpoint(`/api/v1/results/student/${id}`)))
   },
 }
+
+
+export const examAttendanceApi = {
+  getSchedules: async () =>
+    listData(
+      await request(
+        endpoint('/api/v1/exam-schedules/views')
+      )
+    ),
+
+  getBySchedule: async (examScheduleId, collegeId) =>
+    normalizeRecord(
+      await request(
+        withQuery(
+          endpoint(`/api/v1/exam-attendance/schedule/${requiredId(examScheduleId, 'Exam Schedule ID')}`),
+          { collegeId }
+        )
+      )
+    ),
+
+  saveBySchedule: async (examScheduleId, payload, collegeId) =>
+    normalizeRecord(
+      await jsonRequest(
+        withQuery(
+          endpoint(`/api/v1/exam-attendance/schedule/${requiredId(examScheduleId, 'Exam Schedule ID')}`),
+          { collegeId }
+        ),
+        'PUT',
+        payload
+      )
+    ),
+};
+
+export const examIncidentsApi = {
+  getAll: async (params = {}) =>
+    listData(
+      await request(
+        withQuery(endpoint('/api/v1/exam-incidents'), params)
+      )
+    ),
+
+  create: async (payload, collegeId) =>
+    normalizeRecord(
+      await jsonRequest(
+        withQuery(endpoint('/api/v1/exam-incidents'), { collegeId }),
+        'POST',
+        payload
+      )
+    ),
+
+  update: async (incidentId, payload, collegeId) =>
+    normalizeRecord(
+      await jsonRequest(
+        withQuery(
+          endpoint(`/api/v1/exam-incidents/${requiredId(incidentId, 'Incident ID')}`),
+          { collegeId }
+        ),
+        'PUT',
+        payload
+      )
+    ),
+
+  delete: async (incidentId, collegeId) =>
+    normalizeRecord(
+      await request(
+        withQuery(
+          endpoint(`/api/v1/exam-incidents/${requiredId(incidentId, 'Incident ID')}`),
+          { collegeId }
+        ),
+        { method: 'DELETE' }
+      )
+    ),
+};
+
 
 // Read-only + read-state portal announcements API. Backend enforces college
 // isolation and role/academic audience targeting from the authenticated user.

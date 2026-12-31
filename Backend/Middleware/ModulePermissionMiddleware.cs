@@ -623,8 +623,7 @@ public sealed class ModulePermissionMiddleware
         if (path.Equals("/api/v1/student-portal/placements", StringComparison.OrdinalIgnoreCase) ||
             IsStudentPlacementApplyPath(path) || IsStudentPlacementActionPath(path) || IsStudentPlacementResourcePath(path))
             return "placement";
-        if (path.Equals("/api/v1/student-portal/examinations", StringComparison.OrdinalIgnoreCase))
-            return "examinations";
+
         if (path.Equals("/api/v1/student-portal/examinations", StringComparison.OrdinalIgnoreCase))
             return "examinations";
         var p = path.ToLowerInvariant();
@@ -681,6 +680,7 @@ public sealed class ModulePermissionMiddleware
         if (parts is ["api","v1","student-portal","elective-preferences",..]) return "subjects";
         var mapped = resource switch
         {
+            "exam-attendance" or "exam-monitoring" or "exam-incidents" => "examinations",
             "canteen-dashboard" or "canteen-dashboards" => "canteen-dashboard",
             "canteen-menu" or "canteen-menus" => "canteen-menu",
             "canteen-orders" or "canteen-order" => "canteen-orders",

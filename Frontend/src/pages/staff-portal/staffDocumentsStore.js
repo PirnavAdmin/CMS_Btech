@@ -1,4 +1,26 @@
-export const documentCategories = ['Employment', 'Payroll', 'Certificates', 'Identity', 'Service records']
+export const documentCategories = [
+  'Identity Documents',
+  'Educational Qualifications',
+  'Employment & Service Records',
+  'Salary & Payroll',
+  'Leave & Medical Documents',
+  'Training & Certifications',
+  'Performance & Appraisal',
+  'Other Documents',
+]
+
+export function normalizeDocumentCategory(value) {
+  const text = String(value || '').trim().toLowerCase()
+  if (!text) return 'Other Documents'
+  if (/identity|aadhaar|aadhar|passport|pan card|voter|birth/.test(text)) return 'Identity Documents'
+  if (/education|educational|qualification|academic|degree|diploma|marksheet|transcript/.test(text)) return 'Educational Qualifications'
+  if (/employment|employ|appointment|joining|service|contract|offer/.test(text)) return 'Employment & Service Records'
+  if (/salary|payroll|payslip|pay slip|pay sheet|bank/.test(text)) return 'Salary & Payroll'
+  if (/leave|medical|health|insurance|hospital/.test(text)) return 'Leave & Medical Documents'
+  if (/training|certif|course|workshop/.test(text)) return 'Training & Certifications'
+  if (/performance|appraisal|review|assessment/.test(text)) return 'Performance & Appraisal'
+  return 'Other Documents'
+}
 export function validateDocument(file) {
   if (!file || file.size === 0) return 'Choose a non-empty file.'
   if (file.size > 5 * 1024 * 1024) return 'File size must be 5 MB or less.'

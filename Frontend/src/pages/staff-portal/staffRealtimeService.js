@@ -14,6 +14,7 @@ import { getAuthStorage, getUserCollegeId, rememberUserDesignation } from '../..
 import { attendanceStatusLabel, localAttendanceDate, normalizeAttendanceRow } from '../../utils/facultyAttendance.js'
 import { calculateDuration, formatTime12, pad } from '../portals/facultySelfAttendanceCalculations.js'
 import { isCheckInDateAllowed } from './staffAttendanceUtils.js'
+import { normalizeDocumentCategory } from './staffDocumentsStore.js'
 
 export const STAFF_SYNC_EVENT = 'cms-staff-portal-sync'
 const STAFF_OPS_PREFIX = 'cms-staff-ops-v2'
@@ -854,7 +855,7 @@ export async function fetchStaffPortalSnapshot({ monthKey = monthKeyOf() } = {})
     ? extractRows(docsRes.value).map(doc => ({
         id: String(doc.facultyDocumentId ?? doc.id),
         name: doc.documentName || doc.originalFileName || doc.fileName || 'Document',
-        type: doc.documentType || 'Other',
+        type: normalizeDocumentCategory(doc.documentType),
         fileName: doc.originalFileName || doc.fileName || '',
         fileUrl: doc.fileUrl ? apiAssetUrl(doc.fileUrl) : doc.filePath ? apiAssetUrl(doc.filePath) : '',
         fileSize: doc.fileSize ? `${(Number(doc.fileSize) / (1024 * 1024)).toFixed(2)} MB` : '—',
