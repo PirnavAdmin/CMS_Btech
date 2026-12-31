@@ -166,6 +166,7 @@ function PlacementContent({ academic, embedded = false, initialTab = 'drives' })
     const driveHasUsage = tab === 'drives' && (row.applicantsCount > 0 || data.eligibility.some(item => String(item.driveId) === String(row.id)))
     if (canEdit && (tab === 'companies' || (tab === 'drives' && !driveHasUsage) || (tab === 'applications' && !finalApplication(row)) || (tab === 'interviews' && row.interviewStatus === 'SCHEDULED'))) options.push(['edit', 'Edit'])
     if (tab === 'drives') {
+      if (canCreate || canEdit || canDelete) options.push(['rules', 'Eligibility rules'])
       options.push(['applications', 'Student applications'])
       if (canCreate) options.push(['papers', 'Company question papers'])
       if (canEdit && driveTransitions[status(row.driveStatus)]?.length) options.push(['status', 'Update status'])
@@ -399,7 +400,7 @@ function PlacementContent({ academic, embedded = false, initialTab = 'drives' })
         onAddCompany={canCreate && dialog.type === 'drive' ? form => setDialog({ mode: 'edit', type: 'company', form: {}, returnTo: { ...dialog, form, localDates: true } }) : undefined}
         onClose={() => setDialog(dialog.returnTo || null)} />}
       {dialog?.mode === 'view' && <PlacementDetails dialog={dialog} data={data} scope={scope} canEdit={canEdit} onEdit={() => openEdit(dialog.type, dialog.row)} onClose={() => setDialog(null)} />}
-      {dialog?.mode === 'rules' && <EligibilityRules drive={dialog.row} data={data} scope={scope} run={run} canCreate={canCreate} canEdit={canEdit} canDelete={canDelete} busy={state.saving} onClose={() => setDialog(null)} />}
+      {dialog?.mode === 'rules' && <EligibilityRules drive={dialog.row} data={data} branches={academic.branches || []} scope={scope} run={run} canCreate={canCreate} canEdit={canEdit} canDelete={canDelete} busy={state.saving} onClose={() => setDialog(null)} />}
       {dialog?.mode === 'evaluate' && <EligibilityReview drive={dialog.row} data={data} scope={scope} run={run} canEdit={canEdit} busy={state.saving} onClose={() => setDialog(null)} />}
       {dialog?.mode === 'action' && <PlacementAction dialog={dialog} data={data} scope={scope} run={run} allowed={dialog.operation === 'delete' ? canDelete : canEdit} busy={state.saving} onClose={() => setDialog(null)} />}
       {dialog?.mode === 'papers' && <DrivePapersDialog drive={dialog.row} canUpload={canCreate} onClose={() => setDialog(null)} />}
@@ -590,7 +591,6 @@ function PlacementEditor({ dialog, data, academic, busy, onSave, onSaveStatus, o
   })
   const field = (name, title, props = {}) => <Field {...props} name={name} title={title} form={form} setForm={setSmartForm} errors={errors} />
   const choice = (name, title, options, props = {}) => <Choice {...props} name={name} title={title} options={options} form={form} setForm={setSmartForm} errors={errors} />
-  const currentDriveStatus = status(old?.registrationStatus || 'REGISTRATION_CLOSED')
   const driveStatusOptions = ['REGISTRATION_CLOSED', 'REGISTRATION_OPEN']
   const applyDriveStatus = async () => {
     setStatusError('')
@@ -631,8 +631,8 @@ function PlacementEditor({ dialog, data, academic, busy, onSave, onSaveStatus, o
     </>}
     {type === 'drive' && <>
       {old && driveStatusOptions.length > 0 && <div className="placement-drive-status placement-full">
-        {choice('registrationStatus', 'Registration Status', driveStatusOptions, { disabled: status(old?.driveStatus) !== 'PUBLISHED' })}
-        <button type="button" disabled={busy || form.registrationStatus === currentDriveStatus} onClick={applyDriveStatus}>Save status</button>
+        {choice('registrationStatus', 'Registration Status', driveStatusOptions)}
+        <button type="button" disabled={busy} onClick={applyDriveStatus}>Save status</button>
         {statusError && <p className="placement-error" role="alert">{statusError}</p>}
       </div>}
       <div className="placement-company-field">{choice('companyId', 'Company *', data.companies.filter(row => row.status !== 'Inactive' || String(row.id) === String(form.companyId)).map(row => ({ value: row.id, label: row.name })), { required: true, searchable: true, hidePlaceholder: true })}
@@ -774,9 +774,9 @@ function PlacementDetails({ dialog, data, scope, canEdit, onEdit, onClose }) {
   </ViewDialog>
 }
 
-const blankRule = { ruleName: '', minCgpa: '', maxActiveBacklogs: '', description: '', status: true }
+const blankRule = { ruleName: '', branchId: '', courseId: '', graduationYear: '', minCgpa: '', maxActiveBacklogs: '', description: '', status: true }
 
-function EligibilityRules({ drive, data, scope, run, canCreate, canEdit, canDelete, busy, onClose }) {
+function EligibilityRules({ drive, data, branches, scope, run, canCreate, canEdit, canDelete, busy, onClose }) {
   const [editing, setEditing] = useState(null)
   const [error, setError] = useState('')
   const [deleting, setDeleting] = useState(null)
@@ -790,7 +790,7 @@ function EligibilityRules({ drive, data, scope, run, canCreate, canEdit, canDele
     if (lock.current || !editing || !(editing.eligibilityRuleId ? canEdit : canCreate)) return
     lock.current = true; setPending(true); setError('')
     try {
-      const body = { ruleName: editing.ruleName.trim(), minCgpa: numeric(editing.minCgpa), maxActiveBacklogs: numeric(editing.maxActiveBacklogs), allowAlreadyPlaced: true, description: editing.description || null, status: Boolean(editing.status) }
+      const body = { ruleName: editing.ruleName.trim(), courseId: numeric(editing.courseId), branchId: numeric(editing.branchId), graduationYear: numeric(editing.graduationYear), minCgpa: numeric(editing.minCgpa), maxActiveBacklogs: numeric(editing.maxActiveBacklogs), allowAlreadyPlaced: true, description: editing.description || null, status: Boolean(editing.status) }
       const path = `placements/drives/${drive.id}/eligibility-rules${editing.eligibilityRuleId ? `/${editing.eligibilityRuleId}` : ''}`
       await run(() => api.call(path, { method: editing.eligibilityRuleId ? 'PUT' : 'POST', query: { collegeId: scope.collegeId }, body }), 'Eligibility rule saved.')
       setEditing(null)
@@ -809,15 +809,17 @@ function EligibilityRules({ drive, data, scope, run, canCreate, canEdit, canDele
   return <ViewDialog title={`Eligibility Rules · ${drive.title}`} icon={FiLayers} maxWidth="820px" className="placement-dialog" showExport={false} busy={busy || pending} onClose={onClose}
     footerContent={<><button disabled={pending || busy} onClick={onClose}>Done</button>{editing && <button className="placement-primary" type="submit" form="placement-rule-form" disabled={pending || busy}>{pending || busy ? 'Saving…' : 'Save Rule'}</button>}</>}>
     {lookupError && <p role="alert" className="placement-error">Eligibility rules could not be loaded. {lookupError.message}</p>}
-    <p className="placement-hint">All rules apply to B.Tech students from every branch. Add a CGPA minimum or backlog maximum only when the drive requires it.</p>
+    <p className="placement-hint">Students must match at least one active rule. Leave branch or graduation batch blank to apply the rule across all branches or batches.</p>
     {deleting ? <div><p>Remove eligibility rule “{deleting.ruleName}”?</p><button disabled={pending || busy} onClick={() => setDeleting(null)}>Keep Rule</button> <button disabled={pending || busy} onClick={remove}>Remove Rule</button></div> : <>
-      <div className="placement-table-scroll"><table className="placement-table placement-rule-table"><thead><tr><th>Rule</th><th>Course / Branch</th><th>Minimum CGPA</th><th>Maximum Backlogs</th><th>Status</th><th>Actions</th></tr></thead><tbody>
-        {rules.map(rule => <tr key={rule.eligibilityRuleId}><td>{rule.ruleName}</td><td>B.Tech · Any branch</td><td>{rule.minCgpa ?? 'No minimum'}</td><td>{rule.maxActiveBacklogs ?? 'No limit'}</td><td>{rule.status ? 'Active' : 'Inactive'}</td><td><div className="placement-row-actions">{canEdit && <button onClick={() => { setError(''); setEditing({ ...blankRule, ...rule, status: Boolean(rule.status) }) }}>Edit</button>}{canDelete && <button onClick={() => setDeleting(rule)}>Remove</button>}</div></td></tr>)}
-        {!rules.length && <tr><td colSpan={6}>No eligibility rules saved.</td></tr>}
+      <div className="placement-table-scroll"><table className="placement-table placement-rule-table"><thead><tr><th>Rule</th><th>Branch</th><th>Graduation Batch</th><th>Minimum CGPA</th><th>Maximum Backlogs</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+        {rules.map(rule => <tr key={rule.eligibilityRuleId}><td>{rule.ruleName}</td><td>{branches.find(item => String(item.branchId || item.id) === String(rule.branchId))?.branchName || branches.find(item => String(item.branchId || item.id) === String(rule.branchId))?.name || 'Any branch'}</td><td>{rule.graduationYear || 'Any batch'}</td><td>{rule.minCgpa ?? 'No minimum'}</td><td>{rule.maxActiveBacklogs ?? 'No limit'}</td><td>{rule.status ? 'Active' : 'Inactive'}</td><td><div className="placement-row-actions">{canEdit && <button onClick={() => { setError(''); setEditing({ ...blankRule, ...rule, branchId: rule.branchId ?? '', courseId: rule.courseId ?? '', graduationYear: rule.graduationYear ?? '', status: Boolean(rule.status) }) }}>Edit</button>}{canDelete && <button onClick={() => setDeleting(rule)}>Remove</button>}</div></td></tr>)}
+        {!rules.length && <tr><td colSpan={7}>No eligibility rules saved.</td></tr>}
       </tbody></table></div>
       {!editing && canCreate && <button onClick={() => { setError(''); setEditing({ ...blankRule }) }}><FiPlus /> Add Rule</button>}
       {editing && <form id="placement-rule-form" className="placement-form" onSubmit={save}><fieldset disabled={busy || pending}>
         {field('ruleName', 'Rule Name *', { required: true, maxLength: 150 })}
+        <label>Branch<select aria-label="Eligibility branch" value={editing.branchId ?? ''} onChange={event => { const branchId = event.target.value; const selected = branches.find(item => String(item.branchId || item.id) === branchId); setEditing(current => ({ ...current, branchId, courseId: selected?.courseId ?? '' })) }}><option value="">Any branch</option>{branches.map(item => <option key={item.branchId || item.id} value={item.branchId || item.id}>{item.branchName || item.name}</option>)}</select></label>
+        {field('graduationYear', 'Graduation Batch / Year', { type: 'number', min: 1900, max: 9999, step: 1, placeholder: 'e.g. 2027' })}
         {field('minCgpa', 'Minimum CGPA', { type: 'number', min: 0, max: 10, step: '.01' })}
         {field('maxActiveBacklogs', 'Maximum Active Backlogs', { type: 'number', min: 0, step: 1 })}
         <label className="placement-checkbox"><input type="checkbox" checked={editing.status} onChange={event => setEditing(current => ({ ...current, status: event.target.checked }))} />Active rule</label>
