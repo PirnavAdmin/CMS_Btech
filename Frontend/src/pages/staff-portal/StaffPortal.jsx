@@ -25,6 +25,7 @@ import PlacementCoordinatorPortal from './PlacementCoordinatorPortal.jsx'
 import { useScreenAccess } from '../../auth/ScreenAccess.jsx'
 import { isPortalPreview } from '../../auth/portalPreview.js'
 import ExaminationWorkspace, { resolveExaminationWorkspace } from './ExaminationWorkspace.jsx'
+import ExaminationInventoryScreen from './ExaminationInventoryScreen.jsx'
 import './examination-operations.css'
 import './hod-workspace.css'
 
@@ -222,7 +223,8 @@ function StaffPortalWorkspace({ screen, search = '' }) {
         routeScreen={normalizedKey}
       />}
       {isLabRole && (currentNav.key === 'dashboard' || labScreens.includes(currentNav.key)) && <LabAssistantOperations key={currentNav.key} screen={currentNav.key} employee={identity} />}
-      {currentNav.key !== 'dashboard' && !isLabRole && !isAccountant && !examinationRoute && !['my-profile', 'my-attendance', 'leave', 'duty-roster', 'tasks', 'notices', 'meetings-events', 'documents'].includes(currentNav.key) && <DesignationWorkspace title={currentNav.label} identity={identity} screen={currentNav.key} />}
+      {currentNav.key === 'examination-inventory' && <ExaminationInventoryScreen identity={identity} />}
+      {currentNav.key !== 'dashboard' && !isLabRole && !isAccountant && !examinationRoute && !['my-profile', 'my-attendance', 'leave', 'duty-roster', 'tasks', 'notices', 'meetings-events', 'documents', 'examination-inventory'].includes(currentNav.key) && <DesignationWorkspace title={currentNav.label} identity={identity} screen={currentNav.key} />}
     </StaffPortalLayout>
   )
 }

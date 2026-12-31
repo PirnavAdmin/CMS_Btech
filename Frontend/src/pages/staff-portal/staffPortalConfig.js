@@ -1,6 +1,6 @@
 import { getAuthStorage, getUserRoleDisplayName } from '../../auth/auth.js'
 import { isPortalPreview } from '../../auth/portalPreview.js'
-import { FiActivity, FiBookOpen, FiCalendar, FiClipboard, FiUserCheck, FiUsers } from 'react-icons/fi'
+import { FiActivity, FiBookOpen, FiCalendar, FiClipboard, FiPackage, FiUserCheck, FiUsers } from 'react-icons/fi'
 import { isLabAssistantIdentity } from '../../auth/labAssistantRole.js'
 import { resolveLocalStaffEmployee } from './staffLocalAttendanceService.js'
 import { STAFF_NAVIGATION, LAB_ASSISTANT_NAVIGATION } from './StaffPortalLayout.jsx'
@@ -168,6 +168,7 @@ export function getStaffPortalNavigation(identity = getStaffEmployeeIdentity(), 
       { key: 'exam-staff-invigilation', label: 'Staff & Invigilation', path: '/staff-portal/exam-staff-invigilation', icon: FiUsers, tone: 'orange', section: 'EXAMINATION WORKSPACES', desc: 'Staff directory, invigilators and duty schedule.' },
       { key: 'exam-day-operations', label: 'Exam Day Operations', path: '/staff-portal/exam-day-operations', icon: FiActivity, tone: 'green', section: 'EXAMINATION WORKSPACES', desc: 'Attendance, monitoring and incident records.' },
       { key: 'exam-evaluation-results', label: 'Evaluation & Results', path: '/staff-portal/exam-evaluation-results', icon: FiUserCheck, tone: 'gold', section: 'EXAMINATION WORKSPACES', desc: 'Marks, results and examination reports.' },
+      { key: 'examination-inventory', label: 'Exam Inventory & Supplies', path: '/staff-portal/examination-inventory', icon: FiPackage, tone: 'teal', section: 'EXAMINATION WORKSPACES', desc: 'Answer booklets, OMR sheets, envelopes, exam equipment and supply requests to Admin.' },
       ...STAFF_NAVIGATION
         .filter(item => ['my-profile', 'my-attendance', 'leave', 'duty-roster', 'tasks', 'notices', 'meetings-events', 'documents'].includes(item.key))
         .map(item => ({ ...item, section: 'STAFF WORKSPACE' })),
@@ -202,7 +203,7 @@ export function getStaffPortalNavigation(identity = getStaffEmployeeIdentity(), 
       || (labStaff && allowed.has('lab_operations') && labOperationKeys.has(item.key))
       || (item.key === 'exam-management' && canViewExamManagement)
       || (item.key === 'placement-coordinator' && canViewPlacement)
-      || (examinationHead && ['my-profile', 'my-attendance', 'leave', 'duty-roster', 'tasks', 'notices', 'meetings-events', 'documents'].includes(item.key))
+      || (examinationHead && ['my-profile', 'my-attendance', 'leave', 'duty-roster', 'tasks', 'notices', 'meetings-events', 'documents', 'examination-inventory'].includes(item.key))
       || (examinationHead && item.key.startsWith('exam-')))
   }
   if (isAccountantStaff(identity)) {
