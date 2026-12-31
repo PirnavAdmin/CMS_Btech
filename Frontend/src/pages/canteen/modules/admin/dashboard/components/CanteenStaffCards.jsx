@@ -4,7 +4,7 @@ import { CalendarDays, ChevronRight } from 'lucide-react';
 import apiClient from '@/api/apiClient.js';
 import apiEndpoints from '@/api/apiEndpoints.js';
 import { attendanceService } from '@/api/attendanceService.js';
-import { useAcademicContext } from '@/context/AcademicContext.jsx';
+import { useOptionalAcademic } from '@/context/AcademicContext.jsx';
 import { getAuthUser } from '@/modules/auth/authStorage.js';
 import '@/modules/admin/AdminDashboard/DashboardPage.css';
 
@@ -16,7 +16,7 @@ const parseNum = (v) => {
 
 export const CanteenStaffCards = ({ basePath = '/admin-dashboard/canteen' }) => {
   const navigate = useNavigate();
-  const academicContext = useAcademicContext?.() || {};
+  const academicContext = useOptionalAcademic() || {};
   const effectiveAcademicYearId = academicContext.selectedAcademicYearId ?? 9;
   const effectiveBoardId = academicContext.selectedBoardId ?? 1;
   const authUser = useMemo(() => (typeof getAuthUser === 'function' ? getAuthUser() || {} : {}), []);

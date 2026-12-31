@@ -8,7 +8,7 @@ import notificationHubService from '../../../../services/notificationHubService.
 
 const NotificationContext = createContext(null);
 
-export const NotificationProvider = ({ children }) => {
+export const NotificationProvider = ({ children, enabled = true }) => {
   const { isAuthenticated, user } = useAuth();
   const roleStr = String(user?.role || '').toUpperCase();
   const roleCodeStr = String(user?.roleCode || '').toUpperCase();
@@ -42,7 +42,7 @@ export const NotificationProvider = ({ children }) => {
   const [soundEnabled, setSoundEnabled] = useState(soundService.isSoundEnabled());
 
   const fetchNotifications = useCallback(async (params = { page: 1, pageSize: 20 }) => {
-    if (!isAuthenticated) return;
+    if (!enabled || !isAuthenticated) return;
     try {
       setLoading(true);
       const data = await notificationService.getNotifications(params);
@@ -58,10 +58,10 @@ export const NotificationProvider = ({ children }) => {
     } finally {
       setLoading(false);
     }
-  }, [isAuthenticated]);
+  }, [enabled, isAuthenticated]);
 
   const fetchUnreadCounts = useCallback(async () => {
-    if (!isAuthenticated) return;
+    if (!enabled || !isAuthenticated) return;
     try {
       const counts = await notificationService.getUnreadCounts();
       if (counts) {
@@ -70,7 +70,7 @@ export const NotificationProvider = ({ children }) => {
     } catch {
       // ignore fallback error
     }
-  }, [isAuthenticated]);
+  }, [enabled, isAuthenticated]);
 
   const markAsRead = useCallback(async (id) => {
     try {

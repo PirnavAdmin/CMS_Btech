@@ -9,7 +9,9 @@ import { isPortalPreview } from '../../auth/portalPreview.js'
 export const workflows = {
   'asset-register': ['Asset','Depreciation','Disposal'],
   'tax-compliance': ['Tax','Transaction','Deadline'],
-  reconciliation: ['Bank','Deposit','Statement','Match','Unmatch','Reverse'],
+  // Keep the three everyday steps visible. Corrections remain outside the main
+  // flow; deposits and reversals belong to the cash book.
+  reconciliation: ['Bank','Statement','Match'],
   cashbook: ['Bank','Deposit'],
   expenses: ['Expense','Payment'],
   'staff-claims': ['Claim','Payment'],
@@ -20,7 +22,7 @@ export const workflows = {
 const fields = {
   Asset: ['category','location','department','custodian','amount','reference','life','residual'],
   Depreciation: ['parent','period','debit','credit'], Disposal: ['parent','reference'],
-  Tax: ['category','reference','rate','end'], Transaction: ['parent','amount','reference'], Deadline: ['parent','reference'],
+  Tax: ['category','reference','rate','end'], Transaction: ['parent','amount','reference'], Deadline: ['parent','period','reference'],
   Bank: ['link'], Deposit: ['parent','credit','period','amount'], Statement: ['parent','amount','category'],
   Unmatch: ['parent','reference'], Match: ['parent','link'], Reverse: ['parent','period'],
   Expense: ['link','amount'], Claim: ['link','amount'], Payment: ['parent','amount','period','debit','credit','category'],
@@ -36,6 +38,15 @@ const labels = { code:'Code / unique reference',description:'Name or description
   category:'Category',reference:'Supporting reference',parent:'Approved source',period:'Open fiscal period',
   debit:'Debit account',credit:'Credit account',life:'Useful life in equal periods',residual:'Residual value',amount:'Amount',
   rate:'Configured rate (%)',location:'Location',department:'Department',custodian:'Custodian' }
+const workflowTableFields = {
+  Asset:['code','description','category','amount','location'],
+  Depreciation:['code','parent','period','debit','credit'], Disposal:['code','parent','reference'],
+  Tax:['code','category','rate','date','end'], Transaction:['code','parent','date','amount','reference'], Deadline:['code','parent','period','date','reference'],
+  Bank:['code','link'], Deposit:['code','parent','period','amount'], Statement:['code','parent','date','category','amount'],
+  Unmatch:['code','parent','reference'], Match:['code','parent','link'], Reverse:['code','parent','period'],
+  Expense:['code','link','amount'], Claim:['code','link','amount'], Payment:['code','parent','amount','period','category'],
+  Grant:['code','link','amount','reference'], Release:['code','parent','amount','reference'], Utilization:['code','parent','link','amount','reference'],
+}
 const specific = { Asset:{date:'Acquisition date',amount:'Acquisition cost',reference:'Depreciation policy'},
   Deadline:{date:'Filing deadline'}, Tax:{category:'Classification (GST, TDS or other)',reference:'Applicability',date:'Effective from'},
   Statement:{category:'Direction'},Payment:{category:'Cash flow'},Deposit:{code:'Deposit reference'} }
@@ -75,7 +86,16 @@ function readPdf(file) {
 }
 export default function FinanceWorkflows({screen,rights,collegeId}) {
   const tabs=workflows[screen]
-  const [kind,choose]=useState(tabs[0])
+  const tabLabels = screen === 'reconciliation'
+    ? { Bank: 'Bank accounts', Statement: 'Statements', Match: 'Match payments' }
+    : screen === 'tax-compliance' ? { Tax: 'Tax setup', Transaction: 'Tax entries', Deadline: 'Due dates' } : {}
+  const createLabels = screen === 'tax-compliance'
+    ? { Tax: 'Add tax type', Transaction: 'Record tax entry', Deadline: 'Add due date' }
+    : {}
+  const [kind,choose]=useState(screen === 'tax-compliance' ? 'Deadline' : tabs[0])
+  const thisYear=new Date().getFullYear()
+  const currentFiscalYearStart=new Date().getMonth()>=3?thisYear:thisYear-1
+  const [fiscalYear,setFiscalYear]=useState(currentFiscalYearStart)
   const [data,set]=useState(null)
   const [busy,wait]=useState(false)
   const [error,fail]=useState('')
@@ -84,6 +104,7 @@ export default function FinanceWorkflows({screen,rights,collegeId}) {
   const [selected,select]=useState(null)
   const [csv,importRows]=useState('')
   const check=()=>{ if(String(selectedCollegeId())!==String(collegeId)) throw Error('College changed. Reload the workspace.') }
+  useEffect(()=>{ if(screen === 'tax-compliance' ? kind !== 'Deadline' : !tabs.includes(kind)) choose(screen === 'tax-compliance' ? 'Deadline' : tabs[0]) },[kind,tabs,screen])
   async function run(operation) {
     wait(true); fail('')
     try {
@@ -113,6 +134,10 @@ export default function FinanceWorkflows({screen,rights,collegeId}) {
   const rows=items.filter(x=>kind==='Documents' ? data.files.some(f=>f.workflowId===x.id) : x.entry.kind===kind)
     .filter(x=>[x.entry.code,x.entry.description,x.state].join(' ').toLowerCase().includes(query.toLowerCase()))
     .sort((a,b)=>kind==='Deadline'?a.entry.date.localeCompare(b.entry.date):0)
+  const taxRows=rows.filter(x=>{
+    const date=x.entry.date || x.entry.end
+    return !date || (date>=`${fiscalYear}-04-01` && date<=`${fiscalYear+1}-03-31`)
+  })
   function options(f) {
     const records=arr=>arr.map(x=>[x.id,x.code || x.entry.code])
     if(f==='parent') return records(approved.filter(x=>parents[kind].includes(x.entry.kind)))
@@ -150,22 +175,33 @@ export default function FinanceWorkflows({screen,rights,collegeId}) {
   const details=items.find(x=>x.id===selected)
   const entry=draft?.entry
   const button='acct-button'
-  return <section className="acct-panel book-panel">
+  return <section className={`acct-panel book-panel${screen==='tax-compliance'?' book-panel--tax':''}`}>
     <header className="acct-panel__head">
-      <h2>Finance register{data?.currency && <span className="acct-badge-pill">{data.currency}</span>}</h2>
-      <button type="button" className="acct-button acct-button--secondary" disabled={busy} onClick={()=>run()}>Refresh</button>
+      <h2>{screen === 'reconciliation' ? 'Bank reconciliation' : screen === 'tax-compliance' ? 'Tax & compliance calendar' : 'Finance register'}{data?.currency && <span className="acct-badge-pill">{data.currency}</span>}</h2>
+      <div className="acct-toolbar">
+        {screen==='tax-compliance'&&<input id="acct-workflow-filter" name="workflowFilter" aria-label="Search tax records" placeholder="Search tax records" value={query} onChange={event=>search(event.target.value)}/>}
+        {screen==='tax-compliance'&&<label className="acct-field">Financial year (Apr–Mar)<select value={fiscalYear} onChange={event=>setFiscalYear(Number(event.target.value))}>{Array.from({length:5},(_,index)=>currentFiscalYearStart+1-index).map(year=><option key={year} value={year}>{year}–{String(year+1).slice(-2)}</option>)}</select></label>}
+        <button type="button" className="acct-button acct-button--secondary" disabled={busy} onClick={()=>run()}>Refresh</button>
+      </div>
     </header>
     {error && <p role="alert">{error}</p>}
     {busy && <p role="status">Updating register…</p>}
     {data && <fieldset disabled={busy} className="book-form">
-      <nav className="acct-workflow-tabs acct-workflow-tabs--inline">{tabs.map(t=><button type="button" key={t} aria-pressed={kind===t} className={kind===t?'is-active':''}
-        onClick={()=>{choose(t);edit(null);select(null);search('');importRows('')}}>{t}</button>)}</nav>
-      {screen==='tax-compliance' && <p>Administrative records only. Enter verified amounts. Statutory calculation and filing are disabled.</p>}
+      {screen==='tax-compliance' ? <>
+        {error && <p role="alert">{error}</p>}
+        <PaginatedTableRows rows={taxRows} recordLabel="compliance items" showWhenEmpty><div className="acct-table-wrap"><table className="acct-table"><thead><tr><th>Compliance item</th><th>Tax period</th><th>Review / due date</th><th>Owner</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody>{taxRows.map(item=>{const taxType=items.find(record=>String(record.id)===String(item.entry.parent))?.entry;const period=data.periods?.find(value=>String(value.id)===String(item.entry.period));const periodDate=taxType?.end||taxType?.date;const taxPeriod=period?.code|| (periodDate?new Intl.DateTimeFormat('en-IN',{month:'short',year:'numeric'}).format(new Date(`${String(periodDate).slice(0,10)}T00:00:00`)):'—');const stateLabel={DRAFT:'Draft',SUBMITTED:'Pending review',REVIEWED:'In progress',APPROVED:'Approved',REJECTED:'Needs update'}[item.state]||item.state;return <tr key={item.id}><td><strong>{item.entry.description||item.entry.code}</strong><small>{item.entry.code}</small></td><td>{taxPeriod}</td><td>{item.entry.date?new Intl.DateTimeFormat('en-IN',{day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date(`${item.entry.date.slice(0,10)}T00:00:00`)):'—'}</td><td>Finance office</td><td>{stateLabel}</td><td>{rights.edit&&access?.canReview&&item.state==='SUBMITTED'&&item.creator!==access.userId?<button type="button" className="acct-button acct-button--secondary" onClick={()=>change(item,'REVIEW')}>Mark reviewed</button>:<button type="button" className="acct-button acct-button--secondary" onClick={()=>select(item.id)}>Details</button>}</td></tr>})}
+            {!taxRows.length&&<tr data-pagination-empty><td colSpan="6">No compliance items are scheduled for this financial year.</td></tr>}</tbody></table></div></PaginatedTableRows>
+        {details && <section className="book-form"><h3>{details.entry.description||details.entry.code}</h3><dl className="book-totals">{(workflowTableFields[details.entry.kind]||['code','description']).map(field=><div key={field}><dt>{field==='parent'?'Tax type':field==='period'?'Tax period':field==='date'?(details.entry.kind==='Deadline'?'Due date':details.entry.kind==='Tax'?'Effective from':'Date'):field==='end'?'Valid until':field==='code'?'Reference':labels[field]||field}</dt><dd>{field==='parent'?items.find(record=>String(record.id)===String(details.entry[field]))?.entry?.code||details.entry[field]:field==='period'?data.periods?.find(period=>String(period.id)===String(details.entry[field]))?.code||details.entry[field]:details.entry[field]??'—'}</dd></div>)}<div><dt>Status</dt><dd>{details.state}</dd></div></dl><button type="button" className="acct-button acct-button--secondary" onClick={()=>select(null)}>Close details</button></section>}
+      </> : <>
+      <nav className="acct-workflow-tabs acct-workflow-tabs--inline" aria-label={screen === 'reconciliation' ? 'Bank reconciliation steps' : 'Finance workflows'}>{tabs.map(t=><button type="button" key={t} aria-pressed={kind===t} className={kind===t?'is-active':''}
+        onClick={()=>{choose(t);edit(null);select(null);search('');importRows('')}}>{tabLabels[t] || t}</button>)}</nav>
+      {screen==='tax-compliance' && <p>Manage tax types, record verified tax entries, and track due dates. Statutory calculations and filing are handled separately.</p>}
       {kind==='Statement' && <p>{byKind(kind).filter(x=>matched(x.id)).length} matched · {byKind(kind).filter(x=>!matched(x.id)).length} unmatched approved lines</p>}
       {kind==='Tax' && byKind(kind).map(x=><p key={x.id}>{x.entry.code} · approved transactions {money(sum('Transaction',x.id))}</p>)}
       <div className="acct-toolbar">
         <input id="acct-workflow-filter" name="workflowFilter" aria-label="Filter register" placeholder="e.g. Search financial records" value={query} onChange={e=>search(e.target.value)}/>
-        {kind!=='Documents' && rights.create && access?.canSubmit && <button type="button" className="acct-button acct-button--primary" onClick={()=>edit({entry:{kind}})}><Plus size={14} aria-hidden="true" />New {kind}</button>}
+        {kind!=='Documents' && rights.create && access?.canSubmit && <button type="button" className="acct-button acct-button--primary" onClick={()=>edit({entry:{kind}})}><Plus size={14} aria-hidden="true" />{screen === 'reconciliation' && kind === 'Match' ? 'Match a payment' : createLabels[kind] || `New ${kind}`}</button>}
         {['Grant','Tax','Transaction','Deadline'].includes(kind) && <button className={button} onClick={()=>{
           const report=rows.filter(x=>x.state==='APPROVED').map(x=>({...x,summary:summary(x),
             related:approved.filter(y=>parents[y.entry.kind]?.includes(kind) && y.entry.parent===x.id)}))
@@ -210,10 +246,16 @@ export default function FinanceWorkflows({screen,rights,collegeId}) {
         <div><button className={button}>Save draft</button> <button type="button" className={button} onClick={()=>{edit(null);importRows('')}}>Cancel</button></div>
       </form>}
       {!rows.length?<p>No records for this selection.</p>:<PaginatedTableRows rows={rows}><div className="acct-table-wrap"><table className="acct-table">
-        <thead><tr>{['ID','Reference','Date','Amount','State','Details'].map(h=><th key={h}>{h}</th>)}</tr></thead>
-        <tbody>{rows.map(x=><tr key={x.id}><td>{x.id}</td><td>{x.entry.code} · {x.entry.description}</td>
-          <td>{x.entry.date.slice(0,10)}</td><td>{x.entry.amount?money(x.entry.amount):'—'}</td>
-          <td>{x.state} {summary(x)}</td><td><button className={button} onClick={()=>select(x.id)}>Open {x.entry.code}</button></td></tr>)}</tbody>
+        <thead><tr><th>ID</th>{(workflowTableFields[kind] || ['code','description']).map(field=><th key={field}>{field === 'code' ? 'Reference' : field === 'parent' ? 'Related record' : field === 'link' ? 'Linked account / record' : specific[kind]?.[field] || labels[field] || field}</th>)}<th>Status</th><th>Action</th></tr></thead>
+        <tbody>{rows.map(x=><tr key={x.id}><td>{x.id}</td>{(workflowTableFields[kind] || ['code','description']).map(field=>{
+          let value=x.entry[field]
+          if(field==='parent') value=items.find(record=>record.id===value)?.entry?.code || value
+          if(field==='link') value=[...(data.accounts || []),...(data.funds || [])].find(record=>record.id===value)?.code || value
+          if(['amount','debit','credit'].includes(field) && value != null) value=money(Number(value))
+          if(['date','end'].includes(field) && value) value=String(value).slice(0,10)
+          if(field==='rate' && value != null) value=`${value}%`
+          return <td key={field}>{value ?? '—'}</td>
+        })}<td>{x.state} {summary(x)}</td><td><button className={button} onClick={()=>select(x.id)}>Details</button></td></tr>)}</tbody>
       </table></div></PaginatedTableRows>}
       {details && <section className="book-form">
         <h3>{details.entry.code} · revision {details.revision} · creator {details.creator} {details.journalId && ' · Journal '+details.journalId}</h3>
@@ -244,6 +286,7 @@ export default function FinanceWorkflows({screen,rights,collegeId}) {
         </div>
         {data.events.filter(v=>v.workflowId===details.id).map((v,i)=><p key={i}>{v.recordedAt} · {v.action} · user {v.actor}</p>)}
       </section>}
+      </>}
     </fieldset>}
   </section>
 }

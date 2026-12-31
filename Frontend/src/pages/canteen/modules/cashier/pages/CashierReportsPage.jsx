@@ -4,7 +4,6 @@ import { Button } from '../../../components/common/Button';
 import { useAuth } from '../../../app/providers/AuthProvider';
 import { DataTable } from '../../../components/tables/DataTable';
 import { useCanteens } from '../../admin/outlets/hooks/useCanteens';
-import { useAcademicContext } from '@/context/AcademicContext.jsx';
 import CashierReportFilters from '../components/CashierReportFilters';
 import { ReportSummaryHeader } from '../../admin/reports/components/ReportSummaryHeader';
 import { ReportPrintPreviewModal } from '../../admin/reports/components/ReportPrintPreviewModal';
@@ -20,7 +19,6 @@ import { getIstDateString, isSameIstDate, isYesterdayIST, isWithinDaysIST } from
  */
 export default function CashierReportsPage() {
   const { user } = useAuth();
-  const { selectedAcademicYear } = useAcademicContext?.() || {};
   const { selectedCampus, canteens, myAssignedOutlet, myAssignedOutletLoaded } = useCanteens();
   const [selectedReport, setSelectedReport] = useState('sales_summary');
   const [selectedDateRange, setSelectedDateRange] = useState('today');
@@ -37,7 +35,9 @@ export default function CashierReportsPage() {
     return '';
   }, [myAssignedOutletLoaded, myAssignedOutlet, user?.outletId]);
 
-  const academicYearId = selectedAcademicYear?.id ?? selectedAcademicYear?.academicYearId ?? null;
+  // Cashier is a standalone canteen portal and is not wrapped in AcademicProvider.
+  // Reports are scoped by the assigned outlet and authenticated tenant instead.
+  const academicYearId = null;
 
   const { reportData, rawOrders, loading, error, refreshReport } = useCashierReportData(selectedReport, {
     outlet: assignedOutlet,

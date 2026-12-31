@@ -156,7 +156,7 @@ public sealed class PlacementTrainingResourcesController(
             });
         }
 
-        return await Create(
+        return await CreateInternal(
             new PlacementTrainingResourceForm
             {
                 Title = title,
@@ -167,6 +167,7 @@ public sealed class PlacementTrainingResourcesController(
                 Visibility = "ALL_STUDENTS",
                 File = file
             },
+            autoPublish: true,
             ct);
     }
 
@@ -174,8 +175,14 @@ public sealed class PlacementTrainingResourcesController(
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(MaxRequestBytes)]
     [RequestFormLimits(MultipartBodyLengthLimit = MaxRequestBytes)]
-    public async Task<IActionResult> Create(
+    public Task<IActionResult> Create(
         [FromForm] PlacementTrainingResourceForm form,
+        CancellationToken ct)
+        => CreateInternal(form, autoPublish: false, ct);
+
+    private async Task<IActionResult> CreateInternal(
+        PlacementTrainingResourceForm form,
+        bool autoPublish,
         CancellationToken ct)
     {
         var collegeId = CollegeDataScope.Resolve(HttpContext, required: true)!.Value;
@@ -203,15 +210,17 @@ public sealed class PlacementTrainingResourcesController(
             await using var db = Connection();
             await db.OpenAsync(ct);
 
+            var initialStatus = autoPublish ? "PUBLISHED" : "DRAFT";
             var id = await db.ExecuteScalarAsync<long>(
                 new CommandDefinition(
                     """
                     INSERT INTO placement_training_resources
                         (college_id,company_id,drive_id,title,job_role,resource_type,description,visibility,
-                         external_url,stored_file_path,original_file_name,file_content_type,file_size,created_by)
+                         external_url,stored_file_path,original_file_name,file_content_type,file_size,resource_status,published_at,created_by)
                     VALUES
                         (@CollegeId,@CompanyId,@DriveId,@Title,@JobRole,@Type,@Description,@Visibility,
-                         @Link,@StoredPath,@FileName,@ContentType,@FileSize,@Actor);
+                         @Link,@StoredPath,@FileName,@ContentType,@FileSize,@InitialStatus,
+                         CASE WHEN @InitialStatus='PUBLISHED' THEN UTC_TIMESTAMP() ELSE NULL END,@Actor);
 
                     SELECT LAST_INSERT_ID();
                     """,
@@ -230,9 +239,25 @@ public sealed class PlacementTrainingResourcesController(
                         FileName = file?.OriginalName,
                         ContentType = file?.MimeType,
                         FileSize = file?.Bytes.LongLength,
+                        InitialStatus = initialStatus,
                         Actor = actor
                     },
                     cancellationToken: ct));
+
+            if (autoPublish)
+            {
+                await NotifyResourcePublished(db, null!, collegeId, actor, new StatusRow
+                {
+                    ResourceId = id,
+                    CompanyId = form.CompanyId,
+                    DriveId = form.DriveId,
+                    Title = form.Title.Trim(),
+                    ResourceType = Normalize(form.Type),
+                    Visibility = Normalize(form.Visibility),
+                    StoredPath = storedPath,
+                    Link = Clean(form.Link)
+                }, ct);
+            }
 
             var row = await GetManagerResource(db, collegeId, id, ct);
 

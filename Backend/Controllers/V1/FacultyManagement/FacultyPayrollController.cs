@@ -244,9 +244,15 @@ public sealed class FacultyPayrollController : ControllerBase
         var college = CollegeDataScope.Resolve(HttpContext, required: true);
         await using var db = Db();
         var data = await db.QueryAsync(new CommandDefinition("""
-            SELECT faculty_id AS facultyId, faculty_code AS employeeId, faculty_name AS fullName, designation
-            FROM faculty WHERE college_id=@college AND status=1 AND deleted_at IS NULL
-            ORDER BY faculty_name,faculty_id
+            SELECT f.faculty_id AS facultyId, f.faculty_code AS employeeId,
+                   f.faculty_name AS fullName, d.department_name AS department,
+                   f.designation, f.employment_type AS employmentType,
+                   CASE WHEN f.status=1 THEN 'Active' ELSE 'Inactive' END AS employmentStatus
+            FROM faculty f
+            LEFT JOIN departments d ON d.department_id=f.department_id AND d.college_id=f.college_id
+                AND d.deleted_at IS NULL
+            WHERE f.college_id=@college AND f.status=1 AND f.deleted_at IS NULL
+            ORDER BY f.faculty_name,f.faculty_id
             """, new { college }, cancellationToken: ct));
         return Ok(new { success=true, data });
     }

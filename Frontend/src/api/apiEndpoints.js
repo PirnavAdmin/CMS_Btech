@@ -27,7 +27,7 @@ const cachedStudentPhoto = () => {
   try { const key = studentPhotoCacheKey(); return key ? localStorage.getItem(key) || '' : '' }
   catch { return '' }
 }
-const DEFAULT_API_BASE_URL = 'https://something-applications-configurations-subscriber.trycloudflare.com';
+const DEFAULT_API_BASE_URL = 'https://prune-abroad-blemish.ngrok-free.dev';
 // Results endpoints are optional until the institution's result service is integrated.
 export const RESULTS_API_ENABLED = String(import.meta.env.VITE_RESULTS_API_ENABLED || '').toLowerCase() === 'true'
 
@@ -386,6 +386,9 @@ export const API_ENDPOINTS = Object.freeze({
     allocation: (classroomId) => endpoint(`/api/v1/rooms/${classroomId}/allocation`),
   }),
 })
+
+// Lower-case compatibility alias used by the Canteen HR/self-service adapters.
+export const apiEndpoints = API_ENDPOINTS
 
 const readBody = async (response) => {
   try { return await response.json() } catch { return null }
@@ -2038,6 +2041,7 @@ export const feeConcessionApi = {
     return data
   },
 }
+
 export const feeFinanceApi = {
   allRequestAudit: params => allFinancialPages(feeFinanceApi.requestAudit, params, 'eventKey'),
   allDocumentReferences: params => allFinancialPages(feeFinanceApi.documentReferences, params, 'eventKey'),
@@ -2141,6 +2145,7 @@ export const feeFinanceApi = {
     return data
   },
 }
+
 export const feeRefundApi = {
   limit: async id => {
     const data = financialData(await request(endpoint(`/api/v1/fee-refunds/payments/${requiredId(id, 'Payment ID')}/request-limit`)),
@@ -2529,6 +2534,16 @@ export const studentPlacementsApi = {
   apply: async driveId => normalizeRecord(await request(
     `${STUDENT_PLACEMENTS_URL}/drives/${requiredId(driveId, 'Placement drive ID')}/applications`,
     { method: 'POST' },
+  )),
+  respondOffer: async (applicationId, offerStatus) => normalizeRecord(await jsonRequest(
+    `${STUDENT_PLACEMENTS_URL}/applications/${requiredId(applicationId, 'Application ID')}/offer-response`,
+    'POST',
+    { offerStatus },
+  )),
+  withdraw: async (applicationId, reason) => normalizeRecord(await jsonRequest(
+    `${STUDENT_PLACEMENTS_URL}/applications/${requiredId(applicationId, 'Application ID')}/withdraw`,
+    'POST',
+    { reason: reason || null },
   )),
 }
 
@@ -2969,4 +2984,91 @@ export const accountingApi = {
     }
     return data
   },
+}
+
+export const transportApi = {
+  getDashboard: async (collegeId) =>
+    dataResponse(await request(withQuery(endpoint('/api/v1/transport/dashboard'), { collegeId }))),
+  getRoutes: async (collegeId, campusId) =>
+    listData(await request(withQuery(endpoint('/api/v1/transport/routes'), { collegeId, campusId }))),
+  createRoute: async (payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint('/api/v1/transport/routes'), { collegeId }), 'POST', payload)),
+  updateRoute: async (routeId, payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint(`/api/v1/transport/routes/${encodeURIComponent(routeId)}`), { collegeId }), 'PUT', payload)),
+  deleteRoute: async (routeId, collegeId) =>
+    dataResponse(await request(withQuery(endpoint(`/api/v1/transport/routes/${encodeURIComponent(routeId)}`), { collegeId }), { method: 'DELETE' })),
+  getPickupPoints: async (routeId, collegeId) =>
+    listData(await request(withQuery(endpoint('/api/v1/transport/pickup-points'), { routeId, collegeId }))),
+  createPickupPoint: async (payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint('/api/v1/transport/pickup-points'), { collegeId }), 'POST', payload)),
+  updatePickupPoint: async (pickupPointId, payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint(`/api/v1/transport/pickup-points/${encodeURIComponent(pickupPointId)}`), { collegeId }), 'PUT', payload)),
+  deletePickupPoint: async (pickupPointId, collegeId) =>
+    dataResponse(await request(withQuery(endpoint(`/api/v1/transport/pickup-points/${encodeURIComponent(pickupPointId)}`), { collegeId }), { method: 'DELETE' })),
+  getVehicles: async (collegeId, campusId) =>
+    listData(await request(withQuery(endpoint('/api/v1/transport/vehicles'), { collegeId, campusId }))),
+  createVehicle: async (payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint('/api/v1/transport/vehicles'), { collegeId }), 'POST', payload)),
+  updateVehicle: async (vehicleId, payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint(`/api/v1/transport/vehicles/${encodeURIComponent(vehicleId)}`), { collegeId }), 'PUT', payload)),
+  deleteVehicle: async (vehicleId, collegeId) =>
+    dataResponse(await request(withQuery(endpoint(`/api/v1/transport/vehicles/${encodeURIComponent(vehicleId)}`), { collegeId }), { method: 'DELETE' })),
+  getStaffCandidates: async (collegeId, search) =>
+    listData(await request(withQuery(endpoint('/api/v1/transport/staff-candidates'), { collegeId, search }))),
+  getDrivers: async (collegeId) =>
+    listData(await request(withQuery(endpoint('/api/v1/transport/drivers'), { collegeId }))),
+  syncDriverFromStaff: async (payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint('/api/v1/transport/drivers/sync-from-staff'), { collegeId }), 'POST', payload)),
+  updateDriver: async (driverId, payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint(`/api/v1/transport/drivers/${encodeURIComponent(driverId)}`), { collegeId }), 'PUT', payload)),
+  deleteDriver: async (driverId, collegeId) =>
+    dataResponse(await request(withQuery(endpoint(`/api/v1/transport/drivers/${encodeURIComponent(driverId)}`), { collegeId }), { method: 'DELETE' })),
+  getAttendants: async (collegeId) =>
+    listData(await request(withQuery(endpoint('/api/v1/transport/attendants'), { collegeId }))),
+  syncAttendantFromStaff: async (payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint('/api/v1/transport/attendants/sync-from-staff'), { collegeId }), 'POST', payload)),
+  deleteAttendant: async (attendantId, collegeId) =>
+    dataResponse(await request(withQuery(endpoint(`/api/v1/transport/attendants/${encodeURIComponent(attendantId)}`), { collegeId }), { method: 'DELETE' })),
+  getVehicleAssignments: async (collegeId) =>
+    listData(await request(withQuery(endpoint('/api/v1/transport/vehicle-assignments'), { collegeId }))),
+  createVehicleAssignment: async (payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint('/api/v1/transport/vehicle-assignments'), { collegeId }), 'POST', payload)),
+  deleteVehicleAssignment: async (assignmentId, collegeId) =>
+    dataResponse(await request(withQuery(endpoint(`/api/v1/transport/vehicle-assignments/${encodeURIComponent(assignmentId)}`), { collegeId }), { method: 'DELETE' })),
+  getStudentCandidates: async (collegeId, search) =>
+    listData(await request(withQuery(endpoint('/api/v1/transport/student-candidates'), { collegeId, search }))),
+  getStudentAssignments: async (collegeId, routeId, status) =>
+    listData(await request(withQuery(endpoint('/api/v1/transport/student-assignments'), { collegeId, routeId, status }))),
+  createStudentAssignment: async (payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint('/api/v1/transport/student-assignments'), { collegeId }), 'POST', payload)),
+  deleteStudentAssignment: async (studentTransportId, collegeId) =>
+    dataResponse(await request(withQuery(endpoint(`/api/v1/transport/student-assignments/${encodeURIComponent(studentTransportId)}`), { collegeId }), { method: 'DELETE' })),
+  getFees: async (collegeId, status, academicYearId) =>
+    listData(await request(withQuery(endpoint('/api/v1/transport/fees'), { collegeId, status, academicYearId }))),
+  collectFee: async (feeId, payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint(`/api/v1/transport/fees/${encodeURIComponent(feeId)}/collect`), { collegeId }), 'POST', payload)),
+  getStudentDetails: async () =>
+    dataResponse(await request(endpoint('/api/v1/transport/student/details'))),
+  getStaffDuty: async () =>
+    dataResponse(await request(endpoint('/api/v1/transport/staff/my-duty'))),
+  getTrips: async (collegeId, date, status) =>
+    listData(await request(withQuery(endpoint('/api/v1/transport/trips'), { collegeId, date, status }))),
+  createTrip: async (payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint('/api/v1/transport/trips'), { collegeId }), 'POST', payload)),
+  updateTripStatus: async (tripId, payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint(`/api/v1/transport/trips/${encodeURIComponent(tripId)}/status`), { collegeId }), 'PUT', payload)),
+  deleteTrip: async (tripId, collegeId) =>
+    dataResponse(await request(withQuery(endpoint(`/api/v1/transport/trips/${encodeURIComponent(tripId)}`), { collegeId }), { method: 'DELETE' })),
+  getTripAttendance: async (tripId, collegeId) =>
+    listData(await request(withQuery(endpoint(`/api/v1/transport/trips/${encodeURIComponent(tripId)}/attendance`), { collegeId }))),
+  saveTripAttendance: async (tripId, payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint(`/api/v1/transport/trips/${encodeURIComponent(tripId)}/attendance`), { collegeId }), 'POST', payload)),
+  getMaintenances: async (collegeId, vehicleId) =>
+    listData(await request(withQuery(endpoint('/api/v1/transport/maintenances'), { collegeId, vehicleId }))),
+  createMaintenance: async (payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint('/api/v1/transport/maintenances'), { collegeId }), 'POST', payload)),
+  updateMaintenance: async (maintenanceId, payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint(`/api/v1/transport/maintenances/${encodeURIComponent(maintenanceId)}`), { collegeId }), 'PUT', payload)),
+  deleteMaintenance: async (maintenanceId, collegeId) =>
+    dataResponse(await request(withQuery(endpoint(`/api/v1/transport/maintenances/${encodeURIComponent(maintenanceId)}`), { collegeId }), { method: 'DELETE' })),
 }

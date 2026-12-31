@@ -25,7 +25,7 @@ function findTableRows(node) {
   return null
 }
 
-export default function PaginatedTableRows({ rows, children, pageSize = DEFAULT_PAGE_SIZE, recordLabel = 'records' }) {
+export default function PaginatedTableRows({ rows, children, pageSize = DEFAULT_PAGE_SIZE, recordLabel = 'records', showWhenEmpty = false }) {
   const [page, setPage] = useState(1)
   const records = rows ?? findTableRows(children) ?? []
   const signature = records.map((row, index) => isValidElement(row) ? row.key ?? index : rowKey(row, index)).join('|')
@@ -41,6 +41,6 @@ export default function PaginatedTableRows({ rows, children, pageSize = DEFAULT_
   return <>
     {pagedChildren}
     <Pagination currentPage={currentPage} totalPages={totalPages} pageSize={pageSize} onPageChange={setPage}
-    recordCount={records.length} firstRecord={firstRecord} lastRecord={lastRecord} recordLabel={recordLabel} showStepButtons={false} />
+    recordCount={records.length} firstRecord={firstRecord} lastRecord={lastRecord} recordLabel={recordLabel} showStepButtons={false} showWhenEmpty={showWhenEmpty} />
   </>
 }

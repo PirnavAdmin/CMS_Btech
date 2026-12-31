@@ -18,11 +18,21 @@ export default function ScreenPermissionBoundary({ children }) {
     .sort((a, b) => b.path.length - a.path.length)[0]
   const action = requiredActionForScreen(pathname)
   const requiredModule = page?.permission?.module || permissionModuleForScreen(pathname)
-  if (canAction(pathname, action)) return <Fragment key={collegeId || 'unselected'}>{typeof children === 'function' ? children({ access, canView }) : children}</Fragment>
+  authDiagnostic('permission guard state', {
+    userId: (() => { try { return sessionStorage.getItem('btech-user-id') || undefined } catch { return undefined } })(),
+    route: pathname,
+    role: getUserRole(),
+    requiredModule,
+    action,
+    loading,
+    accessStatus: error ? 'error' : loading ? 'loading' : 'ready',
+    permissions: access?.permissions ? Object.keys(access.permissions) : [],
+  })
   if (loading) return <main className="screen-access-loading" role="status" aria-busy="true">
     <span className="screen-access-loading__spinner" aria-hidden="true" />
     <span>Loading workspace...</span>
   </main>
+  if (canAction(pathname, action)) return <Fragment key={collegeId || 'unselected'}>{typeof children === 'function' ? children({ access, canView }) : children}</Fragment>
   const settingsContextError = pathname.replace(/\/$/, '') === '/settings' ? academic?.error : null
   if (error || settingsContextError) return (
     shell(<main className="workspace-unavailable">

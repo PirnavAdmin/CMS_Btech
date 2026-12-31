@@ -12,6 +12,8 @@ namespace BTech.Models
 
         [Column("college_id")]
         public long CollegeId { get; set; }
+        // Campus-aware queries supply this optional value separately from the base academic tables.
+        [System.ComponentModel.DataAnnotations.Schema.NotMapped]
         public long? CampusId { get; set; }
 
         [Column("department_id")]

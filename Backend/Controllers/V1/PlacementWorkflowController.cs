@@ -62,6 +62,22 @@ public sealed class PlacementWorkflowController : ControllerBase
             userId => _service.StudentApplyAsync(userId, collegeId, driveId, Ct), 201);
     }
 
+    [HttpPost("/api/v1/student-portal/placements/applications/{applicationId:long:min(1)}/offer-response")]
+    public Task<IActionResult> StudentRespondOffer(long applicationId, [FromBody] StudentOfferResponseRequest request)
+    {
+        var collegeId = CollegeDataScope.Resolve(HttpContext, required: true)!.Value;
+        return Execute("Respond to placement offer", collegeId,
+            userId => _service.StudentRespondOfferAsync(userId, collegeId, applicationId, request?.OfferStatus ?? string.Empty, Ct));
+    }
+
+    [HttpPost("/api/v1/student-portal/placements/applications/{applicationId:long:min(1)}/withdraw")]
+    public Task<IActionResult> StudentWithdraw(long applicationId, [FromBody] StudentWithdrawApplicationRequest? request)
+    {
+        var collegeId = CollegeDataScope.Resolve(HttpContext, required: true)!.Value;
+        return Execute("Withdraw placement application", collegeId,
+            userId => _service.StudentWithdrawApplicationAsync(userId, collegeId, applicationId, request?.Reason, Ct));
+    }
+
     [HttpGet("lookups")]
     public Task<IActionResult> Lookups([FromQuery] long? collegeId=null)=>Execute("Placement lookups",collegeId,u=>_service.Lookups(u,collegeId,Ct));
     [HttpGet("dashboard")]

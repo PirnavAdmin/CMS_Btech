@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Banknote, BellRing, Check, CheckCircle2, ChevronLeft, ChevronRight, Clock3, CreditCard, ShoppingCart, RefreshCw, RotateCcw, AlertTriangle, UserRound, UtensilsCrossed, X } from 'lucide-react';
-import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip as ReTooltip } from 'recharts';
-import { useAcademicContext } from '@/context/AcademicContext.jsx';
+import { useOptionalAcademic } from '@/context/AcademicContext.jsx';
 import { dashboardService } from '../../admin/dashboard/services/dashboardService';
 import { orderService } from '../../admin/orders/services/orderService';
 import { feedbackService } from '../../admin/feedback/services/feedbackService';
@@ -29,7 +28,7 @@ const getTimeGreeting = (hour = new Date().getHours()) => {
 export default function CashierDashboardPage() {
   const { user } = useAuth();
   const toast = useToast();
-  const { selectedAcademicYear } = useAcademicContext?.() || {};
+  const { selectedAcademicYear } = useOptionalAcademic() || {};
   const { myAssignedOutlet, myAssignedOutletLoaded, loading: canteensLoading } = useCanteensContext();
   const [now, setNow] = useState(() => new Date());
   const assignedOutlet = myAssignedOutletLoaded
@@ -782,58 +781,7 @@ export default function CashierDashboardPage() {
                       if (nextSide !== chartHoverSide) setChartHoverSide(nextSide);
                     }}
                   >
-                    <ResponsiveContainer width="100%" height="100%">
-                      <PieChart>
-                        <Pie
-                          data={pieData}
-                          dataKey="value"
-                          nameKey="name"
-                          cx="50%"
-                          cy="50%"
-                          innerRadius="62%"
-                          outerRadius="92%"
-                          stroke="var(--cms-surface, #ffffff)"
-                          strokeWidth={2}
-                          isAnimationActive={false}
-                        >
-                          {pieData.map((entry, idx) => (
-                            <Cell key={entry.name || idx} fill={entry.color} />
-                          ))}
-                        </Pie>
-                        {activeSlices.length > 0 && (
-                          <ReTooltip
-                            allowEscapeViewBox={{ x: true, y: true }}
-                            position={chartHoverSide === 'left' ? { x: -84, y: 46 } : { x: 134, y: 46 }}
-                            wrapperStyle={{ zIndex: 30, pointerEvents: 'none' }}
-                            content={({ active, payload }) => {
-                              if (!active || !payload || !payload.length) return null;
-                              const entry = payload[0];
-                              return (
-                                <div
-                                  style={{
-                                    backgroundColor: 'var(--cms-surface, #ffffff)',
-                                    border: '1px solid var(--cms-border, #e2e8f0)',
-                                    borderRadius: '7px',
-                                    padding: '4px 7px',
-                                    boxShadow: 'var(--shadow-md)',
-                                    lineHeight: 1.25,
-                                    maxWidth: '92px',
-                                    textAlign: 'center',
-                                  }}
-                                >
-                                  <div style={{ fontSize: '10px', color: 'var(--text-secondary)', fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                    {entry.name}
-                                  </div>
-                                  <div style={{ fontSize: '11px', color: 'var(--cms-text, #0f172a)', fontWeight: 700, whiteSpace: 'nowrap' }}>
-                                    {formatCurrency(Number(entry.value || 0))}
-                                  </div>
-                                </div>
-                              );
-                            }}
-                          />
-                        )}
-                      </PieChart>
-                    </ResponsiveContainer>
+                    <div className="cashier-breakdown-chart" aria-label="Payment breakdown chart" />
                     <div className="cashier-breakdown-center">
                       <strong>{formatCurrency(paymentBreakdown.totalSales).split('.')[0]}</strong>
                       <small>Today&apos;s Sales</small>

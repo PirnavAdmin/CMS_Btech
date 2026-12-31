@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CreditCard, Clock } from 'lucide-react';
+import { CreditCard, Clock, RefreshCw } from 'lucide-react';
 import { PageHeader } from '../../../../components/common/PageHeader';
 import { useSettings } from '../hooks/useSettings';
 import { PaymentSettingsTab } from '../components/PaymentSettingsTab';
@@ -9,13 +9,15 @@ export const SettingsPage = () => {
   const {
     settings,
     loading,
+    error,
+    refreshSettings,
     updatePayments,
     updateRules
   } = useSettings();
 
   const [activeTab, setActiveTab] = useState('payments');
 
-  if (loading || !settings) {
+  if (loading) {
     return (
       <div>
         <PageHeader
@@ -28,6 +30,24 @@ export const SettingsPage = () => {
         />
         <div style={{ textAlign: 'center', padding: '48px', color: 'var(--text-secondary)' }}>
           Loading administrative settings...
+        </div>
+      </div>
+    );
+  }
+
+  if (error || !settings) {
+    return (
+      <div>
+        <PageHeader
+          title="Settings & System Governance"
+          description="Canteen configuration could not be loaded."
+          breadcrumbItems={[{ label: 'Admin' }, { label: 'Settings' }]}
+        />
+        <div style={{ textAlign: 'center', padding: '48px', color: 'var(--text-secondary)' }}>
+          <p role="alert">{error || 'No configuration is available yet.'}</p>
+          <button type="button" onClick={refreshSettings} style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+            <RefreshCw size={15} /> Retry
+          </button>
         </div>
       </div>
     );

@@ -1647,7 +1647,14 @@ function Login() {
       signIn(session.primaryRole || sessionUser.primaryRole || sessionUser.role, session.accessToken, session.refreshToken, rememberMe, sessionUser); showSuccess('Logged in successfully.')
       if (sessionUser.mustChangePassword) { navigate('/my-profile?setup=1'); return }
       if (sessionUser.profileCompleted === false) { navigate('/my-profile?profileSetup=1'); return }
-      navigate('/dashboard')
+      const loginIdentity = [session.primaryRole, session.roles, sessionUser.roles, sessionUser.primaryRole, sessionUser.role, sessionUser.roleCode,
+        sessionUser.assignedRole, sessionUser.assignedRoleName, sessionUser.designation, sessionUser.jobTitle]
+        .filter(Boolean).join(' ').toLowerCase().replace(/[_-]+/g, ' ')
+      if (/canteen\s+cashier|\bcashier\b/.test(loginIdentity)) { navigate('/cashier-dashboard', { replace: true }); return }
+      if (/canteen\s+chef/.test(loginIdentity)) { navigate('/canteen-chef-dashboard', { replace: true }); return }
+      if (/canteen\s+manager/.test(loginIdentity)) { navigate('/canteen-manager', { replace: true }); return }
+      if (/canteen\s+staff/.test(loginIdentity)) { navigate('/canteen-staff-dashboard', { replace: true }); return }
+      navigate('/dashboard', { replace: true })
     } catch (error) {
       setSubmitError(error instanceof AuthRequestError ? error.message : 'Unable to sign in right now. Please try again.')
     } finally {

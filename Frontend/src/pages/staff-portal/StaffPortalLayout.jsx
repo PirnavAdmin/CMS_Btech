@@ -51,6 +51,7 @@ export const STAFF_NAVIGATION = [
   { key: 'my-attendance', label: 'My Attendance', path: '/staff-portal/my-attendance', icon: FiCheckSquare, emoji: '📅', tone: 'green', desc: 'Punch-in records, monthly calendar and attendance trends.' },
   { key: 'leave', label: 'Leave Management', path: '/staff-portal/leave', icon: FiCalendar, emoji: '🗓️', tone: 'pink', desc: 'Apply for leave, check balances and track leave history.' },
   { key: 'duty-roster', label: 'Duty Roster', path: '/staff-portal/duty-roster', icon: FiClock, emoji: '⏱️', tone: 'orange', desc: 'Weekly shift schedule, lab assignments and hall duties.' },
+  { key: 'transport-duty', label: 'Transport Duty', path: '/staff-portal/transport-duty', icon: FiClock, emoji: '🚌', tone: 'blue', desc: 'Assigned bus route, stops, daily trips and student boarding attendance.' },
   { key: 'tasks', label: 'My Tasks', path: '/staff-portal/tasks', icon: FiClipboard, emoji: '✅', tone: 'cyan', desc: 'Operational tasks, lab maintenance and equipment servicing.' },
   { key: 'notices', label: 'Notices', path: '/staff-portal/notices', icon: FiBell, tone: 'gold', desc: 'Official administrative circulars, drills and department memos.' },
   { key: 'meetings-events', label: 'Meetings and Events', path: '/staff-portal/meetings-events', icon: FiUsers, emoji: '👥', tone: 'teal', desc: 'Staff meetings, safety workshops and campus activities.' },
@@ -95,7 +96,7 @@ const accountantSidebarLabels = {
   cashbook: 'Cashbook',
   reconciliation: 'Reconciliation',
   'tax-compliance': 'Tax Compliance',
-  'fee-reports': 'Fee Reports',
+  'fee-reports': 'Reports & Audit',
   'attendance-leave': 'Attendance & Leave',
 }
 const accountantStudentScreens = new Set(['dashboard', 'student-accounts', 'fee-collection', 'pending-fees', 'payment-receipts', 'student-ledger', 'fee-structures', 'payment-plans', 'scholarships', 'refunds'])
@@ -105,6 +106,7 @@ const labNavigationIconModules = {
   'my-payroll': 'faculty_payroll',
   'attendance-leave': 'workspace_attendance',
   'duty-roster': 'timetable',
+  'transport-duty': 'transport',
   'my-laboratories': 'workspace_academic_structure',
   'maintenance-requests': 'settings',
   'stock-management': 'administration',
@@ -122,6 +124,7 @@ const placementNavigationIconModules = {
   'placement-interviews': 'timetable',
   'placement-offers': 'workspace_student_fees',
   'placement-reports': 'results',
+  'placement-inventory': 'inventory',
   'my-profile': 'faculty_directory',
   'my-attendance': 'faculty_attendance',
   leave: 'faculty_leaves',

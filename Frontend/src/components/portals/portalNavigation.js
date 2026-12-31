@@ -36,6 +36,7 @@ export const studentNavigation = [
   ['placement-training-resources', 'Training & Resources'],
   ['notifications', 'Announcements'],
   ['fees', 'Fee Management'],
+  ['transport', 'My Transport'],
   ['library', 'Library'],
   ['profile', 'My Profile'],
 ]

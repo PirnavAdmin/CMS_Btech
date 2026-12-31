@@ -16,6 +16,7 @@ import StaffNotices from './StaffNotices.jsx'
 import StaffMeetings from './StaffMeetings.jsx'
 import StaffDocuments from './StaffDocuments.jsx'
 import StaffPayroll from './StaffPayroll.jsx'
+import StaffTransportDuty from './StaffTransportDuty.jsx'
 import LibrarianPortal from '../librarian/LibrarianPortal.jsx'
 import LabAssistantOperations from './LabAssistantOperations.jsx'
 import { getStaffEmployeeIdentity, getStaffPortalNavigation, isAccountantStaff, isHodStaff, isLabStaff, isPlacementStaff } from './staffPortalConfig.js'
@@ -25,6 +26,7 @@ import PlacementCoordinatorPortal from './PlacementCoordinatorPortal.jsx'
 import { useScreenAccess } from '../../auth/ScreenAccess.jsx'
 import { isPortalPreview } from '../../auth/portalPreview.js'
 import ExaminationWorkspace, { resolveExaminationWorkspace } from './ExaminationWorkspace.jsx'
+import ExaminationInventoryScreen from './ExaminationInventoryScreen.jsx'
 import './examination-operations.css'
 import './hod-workspace.css'
 
@@ -203,7 +205,7 @@ function StaffPortalWorkspace({ screen, search = '' }) {
         'fee-collection', 'pending-fees', 'payment-receipts', 'student-ledger', 'fee-structures', 'payment-plans', 'scholarships', 'refunds',
         'payroll', 'payslips', 'salary-structure', 'staff-claims', 'payroll-register', 'tax-salary-deductions',
         'vendors', 'budgets', 'general-ledger', 'trial-balance', 'asset-register', 'investments',
-        'income-expenditure', 'balance-sheet', 'cash-flow', 'audit-findings', 'documents',
+        'income-expenditure', 'balance-sheet', 'cash-flow', 'audit-findings',
       ].includes(screen) ? screen : normalizedKey} employee={identity} initialStaffCreate={new URLSearchParams(search).get('action') === 'create'} />}
       {isAccountant && currentNav.key === 'attendance-leave' && <AccountantAttendanceHub employee={identity} rights={accountantRights(access, status, collegeId, isPortalPreview())} />}
       {currentNav.key === 'my-profile' && !isAccountant && <StaffProfile />}
@@ -211,6 +213,7 @@ function StaffPortalWorkspace({ screen, search = '' }) {
       {currentNav.key === 'leave' && <StaffLeave />}
       {currentNav.key === 'attendance-leave' && isLabRole && <StaffAttendanceLeave />}
       {currentNav.key === 'duty-roster' && <StaffDutyRoster employee={identity} />}
+      {currentNav.key === 'transport-duty' && <StaffTransportDuty />}
       {currentNav.key === 'tasks' && <StaffTasks />}
       {currentNav.key === 'notices' && <StaffNotices />}
       {currentNav.key === 'meetings-events' && <StaffMeetings />}
@@ -222,7 +225,8 @@ function StaffPortalWorkspace({ screen, search = '' }) {
         routeScreen={normalizedKey}
       />}
       {isLabRole && (currentNav.key === 'dashboard' || labScreens.includes(currentNav.key)) && <LabAssistantOperations key={currentNav.key} screen={currentNav.key} employee={identity} />}
-      {currentNav.key !== 'dashboard' && !isLabRole && !isAccountant && !examinationRoute && !['my-profile', 'my-attendance', 'leave', 'duty-roster', 'tasks', 'notices', 'meetings-events', 'documents'].includes(currentNav.key) && <DesignationWorkspace title={currentNav.label} identity={identity} screen={currentNav.key} />}
+      {currentNav.key === 'examination-inventory' && <ExaminationInventoryScreen identity={identity} />}
+      {currentNav.key !== 'dashboard' && !isLabRole && !isAccountant && !examinationRoute && !['my-profile', 'my-attendance', 'leave', 'duty-roster', 'transport-duty', 'tasks', 'notices', 'meetings-events', 'documents', 'examination-inventory'].includes(currentNav.key) && <DesignationWorkspace title={currentNav.label} identity={identity} screen={currentNav.key} />}
     </StaffPortalLayout>
   )
 }
