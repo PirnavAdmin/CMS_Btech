@@ -11,7 +11,6 @@ import { useAuth } from '../../../app/providers/AuthProvider';
 import { useToast } from '../../../app/providers/ToastProvider';
 import { useStaffOutlet } from '../hooks/useStaffOutlet';
 import { getAuthToken } from '@/modules/auth/authStorage.js';
-import { useAcademicContext } from '@/context/AcademicContext.jsx';
 import { useCampusContext } from '@/context/CampusContext.jsx';
 import useLiveModuleSync from '@/hooks/useLiveModuleSync.js';
 import notificationHubService from '@/services/notificationHubService.js';
@@ -98,7 +97,6 @@ export const StaffLeavePage = () => {
   const { activeOutletName } = useStaffOutlet();
   const { success, error: toastError } = useToast();
   const perms = useEffectivePermissions();
-  const academicCtx = useAcademicContext?.() || {};
   const campusCtx = useCampusContext?.() || {};
   const canCreateLeaveCategory =
     perms.isSuperOrAdmin || perms.can('leave-types', ACTIONS.CREATE);
@@ -165,9 +163,12 @@ export const StaffLeavePage = () => {
   ]);
 
   const resolvedAcademicYearId = useMemo(() => {
-    const y = Number(academicCtx?.selectedAcademicYearId || user?.academicYearId || 0);
+    // The standalone Cashier/Staff portal is not mounted inside AcademicProvider.
+    // Use a claim/profile value only when one is explicitly available; otherwise
+    // let the HR API resolve the current tenant year.
+    const y = Number(user?.academicYearId || 0);
     return y > 0 ? y : undefined;
-  }, [academicCtx?.selectedAcademicYearId, user?.academicYearId]);
+  }, [user?.academicYearId]);
 
   const loadLeaveData = useCallback(async ({ silent = false } = {}) => {
     if (!silent) {

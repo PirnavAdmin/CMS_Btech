@@ -449,6 +449,23 @@ public sealed class ModulePermissionMiddleware
                     string.Equals(context.Request.Query["self"], "true", StringComparison.OrdinalIgnoreCase)) ||
                    (HttpMethods.IsPut(context.Request.Method) && path.Equals("/api/v1/faculty-leave/self/cancel", StringComparison.OrdinalIgnoreCase))))))
                 granted = 1;
+
+            // Canteen employees use the same actor-bound self-service attendance
+            // controller as other employees. Their operational roles are not
+            // necessarily represented by NON_TEACHING in the live role matrix,
+            // so permit only the exact personal endpoints here. This does not
+            // grant attendance administration or access to another employee's
+            // records; the controller resolves the authenticated actor.
+            if ((roleCodes.Contains("CASHIER") || roleCodes.Contains("CANTEEN_CASHIER") ||
+                 roleCodes.Contains("CANTEEN_CHEF") || roleCodes.Contains("CANTEEN_STAFF")) &&
+                (userOverride is null or 1) && module == "faculty_attendance" &&
+                ((HttpMethods.IsGet(context.Request.Method) &&
+                  path.Equals("/api/v1/faculty-attendance/self", StringComparison.OrdinalIgnoreCase)) ||
+                 (HttpMethods.IsPost(context.Request.Method) &&
+                  path.Equals("/api/v1/faculty-attendance/self/check-in", StringComparison.OrdinalIgnoreCase)) ||
+                 (HttpMethods.IsPut(context.Request.Method) &&
+                  path.Equals("/api/v1/faculty-attendance/self/check-out", StringComparison.OrdinalIgnoreCase))))
+                granted = 1;
             if (granted != 1)
             {
                 _logger.LogWarning("Module permission denied. UserId={UserId}, CollegeId={CollegeId}, Module={Module}, Action={Action}, Method={Method}, Path={Path}, CorrelationId={CorrelationId}",
@@ -623,6 +640,11 @@ public sealed class ModulePermissionMiddleware
         var parts = p.Split('/', StringSplitOptions.RemoveEmptyEntries);
         var index = parts.Length > 1 && parts[1] == "v1" ? 2 : 1;
         var resource = parts.Length > index ? parts[index] : "";
+        // Assignment discovery is a self-scope read used by Cashier, Chef and
+        // Canteen Staff. It must not require the admin-only outlet-management
+        // permission just because the URL is under /canteen-outlets.
+        if (p.EndsWith("/canteen-outlets/my-assigned", StringComparison.OrdinalIgnoreCase))
+            return "canteen-dashboard";
         if (parts is ["api","v1","hod",var area,..])
             return area switch
             {
@@ -645,7 +667,10 @@ public sealed class ModulePermissionMiddleware
             "canteen-menu" or "canteen-menus" => "canteen-menu",
             "canteen-orders" or "canteen-order" => "canteen-orders",
             "canteen-outlets" or "canteen-outlet" => "canteen-outlets",
-            "canteen-categories" or "canteen-category" => "canteen-categories",
+            // Categories are read-only menu metadata for kitchen stations. Use
+            // the existing canteen-menu permission so Chef does not need an
+            // unrelated administration permission just to render the KDS.
+            "canteen-categories" or "canteen-category" => "canteen-menu",
             "canteen-inventory" or "canteen-inventories" => "canteen-inventory",
             "canteen-feedback" or "canteen-feedback-tickets" => "canteen-feedback",
             "canteen-wallets" or "canteen-wallet" => "canteen-wallets",

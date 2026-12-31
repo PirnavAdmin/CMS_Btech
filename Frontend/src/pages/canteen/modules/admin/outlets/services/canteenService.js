@@ -111,7 +111,8 @@ export const canteenService = {
   getMyAssigned: async ({ throwOnError = false } = {}) => {
     try {
       const response = await apiClient.get(`${API_ENDPOINTS.OUTLETS.BASE}/my-assigned`);
-      const dto = response?.data !== undefined ? response.data : response;
+      const envelope = response?.data !== undefined ? response.data : response;
+      const dto = envelope?.data ?? envelope?.Data ?? envelope;
       return dto ? normalizeCanteen(dto) : null;
     } catch (e) {
       if (throwOnError) {
@@ -125,7 +126,8 @@ export const canteenService = {
     let list = [];
     try {
       const response = await apiClient.get(API_ENDPOINTS.OUTLETS.BASE, params);
-      const resData = response?.data ?? response;
+      const rawData = response?.data ?? response;
+      const resData = rawData?.data ?? rawData?.Data ?? rawData;
       if (Array.isArray(resData) && resData.length > 0) {
         list = resData;
       }
@@ -179,10 +181,12 @@ export const canteenService = {
       isOrderAcceptanceEnabled: data.isOrderAcceptanceEnabled !== false,
       workingDays: Array.isArray(data.workingDays) ? data.workingDays.join(',') : (data.workingDays || 'Monday,Tuesday,Wednesday,Thursday,Friday,Saturday'),
       adminContactJson: buildAdminContactJson(data)
+      ,campusId: data.campusId ?? null
     };
 
     const response = await apiClient.post(API_ENDPOINTS.OUTLETS.BASE, payload);
-    const created = response?.data ?? response;
+    const rawCreated = response?.data ?? response;
+    const created = rawCreated?.data ?? rawCreated?.Data ?? rawCreated;
     return normalizeCanteen(created);
   },
 

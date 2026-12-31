@@ -30,6 +30,7 @@ export const CanteenForm = ({
   } = useCampusContext();
   const campusOptions = activeCampuses.length > 0 ? activeCampuses : campuses;
   const campusName = (campus) => campus?.name || campus?.campusName || campus?.campusCode || '';
+  const hasCampuses = campusOptions.length > 0;
   const campusSelectOptions = campusOptions.map(campus => ({
     value: campusName(campus),
     label: campusName(campus)
@@ -47,6 +48,8 @@ export const CanteenForm = ({
     fssaiValidTill: '',
     assignedChef: '',
     assignedCashier: '',
+    assignedServingStaff: '',
+    assignedStaff: [],
     openingTime: '08:00',
     closingTime: '20:00',
     workingDays: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
@@ -194,6 +197,31 @@ export const CanteenForm = ({
     return list;
   }, [canteenStaffList, formData.assignedCashier, allCanteens, initialValues?.id, matchesSelectedCampus, isStaffAssignedElsewhere]);
 
+  const servingStaffOptions = React.useMemo(() => {
+    const list = canteenStaffList
+      .filter((s) => {
+        if (!matchesSelectedCampus(s) || isStaffAssignedElsewhere(s)) return false;
+        const category = String(
+          s.staffCategory || s.role || s.roleCode || s.designation || s.designationName || ''
+        ).toLowerCase();
+        // This field is specifically for operational pickup/serving staff.
+        // Never expose managers, chefs, cashiers, or unrelated teaching/HR staff here.
+        if (/(manager|chef|cook|cashier|billing|faculty|teacher|hod|admin|principal)/i.test(category)) {
+          return false;
+        }
+        return /(staff|serving|pickup|canteen)/i.test(category);
+      })
+      .map((s) => {
+        const value = s.userId ?? s.staffId ?? s.id;
+        const label = s.displayLabel || s.fullName || s.name;
+        return value != null && label ? { value: String(value), label } : null;
+      })
+      .filter(Boolean);
+    const cur = formData.assignedServingStaff;
+    if (cur && !list.some((o) => o.value === cur)) list.push({ value: cur, label: cur });
+    return list;
+  }, [canteenStaffList, formData.assignedServingStaff, matchesSelectedCampus, isStaffAssignedElsewhere]);
+
   const initializedOutletIdRef = useRef(null);
 
   useEffect(() => {
@@ -206,6 +234,8 @@ export const CanteenForm = ({
 
       const chefFromStaff = initialValues.assignedStaff?.find(s => /chef|cook|kitchen/i.test(s.role))?.name;
       const cashierFromStaff = initialValues.assignedStaff?.find(s => /cashier|billing/i.test(s.role))?.name;
+      const servingAssignment = initialValues.assignedStaff?.find(s => /serving|pickup|canteen staff/i.test(s.role));
+      const servingFromStaff = servingAssignment?.userId ?? servingAssignment?.staffId ?? servingAssignment?.id ?? '';
 
       setFormData({
         name: initialValues.name || '',
@@ -220,6 +250,8 @@ export const CanteenForm = ({
         fssaiValidTill: initialValues.fssaiValidTill ? String(initialValues.fssaiValidTill).split('T')[0] : '',
         assignedChef: initialValues.assignedChef || initialValues.chef || chefFromStaff || '',
         assignedCashier: initialValues.assignedCashier || initialValues.cashier || cashierFromStaff || '',
+        assignedServingStaff: servingFromStaff || '',
+        assignedStaff: Array.isArray(initialValues.assignedStaff) ? initialValues.assignedStaff : [],
         openingTime: initialValues.openingTime || '08:00',
         closingTime: initialValues.closingTime || '20:00',
         workingDays: initialValues.workingDays || ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
@@ -265,7 +297,7 @@ export const CanteenForm = ({
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const validation = validateCanteenForm(formData, allCanteens, initialValues?.id);
+    const validation = validateCanteenForm(formData, allCanteens, initialValues?.id, hasCampuses);
 
     if (!validation.isValid) {
       setErrors(validation.errors);
@@ -274,7 +306,25 @@ export const CanteenForm = ({
 
     try {
       setIsSubmitting(true);
-      await onSubmit(formData);
+      const selectedServing = canteenStaffList.find((s) =>
+        (s.displayLabel || s.fullName || s.name) === formData.assignedServingStaff
+      );
+      const existingStaff = Array.isArray(formData.assignedStaff) ? formData.assignedStaff : [];
+      const retainedStaff = existingStaff.filter((s) => !/serving|pickup|canteen staff/i.test(s?.role || ''));
+      const assignedStaff = formData.assignedServingStaff
+        ? [...retainedStaff, {
+            id: selectedServing?.userId ?? selectedServing?.staffId ?? selectedServing?.id ?? null,
+            userId: selectedServing?.userId ?? selectedServing?.staffId ?? selectedServing?.id ?? null,
+            name: selectedServing?.fullName || selectedServing?.name || selectedServing?.displayLabel || '',
+            role: 'Serving/Pickup Staff',
+            status: 'Active'
+          }]
+        : retainedStaff;
+      await onSubmit({
+        ...formData,
+        assignedStaff,
+        campusId: hasCampuses ? (selectedCampusObj?.id ?? selectedCampusObj?.campusId ?? null) : null
+      });
     } catch (err) {
       console.error('Submission failed:', err);
       const msg = err?.message || 'Failed to save canteen outlet.';
@@ -351,17 +401,21 @@ export const CanteenForm = ({
               style={{ marginBottom: 0 }}
             />
 
-            <FormSelect
-              label="Campus"
-              name="campus"
-              value={formData.campus}
-              onChange={handleChange}
-              options={campusSelectOptions}
-              placeholder="Select Campus..."
-              required
-              error={errors.campus}
-              style={{ marginBottom: 0 }}
-            />
+            {hasCampuses ? (
+              <FormSelect
+                label="Campus"
+                name="campus"
+                value={formData.campus}
+                onChange={handleChange}
+                options={campusSelectOptions}
+                placeholder="Select Campus..."
+                required
+                error={errors.campus}
+                style={{ marginBottom: 0 }}
+              />
+            ) : (
+              <FormInput label="Campus" name="campus" value="College Level (No Campus)" readOnly style={{ marginBottom: 0 }} />
+            )}
 
             <FormInput
               label="Physical Location / Building"
@@ -526,6 +580,21 @@ export const CanteenForm = ({
               placeholder={staffLoading ? 'Loading canteen staff...' : 'Select or Assign Cashier (Optional)...'}
               helperText={!staffLoading && cashierOptions.length === 0 ? 'No unassigned active cashier found for this campus.' : 'Only unassigned cashiers for the selected campus are shown.'}
               error={errors.assignedCashier}
+              style={{ marginBottom: 0 }}
+            />
+
+            <FormSelect
+              label="Assign Serving / Pickup Staff"
+              name="assignedServingStaff"
+              value={formData.assignedServingStaff}
+              onChange={handleChange}
+              options={servingStaffOptions}
+              disabled={staffLoading}
+              placeholder={staffLoading ? 'Loading canteen staff...' : 'Select Serving / Pickup Staff (Optional)...'}
+              helperText={!staffLoading && servingStaffOptions.length === 0
+                ? 'No unassigned serving or pickup staff found for this campus.'
+                : 'Only unassigned non-chef/cashier staff for the selected campus are shown.'}
+              error={errors.assignedServingStaff}
               style={{ marginBottom: 0 }}
             />
           </div>

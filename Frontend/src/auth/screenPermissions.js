@@ -128,6 +128,22 @@ export function permissionModuleForScreen(path) {
 export function canViewScreen(path, role, permissions = {}, access = {}) {
   if (!['admin', 'super_admin', 'faculty', 'student', 'staff', 'canteen_manager', 'canteen_cashier', 'cashier', 'canteen_chef', 'canteen_staff'].includes(role)) return false
   const pathname = String(path).split(/[?#]/)[0].replace(/\/+$/, '')
+  // Cashier workspace access is anchored to the cashier's operational order
+  // permission. It must not require the Manager-only dashboard grant.
+  if (pathname === '/cashier-dashboard' || pathname.startsWith('/cashier-dashboard/')) {
+    return ['cashier', 'canteen_cashier'].includes(role) &&
+      hasModuleAction({ ...access, permissions }, 'canteen-orders')
+  }
+  if (pathname === '/canteen-chef-dashboard' || pathname.startsWith('/canteen-chef-dashboard/')) {
+    return role === 'canteen_chef' &&
+      // KitchenDisplayPage uses the existing assigned-outlet order workflow.
+      // There is no canteen-kitchen module in the Access API/catalog.
+      hasModuleAction({ ...access, permissions }, 'canteen-orders')
+  }
+  if (pathname === '/canteen-staff-dashboard' || pathname.startsWith('/canteen-staff-dashboard/')) {
+    return role === 'canteen_staff' &&
+      hasModuleAction({ ...access, permissions }, 'canteen-orders')
+  }
   if (pathname.startsWith('/admin-dashboard/canteen') || pathname.startsWith('/canteen-manager')) {
     if (role === 'admin' && access?.isCollegeAdmin === true) return true
     return hasModuleAction({ ...access, permissions }, 'canteen-dashboard')

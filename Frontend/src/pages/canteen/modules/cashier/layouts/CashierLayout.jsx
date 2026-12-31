@@ -39,7 +39,7 @@ const hrNav = [
   ['Holidays', 'holidays', CalendarDays],
 ];
 
-export default function CashierLayout() {
+export default function CashierLayout({ children }) {
   const [open, setOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const { user, logout } = useAuth();
@@ -50,6 +50,7 @@ export default function CashierLayout() {
     : (user?.outletName || user?.assignedOutletName || user?.assignedOutlet?.name || 'Not Assigned');
   const navigate = useNavigate();
   const location = useLocation();
+  const isDashboard = location.pathname === '/cashier-dashboard' || location.pathname === '/cashier-dashboard/';
 
   const [openGroups, setOpenGroups] = useState({});
   const canteenNav = nav.filter(([, p]) => p !== 'dashboard');
@@ -101,16 +102,6 @@ export default function CashierLayout() {
             className="cashier-nav-section"
             aria-expanded={canteenOpen}
             onClick={() => setOpenGroups((prev) => ({ ...prev, canteen: !canteenOpen }))}
-            style={{
-              width: '100%',
-              background: 'none',
-              border: 'none',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              cursor: 'pointer',
-              textAlign: 'left'
-            }}
           >
             <span>Campus Canteen</span>
             <ChevronDown size={13} style={{ transform: canteenOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s ease' }} />
@@ -130,16 +121,6 @@ export default function CashierLayout() {
             className="cashier-nav-section"
             aria-expanded={hrOpen}
             onClick={() => setOpenGroups((prev) => ({ ...prev, hr: !hrOpen }))}
-            style={{
-              width: '100%',
-              background: 'none',
-              border: 'none',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              cursor: 'pointer',
-              textAlign: 'left'
-            }}
           >
             <span>HR &amp; Self Service</span>
             <ChevronDown size={13} style={{ transform: hrOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s ease' }} />
@@ -214,7 +195,7 @@ export default function CashierLayout() {
                   <small>Cashier · {assignedOutletName}</small>
                 </div>
                 <Link
-                  to="/cashier-dashboard/profile"
+                  to="/cashier-dashboard/my-profile"
                   className="cashier-profile-link"
                   role="menuitem"
                   onClick={() => setProfileOpen(false)}
@@ -229,7 +210,7 @@ export default function CashierLayout() {
           </div>
         </header>
         <main className="cashier-content">
-          <Outlet />
+          {children || <Outlet />}
         </main>
       </section>
     </div>

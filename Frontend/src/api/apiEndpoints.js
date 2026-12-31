@@ -387,6 +387,9 @@ export const API_ENDPOINTS = Object.freeze({
   }),
 })
 
+// Lower-case compatibility alias used by the Canteen HR/self-service adapters.
+export const apiEndpoints = API_ENDPOINTS
+
 const readBody = async (response) => {
   try { return await response.json() } catch { return null }
 }

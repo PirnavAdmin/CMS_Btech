@@ -54,7 +54,21 @@ export function RoleDashboard() {
   if (needsDesignationLookup && designationLookup === 'loading') return <main className="screen-access-loading" role="status" aria-busy="true"><span className="screen-access-loading__spinner" aria-hidden="true" />Loading your workspace...</main>
   if (isLibrarian()) return <Navigate to="/staff-portal/dashboard" replace />
   const placementDesignation = `${account?.getItem('btech-user-designation') || ''} ${account?.getItem('btech-user-assigned-role') || ''} ${getUserRoleDisplayName() || ''}`
-  if (role === 'staff' && /canteen\s*(manager|cashier|chef|staff)|cashier/i.test(placementDesignation)) {
+  // Canteen roles can arrive with NON_TEACHING as the primary JWT role.
+  // Resolve the explicit Canteen assignment before generic landing rules.
+  if (/canteen[_\s-]*cashier/i.test(placementDesignation)) return <Navigate to="/cashier-dashboard" replace />
+  if (/canteen[_\s-]*chef/i.test(placementDesignation)) return <Navigate to="/canteen-chef-dashboard" replace />
+  if (/canteen[_\s-]*manager/i.test(placementDesignation)) return <Navigate to="/canteen-manager" replace />
+  if (/canteen[_\s-]*staff/i.test(placementDesignation)) return <Navigate to="/canteen-staff-dashboard" replace />
+  // Legacy accounts may still normalize to `staff`; use the explicit Canteen
+  // designation rather than sending every Canteen employee to Manager.
+  if (role === 'staff' && /canteen\s*cashier|cashier/i.test(placementDesignation)) {
+    return <Navigate to="/cashier-dashboard" replace />
+  }
+  if (role === 'staff' && /canteen\s*(chef|staff)/i.test(placementDesignation)) {
+    return <Navigate to={/canteen\s*chef/i.test(placementDesignation) ? '/canteen-chef-dashboard' : '/canteen-staff-dashboard'} replace />
+  }
+  if (role === 'staff' && /canteen\s*manager/i.test(placementDesignation)) {
     return <Navigate to="/canteen-manager" replace />
   }
   if (['faculty', 'staff'].includes(role) && /placement\s*(coordinator|officer)|training\s*(and|&)\s*placement|(?:^|[_\s-])t\s*&\s*p(?:[_\s-]|$)|(?:^|[_\s-])tpo(?:[_\s-]|$)/i.test(placementDesignation)) {
@@ -62,7 +76,10 @@ export function RoleDashboard() {
   }
   if (role === 'admin') return isPortalPreview() ? <Navigate to="/user-access" replace /> : <Navigate to="/admin/dashboard" replace />
   if (role === 'super_admin') return <Navigate to="/superadmin/dashboard" replace />
-  if (['canteen_manager', 'canteen_cashier', 'cashier', 'canteen_chef', 'canteen_staff'].includes(role)) return <Navigate to="/canteen-manager" replace />
+  if (['canteen_cashier', 'cashier'].includes(role)) return <Navigate to="/cashier-dashboard" replace />
+  if (role === 'canteen_manager') return <Navigate to="/canteen-manager" replace />
+  if (role === 'canteen_chef') return <Navigate to="/canteen-chef-dashboard" replace />
+  if (role === 'canteen_staff') return <Navigate to="/canteen-staff-dashboard" replace />
   if (!['faculty', 'student', 'staff'].includes(role)) {
     authDiagnostic('dashboard role unresolved', { role })
     return <Navigate to="/unauthorized" replace />

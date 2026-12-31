@@ -1,0 +1,13 @@
+/* Shared settings-card styles used by the Canteen Staff settings page. */
+.faculty-settings-card {
+  background: var(--surface, #fff);
+  border: 1px solid var(--border, #e5e7eb);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.faculty-settings-card-body { padding: 20px; }
+.faculty-settings-card-header { display: flex; align-items: center; gap: 12px; }
+.faculty-settings-card-icon { display: grid; place-items: center; color: var(--primary, #2563eb); }
+.faculty-settings-card-footer { padding: 0 20px 20px; }
+

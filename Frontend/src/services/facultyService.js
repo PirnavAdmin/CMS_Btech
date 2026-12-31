@@ -91,8 +91,8 @@ export const normalizeFaculty = (source = {}) => {
       const des = String(first(source, ['designation', 'title', 'Designation', 'Title', 'designationName', 'DesignationName', 'role', 'Role'], '')).trim().toLowerCase()
       const teachingRoles = ['professor', 'associate professor', 'assistant professor', 'senior lecturer', 'lecturer', 'visiting faculty', 'guest faculty', 'hod', 'dean']
       if (teachingRoles.some(r => r === des)) return 'Teaching'
-      const nonTeachingRoles = ['librarian', 'assistant librarian', 'lab assistant', 'lab technician', 'system administrator', 'network administrator', 'network engineer', 'accountant', 'administrative officer', 'office assistant', 'junior assistant', 'attender', 'store keeper', 'technical assistant', 'clerk', 'warden', 'security guard', 'electrician', 'driver', 'plumber']
-      const isNonTeaching = nonTeachingRoles.includes(des) || /\b(librar|lab|system|network|account|administrat|office|junior assistant|store|technical assistant|clerk|attender|warden|security|driver|electrician|plumber|staff|non[-\s]?teaching)\b/i.test(des)
+      const nonTeachingRoles = ['librarian', 'assistant librarian', 'lab assistant', 'lab technician', 'system administrator', 'network administrator', 'network engineer', 'accountant', 'administrative officer', 'office assistant', 'junior assistant', 'attender', 'store keeper', 'technical assistant', 'clerk', 'warden', 'security guard', 'electrician', 'driver', 'plumber', 'canteen manager', 'canteen cashier', 'canteen chef', 'canteen staff']
+      const isNonTeaching = nonTeachingRoles.includes(des) || /\b(librar|lab|system|network|account|administrat|office|junior assistant|store|technical assistant|clerk|attender|warden|security|driver|electrician|plumber|canteen|chef|cashier|staff|non[-\s]?teaching)\b/i.test(des)
       return isNonTeaching ? 'Non-Teaching' : 'Teaching'
     })(),
     assignments: list(source.assignments ?? source.subjectAllocations),

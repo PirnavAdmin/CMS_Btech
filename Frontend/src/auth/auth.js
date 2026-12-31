@@ -46,6 +46,12 @@ export function decodeAccessClaims(token) {
 export function resolveRoleList(values) {
   const roles = new Set([values].flat(2).map(normalizeStoredRole).filter(Boolean))
   if (roles.has('staff')) roles.delete('accountant_fee_collector')
+  // Non-teaching is a broad employment classification. A specific Canteen
+  // role must win when both are returned by login (for example
+  // NON_TEACHING + CANTEEN_MANAGER).
+  for (const role of ['canteen_manager', 'canteen_cashier', 'cashier', 'canteen_chef', 'canteen_staff']) {
+    if (roles.has(role)) return role
+  }
   // Match live server authorization: platform access wins and a student
   // assignment caps ordinary module permissions.
   for (const role of ['super_admin', 'student', 'admin']) {
@@ -278,7 +284,14 @@ export function signOut() {
 }
 
 export function getUserRole() {
-  return (accessTokenRole(getAccessToken()) ?? normalizeStoredRole(readSessionValue([ROLE_STORAGE_KEY]))) || null
+  const resolved = (accessTokenRole(getAccessToken()) ?? normalizeStoredRole(readSessionValue([ROLE_STORAGE_KEY]))) || null
+  // Older tenant role catalogs stored the Canteen Chef designation under the
+  // generic CANTEEN_STAFF code. Keep genuine Canteen Staff unchanged, but let
+  // the explicit Chef designation select Chef-specific access.
+  if (resolved === 'canteen_staff' && /canteen\s+chef/i.test(readSessionValue(['btech-user-designation', DISPLAY_ROLE_STORAGE_KEY, 'btech-user-assigned-role']))) {
+    return 'canteen_chef'
+  }
+  return resolved
 }
 
 // Keep the assigned role label separate from the normalized value used by RBAC checks.

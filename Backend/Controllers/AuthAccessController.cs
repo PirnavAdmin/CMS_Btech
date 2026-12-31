@@ -24,7 +24,10 @@ public sealed class AuthAccessController : ControllerBase
         "semesters", "sections", "rooms", "subjects", "syllabus_management", "timetable", "credits", "electives", "materials", "faculty_directory",
         "faculty_attendance", "faculty_leaves", "faculty_payroll", "student_admissions", "student_profiles", "student_attendance",
         "student_promotions", "examinations", "marks", "results", "fees", "library", "meetings_events", "placement",
-        "roles_permissions", "academic_settings", "inventory_management"
+        "roles_permissions", "academic_settings", "inventory_management",
+        "canteen-dashboard", "canteen-menu", "canteen-orders", "canteen-inventory",
+        "canteen-outlets", "canteen-categories", "canteen-reports", "canteen-feedback",
+        "canteen-wallets", "canteen-settings"
     ];
 
     public AuthAccessController(IConfiguration configuration, ILogger<AuthAccessController> logger)

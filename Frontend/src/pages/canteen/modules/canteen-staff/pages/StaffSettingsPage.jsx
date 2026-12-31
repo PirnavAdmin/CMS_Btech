@@ -11,9 +11,8 @@ import {
   CheckCircle2,
   ShieldCheck,
   X,
+  Settings,
 } from 'lucide-react';
-import generalSettingsIcon from '@/assets/sidebar-3d/general-settings.svg';
-import ThemeSettingsCard from '@/shared/components/ThemeSettingsCard.jsx';
 import { getApiErrorMessage } from '@/api/axios.js';
 import {
   passwordRequirementResults,
@@ -298,12 +297,7 @@ export const StaffSettingsPage = () => {
           <div className="faculty-settings-card-body">
             <div className="faculty-settings-card-header">
               <div className="faculty-settings-card-icon">
-                <img
-                  className="faculty-settings-card-image"
-                  src={generalSettingsIcon}
-                  alt=""
-                  aria-hidden="true"
-                />
+                <Settings size={28} aria-hidden="true" />
               </div>
               <h3>General Settings</h3>
             </div>
@@ -322,7 +316,6 @@ export const StaffSettingsPage = () => {
           </div>
         </article>
 
-        <ThemeSettingsCard />
       </div>
 
       {/* General Settings Management Modal */}
