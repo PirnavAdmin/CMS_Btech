@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { FiArrowLeft, FiArrowRight, FiAward, FiBookOpen, FiCalendar, FiCheckCircle, FiChevronRight, FiClock, FiCode, FiDownload, FiExternalLink, FiFileText, FiPlay, FiMonitor, FiTarget, FiUsers, FiX } from 'react-icons/fi'
 import { getAuthStorage } from '../../auth/auth.js'
-import { placementTrainingResourcesApi } from '../../api/apiEndpoints.js'
+import { placementTrainingResourcesApi, profileApi } from '../../api/apiEndpoints.js'
 import { aptitudeCategories, technicalTopics, studentLevels, mockInterviewTypes, placementTrainingContent } from '../../services/placementTrainingShared.js'
 import './student-placement-training.css'
 
@@ -96,7 +96,24 @@ export default function StudentPlacementTraining() {
   const [bookings, setBookings] = useState(() => { try { return JSON.parse(localStorage.getItem(reminderStorageKey()) || '[]') } catch { return [] } })
   const [notice, setNotice] = useState('')
   const [publishedContent, setPublishedContent] = useState({ papers: [], sessions: [] })
-  useEffect(() => { let active = true; placementTrainingContent.listStudentContent().then(value => { if (active) setPublishedContent(value) }); return () => { active = false } }, [])
+  useEffect(() => {
+    let active = true
+    const refreshTraining = async () => {
+      const profileResult = await Promise.allSettled([profileApi.getProfile()])
+      if (!active) return
+      const profile = profileResult[0].status === 'fulfilled' ? profileResult[0].value : {}
+      const authStorage = getAuthStorage()
+      const branch = [profile.branchCode, profile.branch, profile.branchName, authStorage?.getItem('btech-user-branch')]
+      const batch = [profile.batch, profile.academicYear, profile.academicYearName, profile.graduationYear, authStorage?.getItem('btech-user-batch')]
+      try { const content = await placementTrainingContent.listStudentContent(branch, batch); if (active) setPublishedContent(content) }
+      catch { if (active) setPublishedContent({ papers: [], sessions: [] }) }
+    }
+    refreshTraining()
+    window.addEventListener('placement-training-content-updated', refreshTraining)
+    window.addEventListener('focus', refreshTraining)
+    window.addEventListener('storage', refreshTraining)
+    return () => { active = false; window.removeEventListener('placement-training-content-updated', refreshTraining); window.removeEventListener('focus', refreshTraining); window.removeEventListener('storage', refreshTraining) }
+  }, [])
   useEffect(() => { if (tab !== 'aptitude' || !quiz || finished) return; const timer = window.setInterval(() => setSeconds(value => { if (value <= 1) { setFinished(true); return 0 } return value - 1 }), 1000); return () => window.clearInterval(timer) }, [tab, quiz, finished])
   const available = useMemo(() => category === 'Mock Tests' ? questions : questions.filter(row => row.c === category || (category === 'Topic-wise Tests' && row.c !== 'Mock Tests')), [category])
   const startQuiz = () => { const rows = [...available].sort(() => Math.random() - .5).slice(0, Math.min(Number(count), available.length)); setQuiz(rows); setAnswer({}); setSeconds(Number(minutes) * 60); setFinished(false) }
