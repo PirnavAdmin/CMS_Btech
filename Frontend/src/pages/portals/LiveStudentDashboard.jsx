@@ -24,6 +24,7 @@ import StudentMessages from './StudentMessages'
 import StudentProfile from './StudentProfile'
 import StudentPlacements from './StudentPlacements.jsx'
 import StudentPlacementTraining from './StudentPlacementTraining.jsx'
+import StudentTransport from './StudentTransport.jsx'
 
 const localDate = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 const display = value => value == null || String(value).trim() === '' ? 'Not available' : value
@@ -343,6 +344,7 @@ export function LiveStudentModule({ screen, title }) {
   if (screen === 'results') return <StudentGradesReports />
   if (screen === 'placements') return <StudentPlacements />
   if (screen === 'placement-training-resources') return <StudentPlacementTraining />
+  if (screen === 'transport') return <StudentTransport />
   if (screen === 'notifications') return <StudentAnnouncements />
   if (screen === 'fees') return <StudentFeeManagement />
   if (screen === 'library') return <StudentLibrary />

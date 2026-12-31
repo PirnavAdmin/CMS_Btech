@@ -27,7 +27,7 @@ public sealed class AuthAccessController : ControllerBase
         "roles_permissions", "academic_settings", "inventory_management",
         "canteen-dashboard", "canteen-menu", "canteen-orders", "canteen-inventory",
         "canteen-outlets", "canteen-categories", "canteen-reports", "canteen-feedback",
-        "canteen-wallets", "canteen-settings"
+        "canteen-wallets", "canteen-settings", "transport"
     ];
 
     public AuthAccessController(IConfiguration configuration, ILogger<AuthAccessController> logger)
