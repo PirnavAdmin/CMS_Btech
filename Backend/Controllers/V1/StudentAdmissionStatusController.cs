@@ -595,12 +595,15 @@ namespace BTech.Controllers.V1
             if (connection.State != System.Data.ConnectionState.Open)
                 await connection.OpenAsync();
 
+            var tx = _context.Database.CurrentTransaction?.GetDbTransaction();
+            await BTech.Settings.StudentRegulationHelper.EnsureStudentsRegulationColumnAsync(connection, tx);
+
             await using (var insert = connection.CreateCommand())
             {
-                insert.Transaction = _context.Database.CurrentTransaction?.GetDbTransaction();
+                insert.Transaction = tx;
                 insert.CommandText = @"
 INSERT INTO students
-(admission_id, college_id, student_code, full_name, gender, date_of_birth, email, mobile, blood_group, address, course_id, branch_id, academic_year_id, status, created_at)
+(admission_id, college_id, student_code, full_name, gender, date_of_birth, email, mobile, blood_group, address, course_id, branch_id, academic_year_id, regulation_code, status, created_at)
 SELECT
     sa.AdmissionId,
     COALESCE(sa.AcademicCollegeId, sec.college_id),
@@ -609,7 +612,7 @@ SELECT
     sa.Gender, sa.DateOfBirth, COALESCE(sa.StudentEmail, sa.Email), sa.MobileNumber, sa.BloodGroup, sa.Address,
     COALESCE(sa.AcademicCourseId, sec.course_id),
     COALESCE(sa.AcademicBranchId, sec.branch_id),
-    sa.AcademicYearId, 1, UTC_TIMESTAMP()
+    sa.AcademicYearId, sa.Regulation, 1, UTC_TIMESTAMP()
 FROM studentadmissions sa
 LEFT JOIN sections sec ON sec.section_id = sa.SectionId
 WHERE sa.AdmissionId = @admissionId

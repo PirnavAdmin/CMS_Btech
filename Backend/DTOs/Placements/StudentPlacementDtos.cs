@@ -37,6 +37,7 @@ public sealed class StudentPlacementApplication
     public string JobTitle { get; init; } = "";
     public string ApplicationStatus { get; init; } = "";
     public DateTime AppliedAt { get; init; }
+    public string? Remarks { get; init; }
     public List<StudentInterviewSummary> Interviews { get; } = new();
     public StudentOfferSummary? Selection { get; set; }
 }
@@ -55,6 +56,7 @@ public sealed class StudentInterviewSummary
 
 public sealed class StudentOfferSummary
 {
+    public long SelectionId { get; init; }
     public long ApplicationId { get; init; }
     public string SelectionStatus { get; init; } = "";
     public string OfferStatus { get; init; } = "";
@@ -63,6 +65,19 @@ public sealed class StudentOfferSummary
     public string? CurrencyCode { get; init; }
     public string? JobLocation { get; init; }
     public DateTime? ExpectedJoiningDate { get; init; }
+    public DateTime? OfferExpiresAt { get; init; }
+    public string? OfferLetterPath { get; init; }
+    public string? Remarks { get; init; }
 }
 
 public sealed record StudentPlacementReceipt(long ApplicationId, long DriveId, string ApplicationStatus);
+
+public sealed class StudentOfferResponseRequest
+{
+    public string OfferStatus { get; set; } = "";
+}
+
+public sealed class StudentWithdrawApplicationRequest
+{
+    public string? Reason { get; set; }
+}

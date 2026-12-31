@@ -437,6 +437,18 @@ public sealed class ModulePermissionMiddleware
                 module == "inventory_management" &&
                 IsEmployeeInventorySelfService(context.Request.Method, path))
                 granted = 1;
+            // Employee self-service attendance punch (own check-in / check-out) and own leave apply/cancel
+            // are strictly scoped to the authenticated actor in their controllers.
+            if (!roleCodes.Contains("STUDENT") &&
+                (userOverride is null or 1) &&
+                ((module == "faculty_attendance" &&
+                  ((HttpMethods.IsPost(context.Request.Method) && path.Equals("/api/v1/faculty-attendance/self/check-in", StringComparison.OrdinalIgnoreCase)) ||
+                   (HttpMethods.IsPut(context.Request.Method) && path.Equals("/api/v1/faculty-attendance/self/check-out", StringComparison.OrdinalIgnoreCase)))) ||
+                 (module == "faculty_leaves" &&
+                  ((HttpMethods.IsPost(context.Request.Method) && path.Equals("/api/v1/faculty-leave/requests", StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(context.Request.Query["self"], "true", StringComparison.OrdinalIgnoreCase)) ||
+                   (HttpMethods.IsPut(context.Request.Method) && path.Equals("/api/v1/faculty-leave/self/cancel", StringComparison.OrdinalIgnoreCase))))))
+                granted = 1;
             if (granted != 1)
             {
                 _logger.LogWarning("Module permission denied. UserId={UserId}, CollegeId={CollegeId}, Module={Module}, Action={Action}, Method={Method}, Path={Path}, CorrelationId={CorrelationId}",
@@ -557,9 +569,15 @@ public sealed class ModulePermissionMiddleware
     }
 
     private static bool IsStudentPlacementRequest(string method, string path) =>
-        (HttpMethods.IsGet(method) && path.Equals("/api/v1/student-portal/placements", StringComparison.OrdinalIgnoreCase)) ||
-        (HttpMethods.IsPost(method) && IsStudentPlacementApplyPath(path)) ||
+        (HttpMethods.IsGet(method) &&
+         (path.Equals("/api/v1/student-portal/placements", StringComparison.OrdinalIgnoreCase) ||
+          path.Equals("/api/v1/student-portal/placements/training-resources", StringComparison.OrdinalIgnoreCase))) ||
+        (HttpMethods.IsPost(method) && (IsStudentPlacementApplyPath(path) || IsStudentPlacementActionPath(path))) ||
         (HttpMethods.IsGet(method) && IsStudentPlacementResourcePath(path));
+
+    private static bool IsStudentPlacementActionPath(string path) =>
+        path.ToLowerInvariant().Split('/') is ["", "api", "v1", "student-portal", "placements", "applications", var appId, "offer-response" or "withdraw"] &&
+        long.TryParse(appId, out var id) && id > 0;
 
     private static bool IsStudentPlacementResourcePath(string path) =>
         path.Equals("/api/v1/placement-drive-papers/student", StringComparison.OrdinalIgnoreCase) ||
@@ -569,7 +587,7 @@ public sealed class ModulePermissionMiddleware
     private static string? ResolveModule(string path)
     {
         if (path.Equals("/api/v1/student-portal/placements", StringComparison.OrdinalIgnoreCase) ||
-            IsStudentPlacementApplyPath(path) || IsStudentPlacementResourcePath(path))
+            IsStudentPlacementApplyPath(path) || IsStudentPlacementActionPath(path) || IsStudentPlacementResourcePath(path))
             return "placement";
         if (path.Equals("/api/v1/student-portal/examinations", StringComparison.OrdinalIgnoreCase))
             return "examinations";

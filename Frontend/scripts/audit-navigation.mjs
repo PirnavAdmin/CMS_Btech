@@ -74,7 +74,10 @@ for (const file of files('src').filter(file => file.endsWith('.jsx') && !/\.(?:v
     const names = [...element.matchAll(/<([A-Z]\w*)\b/g)].map(row => row[1])
     const component = names.filter(name => !['AcademicProvider', 'FacultyRouteErrorBoundary', 'ProtectedRoute', 'RoleDashboard', 'PortalRoute'].includes(name))[0] || names[0] || null
     if (own || /\bindex\b/.test(tag)) for (const path of paths) {
-      const module = path === '*' ? MODULE_REGISTRY.find(module => module.id === 'landing') : findModuleForPath(path)
+      const module = path === '*' ? MODULE_REGISTRY.find(module => module.id === 'landing')
+        : findModuleForPath(path) || (file.startsWith('src/pages/canteen/portals/') || path === '/canteen-manager/*'
+          ? MODULE_REGISTRY.find(module => module.id === 'canteen_management')
+          : path === '/superadmin/dashboard' ? MODULE_REGISTRY.find(module => module.id === 'dashboard') : null)
       inventory.push({ moduleId: module?.id || null, moduleName: module?.label || 'Unclassified / system route', route: path || '/', component,
         componentFile: imported[component] || (component ? file : null), source: `${file}:${source.slice(0, match.index).split('\n').length}`,
         permission: module?.permission?.module || null, roles: path === '/dashboard' ? ['admin', 'faculty', 'student', 'staff'] : roles,

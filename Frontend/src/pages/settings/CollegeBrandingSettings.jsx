@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { AlignCenter, AlignLeft, AlignRight, ArrowLeft, RotateCcw, Save } from 'lucide-react'
 import DashboardLayout from '../../layouts/DashboardLayout.jsx'
 import { useAcademic } from '../../context/AcademicContext'
+import { globalSettingsApi } from '../../api/apiEndpoints'
 import { fetchCollegeLogo, getCollegeLogoUrl, isBackendCollegeLogo } from '../../auth/collegeApi'
 import { collegeLogoValue } from '../../utils/collegeLogo'
 import {
@@ -57,12 +58,24 @@ export default function CollegeBrandingSettings() {
   const [draft, setDraft] = useState(() => readCollegeBranding(selectedCollegeId, collegeName))
   const [collegeBrandLogo, setCollegeBrandLogo] = useState('')
   const [notice, setNotice] = useState(null)
+  const [saving, setSaving] = useState(false)
 
   useEffect(() => {
     const initial = readCollegeBranding(selectedCollegeId, collegeName)
     setSavedSnapshot(initial)
     setDraft(initial)
     setNotice(null)
+    if (!selectedCollegeId) return undefined
+    let active = true
+    globalSettingsApi.getBranding(selectedCollegeId)
+      .then((serverBranding) => {
+        if (!active || !serverBranding?.updatedAt) return
+        const synced = saveCollegeBranding(selectedCollegeId, serverBranding, collegeName)
+        setSavedSnapshot(synced)
+        setDraft(synced)
+      })
+      .catch(() => {})
+    return () => { active = false }
   }, [selectedCollegeId, collegeName])
 
   useEffect(() => {
@@ -92,19 +105,41 @@ export default function CollegeBrandingSettings() {
     [draft, savedSnapshot],
   )
 
-  const handleSave = (event) => {
+  const handleSave = async (event) => {
     event.preventDefault()
-    const saved = saveCollegeBranding(selectedCollegeId, draft, collegeName)
-    setSavedSnapshot(saved)
-    setDraft(saved)
-    setNotice({ type: 'success', text: 'Portal & sidebar branding saved and applied live.' })
+    if (saving) return
+    setSaving(true)
+    try {
+      const normalized = saveCollegeBranding(selectedCollegeId, draft, collegeName)
+      if (selectedCollegeId) {
+        await globalSettingsApi.saveBranding(normalized, selectedCollegeId)
+      }
+      setSavedSnapshot(normalized)
+      setDraft(normalized)
+      setNotice({ type: 'success', text: 'Portal & sidebar branding saved to server and applied live.' })
+    } catch (err) {
+      setNotice({ type: 'error', text: err?.message || 'Unable to save branding to server.' })
+    } finally {
+      setSaving(false)
+    }
   }
 
-  const handleReset = () => {
-    const defaults = resetCollegeBranding(selectedCollegeId, collegeName)
-    setSavedSnapshot(defaults)
-    setDraft(defaults)
-    setNotice({ type: 'success', text: 'Branding reset to default college name and initial.' })
+  const handleReset = async () => {
+    if (saving) return
+    setSaving(true)
+    try {
+      const defaults = resetCollegeBranding(selectedCollegeId, collegeName)
+      if (selectedCollegeId) {
+        await globalSettingsApi.saveBranding(defaults, selectedCollegeId)
+      }
+      setSavedSnapshot(defaults)
+      setDraft(defaults)
+      setNotice({ type: 'success', text: 'Branding reset to default college name and initial.' })
+    } catch (err) {
+      setNotice({ type: 'error', text: err?.message || 'Unable to reset branding on server.' })
+    } finally {
+      setSaving(false)
+    }
   }
 
   const applyPreset = (preset) => {

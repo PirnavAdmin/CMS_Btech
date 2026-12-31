@@ -11,7 +11,7 @@ const states = { previousStatus: 'From', currentStatus: 'To' }
 const columns = {
   requestAudit: { ...common, eventType: 'Action', ...states },
   payrollAudit: { ...common, revisionNo: 'Revision', ...states },
-  documents: { ...common, label: 'Label', documentType: 'Type', referenceCode: 'Reference' },
+  documents: { recordedAt: 'Date', source: 'Source', recordCode: 'Related record', label: 'Document', documentType: 'Type', referenceCode: 'Reference' },
   paymentReferences: { paymentDate: 'Payment date', paymentMode: 'Mode', transactionReference: 'Transaction reference',
     receiptNumber: 'Receipt', totalAmount: 'Amount' },
 }
@@ -55,12 +55,11 @@ export default function AccountantReport({ report }) {
     </select></label>}
     {result?.key !== key ? <p role="status">Loading records…</p> : result.failed
       ? <p role="alert">Unable to load this register.</p>
-      : !data.items.length ? <p>No records on this page.</p>
       : <div className="acct-table-wrap"><table className="acct-table">
         <thead><tr>{Object.entries(fields).map(([field, label]) => <th key={field}>{label}</th>)}</tr></thead>
-        <tbody>{data.items.map(row => <tr key={payments ? row.paymentId : row.source + '-' + row.eventId}>
+        <tbody>{data.items.length ? data.items.map((row, index) => <tr key={row.documentMetadataId || row.eventId || row.paymentId || row.id || `${row.source}-${index}`}>
           {Object.keys(fields).map(field => <td key={field}>{display(field, row[field])}</td>)}
-        </tr>)}</tbody>
+        </tr>) : <tr><td colSpan={Object.keys(fields).length}>{report === 'documents' ? 'No finance document references were found.' : 'No records match this selection.'}</td></tr>}</tbody>
       </table></div>}
     {data && <Pagination currentPage={page} totalPages={data.totalPages} pageSize={25} onPageChange={setPage}
       recordCount={data.totalCount} firstRecord={(page - 1) * 25 + 1} lastRecord={Math.min(page * 25, data.totalCount)} />}

@@ -5,7 +5,7 @@ import { collegeRequest } from '../utils/collegeRequest.js'
 import { createApiUnavailableError, notifyApiUnavailable } from '../api/apiFailureNotice'
 import { selectedCollegeId } from '../utils/collegeScope.js'
 const cleanUrl = (url) => (url || "").replace(/\/+$/, "");
-const DEFAULT_API_BASE_URL = "https://prune-abroad-blemish.ngrok-free.dev"
+const DEFAULT_API_BASE_URL = "https://consolidation-kissing-heel-recovery.trycloudflare.com"
 const friendlyValidationMessage = (errors) => {
   if (!errors || typeof errors !== "object") return "";
   const fields = Object.keys(errors);
@@ -376,6 +376,7 @@ export const getCollegeLogoUrl = (collegeId, logoValue, extraKeys = []) => {
     !source.includes('/');
   if (isStoredFileName && collegeId) return getCollegeLogoEndpoint(collegeId);
 
+  if (!source) return '';
   return resolveCollegeLogo(source, collegesBaseUrl) || (collegeId ? getCollegeLogoEndpoint(collegeId) : '');
 };
 

@@ -1,4 +1,4 @@
-﻿import { accountInvitationFailure, invitationDeliveryMessage } from '../utils/accountInvitationFailure.js'
+import { accountInvitationFailure, invitationDeliveryMessage } from '../utils/accountInvitationFailure.js'
 import { GENERIC_ERROR_MESSAGE, userErrorMessage } from '../utils/userError.js'
 import { collegeRequest } from '../utils/collegeRequest.js'
 import { selectedCollegeId, createCollegeScope, collegeField } from '../utils/collegeScope.js'
@@ -27,7 +27,7 @@ const cachedStudentPhoto = () => {
   try { const key = studentPhotoCacheKey(); return key ? localStorage.getItem(key) || '' : '' }
   catch { return '' }
 }
-const DEFAULT_API_BASE_URL = 'https://prune-abroad-blemish.ngrok-free.dev';
+const DEFAULT_API_BASE_URL = 'https://consolidation-kissing-heel-recovery.trycloudflare.com';
 // Results endpoints are optional until the institution's result service is integrated.
 export const RESULTS_API_ENABLED = String(import.meta.env.VITE_RESULTS_API_ENABLED || '').toLowerCase() === 'true'
 
@@ -2530,6 +2530,16 @@ export const studentPlacementsApi = {
     `${STUDENT_PLACEMENTS_URL}/drives/${requiredId(driveId, 'Placement drive ID')}/applications`,
     { method: 'POST' },
   )),
+  respondOffer: async (applicationId, offerStatus) => normalizeRecord(await jsonRequest(
+    `${STUDENT_PLACEMENTS_URL}/applications/${requiredId(applicationId, 'Application ID')}/offer-response`,
+    'POST',
+    { offerStatus },
+  )),
+  withdraw: async (applicationId, reason) => normalizeRecord(await jsonRequest(
+    `${STUDENT_PLACEMENTS_URL}/applications/${requiredId(applicationId, 'Application ID')}/withdraw`,
+    'POST',
+    { reason: reason || null },
+  )),
 }
 
 export const facultyPayrollApi = {
@@ -2878,6 +2888,14 @@ export const globalSettingsApi = {
     dataResponse(await jsonRequest(withQuery(endpoint('/api/v1/college-settings/global/notification-policy'), { collegeId }), 'PUT', payload)),
   sendTestEmail: async payload =>
     jsonRequest(endpoint('/api/college-settings/test-email'), 'POST', payload),
+  getRegulations: async (collegeId, options = {}) =>
+    dataResponse(await request(withQuery(endpoint('/api/v1/college-settings/global/regulations'), { collegeId }), options)),
+  createRegulation: async (payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint('/api/v1/college-settings/global/regulations'), { collegeId }), 'POST', payload)),
+  updateRegulation: async (regulationId, payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint(`/api/v1/college-settings/global/regulations/${encodeURIComponent(regulationId)}`), { collegeId }), 'PUT', payload)),
+  deleteRegulation: async (regulationId, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint(`/api/v1/college-settings/global/regulations/${encodeURIComponent(regulationId)}`), { collegeId }), 'DELETE')),
 };
 
 const feeAccountingBase = endpoint('/api/v1/fee-accounting')

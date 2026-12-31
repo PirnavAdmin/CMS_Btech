@@ -7,6 +7,7 @@ import { isPortalPreview } from '../../auth/portalPreview.js'
 import './accounting-panel.css'
 
 export const accountingScreens = {
+  'budget-ledger': ['budgets', 'general-ledger', 'periods'],
   cashbook: ['cashbook'],
   budgets: ['budgets', 'funds', 'periods', 'accounts'],
   'funds-grants': ['funds', 'budgets', 'periods', 'accounts'],
@@ -19,10 +20,10 @@ export const accountingScreens = {
   'audit-findings': ['observations'],
 }
 const titles = {
-  cashbook: 'Posted cash and bank entries',
+  cashbook: 'Cash book entries',
   budgets: 'Budgets', funds: 'Funds', periods: 'Fiscal periods', accounts: 'Chart of accounts',
-  investments: 'Investments', observations: 'Audit observations', journals: 'Journals',
-  'general-ledger': 'Posted ledger', 'trial-balance': 'Trial balance',
+  investments: 'Fixed deposits', observations: 'Audit observations', journals: 'Journals',
+  'general-ledger': 'General ledger', 'trial-balance': 'Trial balance',
   'income-expenditure': 'Income & expenditure', 'balance-sheet': 'Balance sheet', 'cash-flow': 'Cash flow',
 }
 
@@ -32,6 +33,7 @@ const columns = {
   investments: ['institution', 'instrument', 'principal', 'startsOn', 'maturesOn'],
   observations: ['ownerId', 'dueOn', 'evidenceRef'], journals: ['entryDate', 'periodId'],
   'general-ledger': ['journalId','entryDate', 'code', 'description', 'accountCode', 'debit', 'credit', 'budgetId', 'flowClass'],
+  cashbook: ['entryDate', 'code', 'description', 'accountCode', 'debit', 'credit'],
   'trial-balance': ['code', 'name', 'category', 'opening', 'debit', 'credit', 'closing'],
   'income-expenditure': ['code', 'name', 'category', 'debit', 'credit'],
   'balance-sheet': ['code', 'name', 'category', 'closing'],
@@ -43,8 +45,9 @@ const totals = {
   'balance-sheet': ['assets','liabilities','equity','accumulatedResult'],
   'cash-flow': ['opening','operating','investing','financing','netChange','closing'],
 }
-const amounts = new Set([...Object.values(totals).flat(),'allocation','utilized','principal'])
-const label = field => field.replace(/([a-z])([A-Z])/g,'$1 $2').replace(/^./, c => c.toUpperCase()).replace(/ Id$/, ' ID')
+const amounts = new Set([...Object.values(totals).flat(),'allocation','utilized','principal','debit','credit'])
+const fieldLabels = { id: 'ID', periodId: 'Fiscal period ID', fundId: 'Fund ID', accountId: 'Account ID', journalId: 'Journal ID', budgetId: 'Budget', accountCode: 'Account', ownerId: 'Owner', dueOn: 'Due date', code: 'Code', startsOn: 'Starts on', endsOn: 'Ends on', entryDate: 'Entry date', allocation: 'Budget amount', utilized: 'Spent', state: 'Status' }
+const label = field => fieldLabels[field] || field.replace(/([a-z])([A-Z])/g,'$1 $2').replace(/^./, c => c.toUpperCase()).replace(/ Id$/, ' ID')
 const amount = n => typeof n === 'number' && Number.isFinite(n)
   ? n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : 'Unavailable'
 function display(field, value) {
@@ -80,17 +83,16 @@ function useLoad(key, read, previewData) {
   return key && result?.key === key ? result : {}
 }
 
-function Grid({ fields, rows, action }) {
-  if (!rows.length) return <p className="acct-empty">No records for this selection.</p>
-  return <div className="acct-table-wrap"><table className="acct-table">
-    <thead><tr>{fields.map(f => <th key={f}>{label(f)}</th>)}{action && <th>Details</th>}</tr></thead>
-    <tbody>{rows.map((row, index) => <tr key={row.id ?? index}>
-      {fields.map(f => <td key={f} className={amounts.has(f) ? 'book-number' : undefined}>{display(f, row[f])}</td>)}
+function Grid({ fields, rows, action, labels = {} }) {
+  const columnCount = fields.length + (action ? 1 : 0)
+  return <div className="acct-table-wrap acct-accounting-table-wrap"><table className="acct-table acct-accounting-table">
+    <thead><tr>{fields.map(field => <th key={field}>{labels[field] || label(field)}</th>)}{action && <th>Action</th>}</tr></thead>
+    <tbody>{rows.length ? rows.map((row, index) => <tr key={row.id ?? index}>
+      {fields.map(field => <td key={field} className={amounts.has(field) ? 'book-number' : undefined}>{display(field, row[field])}</td>)}
       {action && <td>{action(row)}</td>}
-    </tr>)}</tbody>
+    </tr>) : <tr><td className="acct-accounting-table__empty" colSpan={columnCount}>No records for this selection.</td></tr>}</tbody>
   </table></div>
 }
-
 function Pages({ result, change }) {
   if (!result.totalCount) return null
   const pageSize = result.pageSize || 25
@@ -125,6 +127,83 @@ function sampleReport(name) {
   return { hasPostings: true, currencyCode: 'INR', periodState: 'CLOSED', statement: statements[name] }
 }
 
+function IncomeExpenditureTables({ statement }) {
+  const rows = Array.isArray(statement?.rows) ? statement.rows : []
+  const rupees = value => typeof value === 'number' && Number.isFinite(value)
+    ? `₹${value.toLocaleString('en-IN', { maximumFractionDigits: 2 })}` : 'Unavailable'
+  const isIncome = row => /income|revenue/i.test(String(row.category || ''))
+  const amountFor = row => {
+    if (typeof row.amount === 'number') return row.amount
+    return isIncome(row) ? (Number(row.credit) || 0) - (Number(row.debit) || 0)
+      : (Number(row.debit) || 0) - (Number(row.credit) || 0)
+  }
+  const groups = [
+    { key: 'income', title: 'Income', rows: rows.filter(isIncome), total: statement?.income },
+    { key: 'expenditure', title: 'Expenditure', rows: rows.filter(row => !isIncome(row)), total: statement?.expenditure },
+  ]
+  const totalFor = group => typeof group.total === 'number'
+    ? group.total
+    : group.rows.reduce((sum, row) => sum + amountFor(row), 0)
+
+  return <div className="acct-statement-groups">
+    {groups.map(group => {
+      const total = typeof group.total === 'number' || group.rows.length ? totalFor(group) : null
+      return <section className="acct-statement-group" key={group.key} aria-label={`${group.title} statement`}>
+        <h3>{group.title}</h3>
+        <div className="acct-table-wrap acct-accounting-table-wrap">
+          <table className="acct-table acct-accounting-table acct-statement-table">
+            <thead><tr><th>Account head</th><th className="book-number">Amount (₹)</th></tr></thead>
+            <tbody>
+              {group.rows.length ? group.rows.map((row, index) => <tr key={row.code || index}>
+                <td>{row.name || row.description || row.code || '—'}</td>
+                <td className="book-number">{rupees(amountFor(row))}</td>
+              </tr>) : <tr><td colSpan="2" className="acct-accounting-table__empty">No {group.title.toLowerCase()} records for this period.</td></tr>}
+            </tbody>
+            <tfoot><tr><th>Total {group.title.toLowerCase()}</th><th className="book-number">{total === null ? '—' : rupees(total)}</th></tr></tfoot>
+          </table>
+        </div>
+      </section>
+    })}
+  </div>
+}
+
+function SingleStatementTable({ rows, emptyText, sectionLabel = 'Section' }) {
+  const money = value => typeof value === 'number' && Number.isFinite(value)
+    ? `\u20B9${value.toLocaleString('en-IN', { maximumFractionDigits: 2 })}` : '—'
+  return <div className="acct-table-wrap acct-accounting-table-wrap">
+    <table className="acct-table acct-accounting-table acct-statement-table acct-single-statement-table">
+      <thead><tr><th>Account head</th><th>{sectionLabel}</th><th className="book-number">{'Amount (' + '\u20B9' + ')'}</th></tr></thead>
+      <tbody>{rows.length ? rows.map((row, index) => <tr key={row.key || row.code || index}>
+        <td>{row.label || row.name || row.code}</td><td>{row.section || '—'}</td><td className="book-number">{money(row.amount)}</td>
+      </tr>) : <tr><td colSpan="3" className="acct-accounting-table__empty">{emptyText}</td></tr>}</tbody>
+    </table>
+  </div>
+}
+
+function BalanceSheetTables({ statement }) {
+  const rows = Array.isArray(statement?.rows) ? statement.rows : []
+  const assets = rows.filter(row => row.category === 'ASSET').map(row => ({ ...row, amount: Number(row.closing) || 0, section: 'Asset' }))
+  const obligations = rows.filter(row => ['LIABILITY', 'EQUITY'].includes(row.category))
+    .map(row => ({ ...row, amount: -(Number(row.closing) || 0), section: row.category === 'LIABILITY' ? 'Liability' : 'Equity' }))
+  if (typeof statement?.accumulatedResult === 'number') obligations.push({ key: 'accumulated-result', label: 'Accumulated result', amount: statement.accumulatedResult, section: 'Equity' })
+  const tableRows = [...assets, ...obligations]
+  if (typeof statement?.assets === 'number') tableRows.push({ key: 'total-assets', label: 'Total assets', amount: statement.assets, section: 'Total' })
+  if (typeof statement?.liabilities === 'number' && typeof statement?.equity === 'number' && typeof statement?.accumulatedResult === 'number')
+    tableRows.push({ key: 'total-liabilities-equity', label: 'Total liabilities & equity', amount: statement.liabilities + statement.equity + statement.accumulatedResult, section: 'Total' })
+  return <SingleStatementTable rows={tableRows} emptyText="No balance sheet records for this period." />
+}
+
+function CashFlowTables({ statement }) {
+  const rows = statement ? [
+    { key: 'opening', label: 'Opening cash balance', section: 'Cash position', amount: statement.opening },
+    { key: 'operating', label: 'Operating activities', section: 'Cash flow activity', amount: statement.operating },
+    { key: 'investing', label: 'Investing activities', section: 'Cash flow activity', amount: statement.investing },
+    { key: 'financing', label: 'Financing activities', section: 'Cash flow activity', amount: statement.financing },
+    { key: 'net-change', label: 'Net change in cash', section: 'Cash position', amount: statement.netChange },
+    { key: 'closing', label: 'Closing cash balance', section: 'Cash position', amount: statement.closing },
+  ] : []
+  return <SingleStatementTable rows={rows} emptyText="No cash flow records for this period." sectionLabel="Type" />
+}
 function sampleRegister(name, page) {
   const sample = accountantPreviewData.accounting
   const records = name === 'periods' ? sample.periods
@@ -150,7 +229,7 @@ function accountingExample(screen, field) {
   return undefined
 }
 
-function Report({ name }) {
+function Report({ name, onSetupAccount }) {
   const [period, setPeriod] = useState('')
   const [account, setAccount] = useState('')
   const [page, setPage] = useState(1)
@@ -160,13 +239,18 @@ function Report({ name }) {
   const ready = period && (!cash || account)
   const refs = useLoad(name, () => Promise.all([api.options('periods'), ledger ? api.options('accounts') : []]), [accountantPreviewData.accounting.periods, ledger ? accountantPreviewData.accounting.accounts : []])
   const periods = refs.data?.[0].filter(r => ['APPROVED','CLOSING','CLOSED'].includes(r.state)) || []
+  useEffect(() => {
+    if (!period && periods.length) setPeriod(String(periods[0].id))
+  }, [period, periods])
   const result = useLoad(ready && [name, period, account, page].join('/'), () => api.report(reportName, period, page, account), sampleReport(name))
   if (refs.error) return <p role="alert">{refs.error}</p>
   if (!refs.data) return <p role="status">Loading fiscal periods…</p>
-  if (!periods.length) return <p className="acct-empty">An approved fiscal period is required to view this report. Open General ledger / Fiscal periods to submit or review one.</p>
+  if (!periods.length) return name === 'income-expenditure' ? <IncomeExpenditureTables />
+    : name === 'balance-sheet' ? <BalanceSheetTables />
+      : name === 'cash-flow' ? <CashFlowTables /> : <Grid fields={columns[name]} rows={[]} />
   const data = result.data
   const accounts = refs.data[1].filter(r => r.state === 'APPROVED' && (!cash || r.isCash))
-  if (cash && !accounts.length) return <p className="acct-empty">Set up an approved cash account in General ledger / Chart of accounts.</p>
+  if (cash && !accounts.length) return <div className="acct-empty acct-period-empty"><span>An approved cash account is required to show cash book entries.</span><button type="button" className="acct-button acct-button--secondary" onClick={onSetupAccount}>Set up cash account</button></div>
   return <>
     <div className="acct-toolbar">
       <Picker label="Report period" empty="Select period (e.g. December 2026)" choices={periods} value={period} change={v => { setPeriod(v); setPage(1) }} />
@@ -175,11 +259,18 @@ function Report({ name }) {
     </div>
     {ready && (result.error ? <p role="alert">{result.error}</p> : !data ? <p role="status">Loading posted entries…</p> :
       ledger ? <><p>Posted lines · {data.currencyCode}</p><Grid fields={columns[reportName]} rows={data.items} /><Pages result={data} change={setPage} /></> :
-      !data.hasPostings ? <p>No posted entries through this period.</p> :
+      !data.hasPostings ? name === 'income-expenditure' ? <IncomeExpenditureTables statement={data.statement} />
+        : name === 'balance-sheet' ? <BalanceSheetTables statement={data.statement} />
+          : name === 'cash-flow' ? <CashFlowTables statement={data.statement} />
+            : <p>No posted entries through this period.</p> :
       <><p>Posted entries · {data.currencyCode} · Period {data.periodState.toLowerCase()}</p>
-        <dl className="book-totals">{totals[name].map(k => <div key={k}><dt>{label(k)}</dt><dd>{amount(data.statement[k])}</dd></div>)}</dl>
-        <Grid fields={columns[name]} rows={data.statement.rows} />
-        <p>Opening and closing account balances use debit minus credit. Only journals posted in this ledger are included.</p>
+        {name === 'income-expenditure' ? <IncomeExpenditureTables statement={data.statement} />
+          : name === 'balance-sheet' ? <BalanceSheetTables statement={data.statement} />
+            : name === 'cash-flow' ? <CashFlowTables statement={data.statement} /> : <>
+          <dl className="book-totals">{totals[name].map(k => <div key={k}><dt>{label(k)}</dt><dd>{amount(data.statement[k])}</dd></div>)}</dl>
+          <Grid fields={columns[name]} rows={data.statement.rows} />
+          <p>Opening and closing account balances use debit minus credit. Only journals posted in this ledger are included.</p>
+        </>}
       </>)}
   </>
 }
@@ -326,7 +417,7 @@ function Create({ name, busy, save }) {
   </form>
 }
 
-function Register({ name, rights, collegeId }) {
+function Register({ name, rights, collegeId, onRefresh }) {
   const [page, setPage] = useState(1)
   const [revision, refresh] = useState(0)
   const [selected, select] = useState(null)
@@ -350,18 +441,38 @@ function Register({ name, rights, collegeId }) {
   if (error) return <p role="alert">{error}</p>
   if (!data) return <p role="status">Loading register…</p>
   const canCreate = rights.create && data.access?.canSubmit === true
+  const tableFields = name === 'investments' ? ['code','institution','instrument','principal','startsOn','maturesOn','state']
+    : name === 'observations' ? ['code','description','state']
+      : ['code','description',...columns[name],'state']
+  const tableLabels = name === 'periods' ? { startsOn: 'Period starts', endsOn: 'Period ends' }
+    : name === 'investments' ? { startsOn: 'Deposit date', maturesOn: 'Maturity date' }
+      : name === 'observations' ? { description: 'Observation' } : undefined
+  const createLabel = name === 'periods' ? 'New fiscal period' : name === 'investments' ? 'Add fixed deposit' : name === 'budgets' ? 'New budget' : 'New record'
   return <>
-    <div className="acct-toolbar">
+    {name === 'observations' ? <header className="acct-audit-heading">
+      <h2>{titles[name]}</h2>
+      <div className="acct-toolbar">
+        {selected ? <button type="button" className="acct-button" disabled={busy} onClick={() => { select(null); notify(null) }}>Back to register</button>
+          : canCreate ? <button type="button" className="acct-button acct-button--primary" onClick={() => { select('new'); notify(null) }}>{createLabel}</button>
+          : <span>Submission access unavailable</span>}
+        {name !== 'observations' && data.currencyCode && <span>Currency · {data.currencyCode}</span>}
+        <button type="button" className="acct-button" onClick={onRefresh}>Refresh</button>
+      </div>
+    </header> : <div className="acct-toolbar">
       {selected ? <button className="acct-button" disabled={busy} onClick={() => { select(null); notify(null) }}>Back to register</button>
-        : canCreate ? <button className="acct-button acct-button--primary" onClick={() => { select('new'); notify(null) }}>New record</button>
+        : canCreate ? <button className="acct-button acct-button--primary" onClick={() => { select('new'); notify(null) }}>{createLabel}</button>
         : <span>Submission access unavailable</span>}
       {data.currencyCode && <span>Currency · {data.currencyCode}</span>}
-    </div>
+    </div>}
     {notice && <p role={notice.error ? 'alert' : 'status'}>{notice.text}</p>}
     {selected === 'new' ? canCreate && <Create {...{name,busy,save}} /> :
       selected ? <Review {...{name,busy,save,rights}} record={selected} access={data.access} /> :
-      <><Grid fields={['id','code','description',...columns[name],'state']} rows={data.items}
-        action={record => <button className="acct-button" onClick={() => { select(record); notify(null) }}>View</button>} />
+      <><Grid fields={tableFields} labels={tableLabels} rows={data.items}
+        action={record => name === 'observations' ? <div className="acct-row-actions">
+          <button type="button" className="acct-button" onClick={() => { select(record); notify(null) }}>View</button>
+          <button type="button" className="acct-button" disabled title="Editing audit observations is not available yet">Edit</button>
+          <button type="button" className="acct-button" disabled title="Deleting audit observations is not available yet">Delete</button>
+        </div> : <button className="acct-button" onClick={() => { select(record); notify(null) }}>View</button>} />
       <Pages result={data} change={setPage} /></>}
   </>
 }
@@ -370,17 +481,20 @@ export default function AccountingPanel({ screen, rights, collegeId }) {
   const tabs = accountingScreens[screen]
   const [name, choose] = useState(tabs[0])
   const [revision, refresh] = useState(0)
+  useEffect(() => { if (!tabs.includes(name)) choose(tabs[0]) }, [name, tabs])
   if (!rights.fees) return <p className="acct-empty" role="status">Finance view permission is required.</p>
   const report = name === 'cashbook' || name === 'general-ledger' || totals[name]
-  return <section className="acct-panel book-panel">
-    <header className="acct-panel__head"><h2>{titles[name]}</h2>
-      <button className="acct-button" onClick={() => refresh(v => v+1)}>Refresh</button>
-    </header>
+  return <section className={`acct-panel book-panel${screen === 'audit-findings' ? ' book-panel--audit' : ''}`}>
+    {screen !== 'audit-findings' && <header className="acct-panel__head"><h2>{titles[name]}</h2>
+      <div className="acct-toolbar">{screen === 'cashbook' && ['periods','accounts'].includes(name) && <button type="button" className="acct-button acct-button--secondary" onClick={() => choose('cashbook')}>Back to cash book</button>}
+        <button className="acct-button" onClick={() => refresh(v => v+1)}>Refresh</button>
+      </div>
+    </header>}
     {tabs.length > 1 && <nav className="acct-workflow-tabs" aria-label="Accounting registers">
       {tabs.map(key => <button type="button" key={key} className={key === name ? 'is-active' : ''}
         aria-pressed={key === name} onClick={() => choose(key)}>{titles[key]}</button>)}
     </nav>}
-    {report ? <Report key={name+revision} name={name} /> :
-      <Register key={name+revision} {...{name,rights,collegeId}} />}
+    {report ? <Report key={name+revision} name={name} onSetupAccount={() => choose('accounts')} /> :
+      <Register key={name+revision} {...{name,rights,collegeId}} onRefresh={() => refresh(v => v+1)} />}
   </section>
 }

@@ -195,6 +195,42 @@ export default function StudentPlacements() {
     }
   }
 
+  const respondOffer = async (applicationId, offerStatus, companyName) => {
+    if (pending.current || !applicationId) return
+    pending.current = true
+    setBusyId(`offer-${applicationId}`)
+    setNotice('')
+    setError('')
+    try {
+      await studentPlacementsApi.respondOffer(applicationId, offerStatus)
+      setNotice(`Offer ${offerStatus === 'ACCEPTED' ? 'accepted' : 'declined'} for ${companyName || 'this drive'}.`)
+      await load()
+    } catch (reason) {
+      setError(reason?.message || 'Unable to update offer response.')
+    } finally {
+      pending.current = false
+      setBusyId('')
+    }
+  }
+
+  const withdrawApplication = async (applicationId, companyName) => {
+    if (pending.current || !applicationId) return
+    pending.current = true
+    setBusyId(`withdraw-${applicationId}`)
+    setNotice('')
+    setError('')
+    try {
+      await studentPlacementsApi.withdraw(applicationId, 'Withdrawn by student')
+      setNotice(`Application for ${companyName || 'this drive'} withdrawn.`)
+      await load()
+    } catch (reason) {
+      setError(reason?.message || 'Unable to withdraw application.')
+    } finally {
+      pending.current = false
+      setBusyId('')
+    }
+  }
+
   return <main className={`portal-page student-placements${showAllApplications ? ' sp-show-applications' : ''}`}>
     <header className="sp-page-heading">
       <div className="sp-title-lockup"><span className="sp-title-icon"><FiBriefcase /></span><div><h1>{showAllApplications ? 'My Applications' : 'Placements'}</h1><p>{showAllApplications ? 'Track every application and its latest status.' : 'Explore opportunities, track your applications and prepare for your career.'}</p></div></div>
@@ -262,15 +298,15 @@ export default function StudentPlacements() {
       <section className="sp-panel sp-applications" id="my-applications">
         <SectionHeading icon={FiBriefcase} title="My Applications" to={showAllApplications ? undefined : '/student-portal/placements?view=applications'}>{showAllApplications && <button className="sp-view-summary" type="button" onClick={() => setSearchParams({})}>Back to summary</button>}</SectionHeading>
         <div className="sp-table-wrap"><table><thead><tr><th>Company</th><th>Role</th><th>Package</th><th>Status</th><th>Applied On</th><th>Details</th></tr></thead><tbody>
-          {(showAllApplications ? applications : applications.slice(0, 5)).map((row, index) => { const status = statusName(row); const relatedDrive = drives.find(drive => String(driveId(drive)) === String(row.driveId ?? row.placementDriveId)); return <tr key={row.applicationId ?? row.id ?? index}><td><strong>{driveCompany(row)}</strong></td><td>{show(row.jobTitle ?? row.jobRole ?? row.role)}</td><td>{packageText(row.packageLpa != null ? row : relatedDrive || row)}</td><td><span className={`sp-status sp-status-${status}`}>{statusLabel(row.applicationStatus ?? row.status)}</span></td><td>{dateText(row.appliedAt ?? row.appliedDate ?? row.createdAt)}</td><td><button className="sp-details-button" type="button" onClick={() => setSelectedDrive({ ...(relatedDrive || {}), ...row, isApplicationDetails: true })}>View</button></td></tr>})}
+          {(showAllApplications ? applications : applications.slice(0, 5)).map((row, index) => { const status = statusName(row); const rawAppStatus = String(row.applicationStatus ?? row.status ?? '').toUpperCase(); const canWithdraw = !row.selection && ['APPLIED', 'UNDER_REVIEW', 'ON_HOLD'].includes(rawAppStatus); const relatedDrive = drives.find(drive => String(driveId(drive)) === String(row.driveId ?? row.placementDriveId)); return <tr key={row.applicationId ?? row.id ?? index}><td><strong>{driveCompany(row)}</strong></td><td>{show(row.jobTitle ?? row.jobRole ?? row.role)}</td><td>{packageText(row.packageLpa != null ? row : relatedDrive || row)}</td><td><span className={`sp-status sp-status-${status}`}>{statusLabel(row.applicationStatus ?? row.status)}</span>{row.remarks && <small className="sp-company-details">{row.remarks}</small>}</td><td>{dateText(row.appliedAt ?? row.appliedDate ?? row.createdAt)}</td><td><div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}><button className="sp-details-button" type="button" onClick={() => setSelectedDrive({ ...(relatedDrive || {}), ...row, isApplicationDetails: true })}>View</button>{canWithdraw && <button className="sp-details-button" type="button" disabled={busyId === `withdraw-${row.applicationId}`} onClick={() => withdrawApplication(row.applicationId, driveCompany(row))}>{busyId === `withdraw-${row.applicationId}` ? 'Withdrawing…' : 'Withdraw'}</button>}</div></td></tr>})}
           {!applications.length && <tr><td colSpan="6" className="sp-empty">{loading ? 'Loading your applications…' : 'You have not applied to any placement drives yet.'}</td></tr>}
         </tbody></table></div>
         {(showAllApplications ? applications : applications.slice(0, 5)).some(row => row.interviews?.length || row.selection) && <div className="sp-placement-updates">
-          {(showAllApplications ? applications : applications.slice(0, 5)).filter(row => row.interviews?.length || row.selection).map(row => <article className="sp-placement-update" key={`updates-${row.applicationId}`}>
+          {(showAllApplications ? applications : applications.slice(0, 5)).filter(row => row.interviews?.length || row.selection).map(row => { const sel = row.selection; const offerIssued = sel?.selectionStatus === 'SELECTED' && sel?.offerStatus === 'ISSUED' && (!sel?.offerExpiresAt || new Date(sel.offerExpiresAt) > new Date()); return <article className="sp-placement-update" key={`updates-${row.applicationId}`}>
             <header><strong>{driveCompany(row)} · {row.jobTitle}</strong><span className={`sp-status sp-status-${statusName(row)}`}>{statusName(row).replace(/-/g, ' ')}</span></header>
             {row.interviews?.length > 0 && <div className="sp-placement-interviews"><h3><FiCalendar /> Interview schedule</h3>{row.interviews.map(interview => <p key={interview.interviewId}><strong>{interview.roundName}</strong> · {appointment(interview.scheduledAt)} · {interview.interviewMode}{interview.venue ? ` · ${interview.venue}` : ''}{/^https?:\/\//i.test(interview.meetingUrl) ? <> · <a href={interview.meetingUrl} target="_blank" rel="noreferrer">Join interview</a></> : ''}{interview.interviewerName ? ` · Interviewer: ${interview.interviewerName}` : ''} · {String(interview.interviewStatus || '').replaceAll('_', ' ')}</p>)}</div>}
-            {row.selection && <div className="sp-placement-selection"><h3><FiAward /> {row.selection.offerStatus === 'REVOKED' ? 'Offer revoked' : row.selection.selectionStatus === 'SELECTED' ? 'You have been selected' : `Selection update: ${row.selection.selectionStatus}`}</h3>{row.selection.selectionStatus === 'SELECTED' && <p>{[row.selection.offeredJobTitle, row.selection.offeredCtc != null ? `${row.selection.currencyCode} ${Number(row.selection.offeredCtc).toLocaleString('en-IN')}` : null, row.selection.jobLocation, row.selection.offerStatus !== 'NOT_ISSUED' ? `Offer: ${row.selection.offerStatus}` : null, row.selection.expectedJoiningDate ? `Expected joining: ${dateText(row.selection.expectedJoiningDate)}` : null].filter(Boolean).join(' · ')}</p>}</div>}
-          </article>)}
+            {sel && <div className="sp-placement-selection"><h3><FiAward /> {sel.offerStatus === 'REVOKED' ? 'Offer revoked' : sel.selectionStatus === 'SELECTED' ? 'You have been selected' : `Selection update: ${sel.selectionStatus}`}</h3>{sel.selectionStatus === 'SELECTED' && <p>{[sel.offeredJobTitle, sel.offeredCtc != null ? `${sel.currencyCode} ${Number(sel.offeredCtc).toLocaleString('en-IN')}` : null, sel.jobLocation, sel.offerStatus !== 'NOT_ISSUED' ? `Offer: ${sel.offerStatus}` : null, sel.expectedJoiningDate ? `Expected joining: ${dateText(sel.expectedJoiningDate)}` : null, sel.offerExpiresAt ? `Respond by: ${dateText(sel.offerExpiresAt)}` : null].filter(Boolean).join(' · ')}</p>}{sel.remarks && <p>{sel.remarks}</p>}{sel.offerLetterPath && /^https?:\/\//i.test(sel.offerLetterPath) && <p><a href={sel.offerLetterPath} target="_blank" rel="noreferrer">View Offer Letter</a></p>}{offerIssued && <div style={{ display: 'flex', gap: '8px', marginTop: '8px', flexWrap: 'wrap' }}><button type="button" className="sp-apply-button" disabled={busyId === `offer-${row.applicationId}`} onClick={() => respondOffer(row.applicationId, 'ACCEPTED', driveCompany(row))}>{busyId === `offer-${row.applicationId}` ? 'Saving…' : 'Accept Offer'}</button><button type="button" className="sp-details-button" disabled={busyId === `offer-${row.applicationId}`} onClick={() => respondOffer(row.applicationId, 'DECLINED', driveCompany(row))}>Decline Offer</button></div>}</div>}
+          </article>})}
         </div>}
       </section>
 

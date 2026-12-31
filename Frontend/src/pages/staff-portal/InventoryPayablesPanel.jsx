@@ -310,13 +310,13 @@ export default function InventoryPayablesPanel({ rights = {}, collegeId, adminVi
   const filteredPaymentReqs = paymentRequests.filter(r => filterMatch(`PAY-${r.paymentRequestId}`, r.invoiceNumber, r.vendorName, r.reference, r.status))
   const filteredPayments = payments.filter(r => filterMatch(`PAY-${r.paymentId || r.paymentRequestId}`, r.invoiceNumber, r.vendorName, r.reference))
 
-  return <section className="acct-panel" aria-label="Inventory supplier invoices and payments">
+  return <section className="acct-panel acct-inventory-payables" aria-label="Supplier invoices and payments">
     <header className="acct-panel__head">
       <div className="acct-panel__title">
         <span className="acct-panel__icon"><PackageCheck size={18} /></span>
         <div>
-          <h2>Inventory Supplier Invoices &amp; Payments</h2>
-          <p>Submit PO-linked supplier bills, record payments after Admin verification, and track payouts.</p>
+          <h2>Supplier invoices</h2>
+          <p>Record invoices for received purchase orders and track payments.</p>
         </div>
       </div>
       <div className="acct-toolbar">
@@ -336,18 +336,19 @@ export default function InventoryPayablesPanel({ rights = {}, collegeId, adminVi
     {poWarning && <div className="acct-toast acct-toast--warn" role="status"><CircleAlert size={16} /><span>{poWarning}</span></div>}
     {notice && <div className="acct-toast acct-toast--good" role="status"><CheckCircle2 size={16} /><span>{notice}</span><button type="button" onClick={() => setNotice('')} aria-label="Dismiss"><X size={15} /></button></div>}
 
+    <div className="acct-payables-summary" aria-label="Payables summary">
+      <button type="button" className={`acct-payables-summary__card ${tab === 'invoices' ? 'is-active' : ''}`} aria-pressed={tab === 'invoices'} onClick={() => { setTab('invoices'); setSearch('') }}>
+        <span className="acct-payables-summary__icon"><FileText size={17} /></span><span className="acct-payables-summary__label">Invoices</span><strong>{invoices.length}</strong><small>{pendingInvoiceCount} pending</small>
+      </button>
+      <button type="button" className={`acct-payables-summary__card ${tab === 'payments' ? 'is-active' : ''}`} aria-pressed={tab === 'payments'} onClick={() => { setTab('payments'); setSearch('') }}>
+        <span className="acct-payables-summary__icon"><CircleAlert size={17} /></span><span className="acct-payables-summary__label">Payment requests</span><strong>{paymentRequests.length}</strong><small>{pendingPaymentCount} pending</small>
+      </button>
+      <button type="button" className={`acct-payables-summary__card ${tab === 'history' ? 'is-active' : ''}`} aria-pressed={tab === 'history'} onClick={() => { setTab('history'); setSearch('') }}>
+        <span className="acct-payables-summary__icon"><CreditCard size={17} /></span><span className="acct-payables-summary__label">Payments</span><strong>{payments.length}</strong><small>Recorded transactions</small>
+      </button>
+    </div>
+
     <div className="acct-toolbar acct-toolbar--split">
-      <nav className="acct-workflow-tabs acct-workflow-tabs--inline" aria-label="Inventory payables views">
-        <button type="button" className={tab === 'invoices' ? 'is-active' : ''} onClick={() => { setTab('invoices'); setSearch('') }}>
-          Supplier invoices ({invoices.length}){pendingInvoiceCount ? ` · ${pendingInvoiceCount} pending` : ''}
-        </button>
-        <button type="button" className={tab === 'payments' ? 'is-active' : ''} onClick={() => { setTab('payments'); setSearch('') }}>
-          Payment requests ({paymentRequests.length}){pendingPaymentCount ? ` · ${pendingPaymentCount} pending` : ''}
-        </button>
-        <button type="button" className={tab === 'history' ? 'is-active' : ''} onClick={() => { setTab('history'); setSearch('') }}>
-          Verified payments ({payments.length})
-        </button>
-      </nav>
       <label className="acct-search">
         <Search size={15} aria-hidden="true" />
         <input

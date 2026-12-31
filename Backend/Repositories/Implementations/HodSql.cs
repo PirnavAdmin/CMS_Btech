@@ -52,13 +52,15 @@ internal static class HodSql
         """;
 
     internal const string Students = """
-        SELECT s.student_id AS studentId,s.student_code AS studentCode,s.full_name AS studentName,b.branch_name AS branchName,
+        SELECT s.student_id AS studentId,s.student_code AS studentCode,s.full_name AS studentName,
+            s.branch_id AS branchId,b.branch_name AS branchName,
             (SELECT COUNT(*) FROM hod_student_followups h WHERE h.student_id=s.student_id
               AND h.college_id=@CollegeId AND h.department_id=@DepartmentId
               AND h.academic_year_id=@AcademicYearId AND h.closed_at IS NULL) AS openFollowUps
         FROM students s JOIN branches b ON b.branch_id=s.branch_id AND b.course_id=s.course_id
         WHERE s.college_id=@CollegeId AND b.department_id=@DepartmentId AND b.deleted_at IS NULL
-          AND s.academic_year_id=@AcademicYearId AND s.status=1 AND s.deleted_at IS NULL
+          AND (@AcademicYearId IS NULL OR s.academic_year_id=@AcademicYearId)
+          AND s.status=1 AND s.deleted_at IS NULL
           AND (@StudentId IS NULL OR s.student_id=@StudentId)
           AND (@Search IS NULL OR LOCATE(@Search,CONCAT_WS(' ',s.student_code,s.full_name))>0)
         ORDER BY s.student_code,s.student_id
