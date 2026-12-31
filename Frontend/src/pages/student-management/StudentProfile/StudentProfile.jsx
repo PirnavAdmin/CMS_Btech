@@ -10,7 +10,7 @@ import ViewDialog from '../../../components/ViewDialog'
 import { useScreenAccess } from '../../../auth/ScreenAccess'
 import { showInfo, showWarning } from '../../../utils/toast'
 import { FiUploadCloud, FiInbox } from 'react-icons/fi'
-import { academicYearApi, branchApi, courseApi, facilityFeePlanApi, lookupIndianPincode } from '../../../api/apiEndpoints'
+import { academicYearApi, branchApi, courseApi, facilityFeePlanApi, globalSettingsApi, lookupIndianPincode } from '../../../api/apiEndpoints'
 import { getColleges } from '../../../auth/collegeApi'
 import { getOperationalAcademicYearOptions } from '../../../utils/academicYearUtils'
 import { REQUIRED_FIELDS, HOSTEL_FEES, TRANSPORT_FEES, generateCanonicalRollNumber } from '../../../utils/studentCanonicalModel'
@@ -3237,6 +3237,7 @@ function StudentProfileEdit({ student, onCancel, onSave }) {
     [courses, setCourses] = useState([]),
     [branches, setBranches] = useState([]),
     [academicYears, setAcademicYears] = useState([]),
+    [regulations, setRegulations] = useState([]),
     tabNavRef = useRef(null),
     original = useMemo(() => JSON.stringify(initialForm), [initialForm]),
     dirty = JSON.stringify(form) !== original;
@@ -3273,6 +3274,29 @@ function StudentProfileEdit({ student, onCancel, onSave }) {
 
   const same = (left, right) => String(left ?? "").trim() === String(right ?? "").trim();
   const selectedCollegeId = form.admission?.collegeId;
+  useEffect(() => {
+    let active = true;
+    if (!selectedCollegeId) {
+      setRegulations([]);
+      return () => { active = false; };
+    }
+    globalSettingsApi.getRegulations(selectedCollegeId).then((rows) => {
+      if (active) setRegulations(Array.isArray(rows) ? rows : []);
+    }).catch(() => {
+      if (active) setRegulations([]);
+    });
+    return () => { active = false; };
+  }, [selectedCollegeId]);
+  const regulationOptions = useMemo(() => {
+    const codes = regulations
+      .filter((r) => String(r?.status || "Active").toLowerCase() === "active" || r?.regulationCode === form.academic?.regulation)
+      .map((r) => r.regulationCode)
+      .filter(Boolean);
+    if (form.academic?.regulation && !codes.includes(form.academic.regulation)) {
+      codes.push(form.academic.regulation);
+    }
+    return [...new Set(codes)];
+  }, [regulations, form.academic?.regulation]);
   const selectedCollegeName = form.admission?.college;
   const matchedCollege = colleges.find(
     (c) =>
@@ -4311,7 +4335,11 @@ function StudentProfileEdit({ student, onCancel, onSave }) {
                   "Student category",
                   { options: ["General", "SC", "ST", "BC", "EWS", "Other"] },
                 ],
-                ["academic.regulation", "Regulation"],
+                [
+                  "academic.regulation",
+                  "Regulation",
+                  regulationOptions.length ? { options: regulationOptions } : {},
+                ],
               ])}
             </fieldset>
           )}

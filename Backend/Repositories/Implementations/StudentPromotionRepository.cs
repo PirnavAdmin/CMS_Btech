@@ -40,7 +40,7 @@ namespace BTech.Repositories.Implementations
             await using var connection = CreateConnection();
             await connection.OpenAsync();
 
-            return await connection.QueryAsync<EligibleStudentDto>(
+            var rows = (await connection.QueryAsync<EligibleStudentDto>(
                 "sp_student_promotion_eligibility_get",
                 new
                 {
@@ -50,7 +50,48 @@ namespace BTech.Repositories.Implementations
                     p_academic_year_id = academicYearId,
                     p_semester = semesterNumber
                 },
-                commandType: CommandType.StoredProcedure);
+                commandType: CommandType.StoredProcedure)).ToList();
+
+            if (rows.Count > 0)
+            {
+                await BTech.Settings.StudentRegulationHelper.EnsureStudentsRegulationColumnAsync(connection);
+                var ids = rows.Select(r => r.StudentId).Where(id => id > 0).Distinct().ToArray();
+                var regs = (await connection.QueryAsync<(long StudentId, long CollegeId, string? Regulation)>(
+                    """
+                    SELECT s.student_id AS StudentId,
+                           s.college_id AS CollegeId,
+                           COALESCE(NULLIF(TRIM(s.regulation_code), ''), NULLIF(TRIM(sa.Regulation), '')) AS Regulation
+                    FROM students s
+                    LEFT JOIN studentadmissions sa ON sa.AdmissionId = s.admission_id
+                    WHERE s.student_id IN @ids;
+                    """,
+                    new { ids })).ToDictionary(x => x.StudentId);
+
+                var fallbackCache = new Dictionary<(long CollegeId, long AcademicYearId), string?>();
+                foreach (var row in rows)
+                {
+                    if (regs.TryGetValue(row.StudentId, out var info) && !string.IsNullOrWhiteSpace(info.Regulation))
+                    {
+                        row.Regulation = info.Regulation;
+                        continue;
+                    }
+
+                    var resolvedCollegeId = collegeId ?? (info.CollegeId > 0 ? info.CollegeId : 0);
+                    if (resolvedCollegeId > 0)
+                    {
+                        var key = (resolvedCollegeId, row.AcademicYearId);
+                        if (!fallbackCache.TryGetValue(key, out var fallbackReg))
+                        {
+                            fallbackReg = await BTech.Settings.StudentRegulationHelper.ResolveRegulationCodeAsync(
+                                connection, null, resolvedCollegeId, null, null, row.AcademicYearId, null);
+                            fallbackCache[key] = fallbackReg;
+                        }
+                        row.Regulation = fallbackReg;
+                    }
+                }
+            }
+
+            return rows;
         }
 
         public async Task UpdateEligibilityStatusAsync(

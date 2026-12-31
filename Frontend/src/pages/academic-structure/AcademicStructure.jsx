@@ -1145,30 +1145,34 @@ export default function AcademicStructure() {
               emptyState={<EmptyState title="No programs found" message="Add a course or clear the filters." />}
               pagination={{ page: programPage, pageSize: PROGRAMS_PAGE_SIZE, onPageChange: setProgramPage }}
               columns={[
-                { key: 'program', label: 'Program', className: 'table-left', width: '18%', render: ({ course }) => {
+                { key: 'program', label: 'Program', className: 'table-left', width: '20%', render: ({ course }) => {
                   const duration = course.durationYears ?? course.DurationYears ?? course.durationValue
+                  const programTitle = displayAcademicName(courseNameOf(course))
                   return <div className="as-program-identity">
                     <span className="as-program-mark"><FiBookOpen aria-hidden="true" /></span>
-                    <div className="as-directory-record"><strong>{displayAcademicName(courseNameOf(course))}</strong>
+                    <div className="as-directory-record"><strong title={programTitle}>{programTitle}</strong>
                       {duration > 0 && <small>{duration} {Number(duration) === 1 ? 'year' : 'years'}</small>}
                     </div>
                   </div>
                 } },
-                { key: 'code', label: 'Program Code', className: 'table-center', width: '9%', render: ({ course }) => courseCodeOf(course) || '—' },
-                { key: 'department', label: 'Department Name', className: 'table-left', width: '14%', render: ({ course, branch }) => {
+                { key: 'code', label: 'Program Code', className: 'table-center', width: '8%', render: ({ course }) => courseCodeOf(course) || '—' },
+                { key: 'department', label: 'Department Name', className: 'table-left', width: '17%', render: ({ course, branch }) => {
                   const mapping = branch && courseDepartmentIdOf(branch) ? branch : course
                   const name = deptMap.get(courseDepartmentIdOf(mapping)) ?? mapping.departmentName ?? mapping.DepartmentName
-                  return <div className="as-directory-record">{displayAcademicName(name) || '—'}</div>
+                  const deptTitle = displayAcademicName(name) || '—'
+                  return <div className="as-directory-record as-department-cell" title={deptTitle}>{deptTitle}</div>
                 } },
-                { key: 'structure', label: 'Academic Structure', className: 'table-left', width: '18%', render: ({ course, branch }) => {
+                { key: 'structure', label: 'Academic Structure', className: 'table-left', width: '24%', render: ({ course, branch }) => {
                   const program = programsById.get(courseIdOf(course))
                   const definitions = (branch ? [branch] : program.children).flatMap(child => semestersFor(child).filter(term => String(term.courseId ?? term.CourseId) === courseIdOf(course)))
                   const count = new Set(definitions.map(term => term.semesterId ?? term.id).filter(Boolean).map(String)).size
                   const name = branch?.branchName ?? branch?.name
                   const code = branch?.branchCode ?? branch?.code
+                  const branchLabel = displayAcademicName(name) || code || 'Unnamed branch'
+                  const branchTitle = name && code && name.toLowerCase() !== code.toLowerCase() ? `${branchLabel} · ${code}` : branchLabel
                   return <div className="as-directory-record">
-                    {branch ? <button type="button" className="as-program-link" onClick={() => openSemesterStructure(course, branch)}>
-                      <strong>{displayAcademicName(name) || code || 'Unnamed branch'}</strong>{name && code && name.toLowerCase() !== code.toLowerCase() && <small> · {code}</small>}
+                    {branch ? <button type="button" className="as-program-link" title={branchTitle} onClick={() => openSemesterStructure(course, branch)}>
+                      <strong>{branchLabel}</strong>{name && code && name.toLowerCase() !== code.toLowerCase() && <small> · {code}</small>}
                     </button> : <button type="button" className="as-program-link" onClick={() => setProgramDetailsId(courseIdOf(course))}><strong>{relationsVerified ? `${program.children.length} branches · ${program.linkedDepartments.length} departments` : 'Branches unavailable'}</strong><small>Expand hierarchy</small></button>}
                     <small className="as-program-term-counts">
                       <span>{course.totalSemesters ?? course.TotalSemesters ?? course.semesters ?? '—'} planned per branch</span>
@@ -1177,7 +1181,7 @@ export default function AcademicStructure() {
                   </div>
                 } },
                 { key: 'status', label: 'Status', className: 'table-center', width: '8%', render: ({ course }) => <StatusBadge status={programStatus(course)} /> },
-                { key: 'completion', label: 'Completion', className: 'table-center', width: '10%', render: ({ course }) => <div className="as-directory-record">{renderCompletion(programsById.get(courseIdOf(course)).completion)}</div> },
+                { key: 'completion', label: 'Completion', className: 'table-center', width: '8%', render: ({ course }) => <div className="as-directory-record">{renderCompletion(programsById.get(courseIdOf(course)).completion)}</div> },
               ]}
               rowActions={renderProgramActions}
             />

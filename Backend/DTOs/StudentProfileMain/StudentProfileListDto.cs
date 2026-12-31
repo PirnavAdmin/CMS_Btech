@@ -30,6 +30,8 @@ namespace BTech.DTOs.StudentProfileMain
         public long? SectionId { get; set; }
         public string? Section { get; set; }
 
+        public string? Regulation { get; set; }
+
         public string? Mobile { get; set; }
         public string? Email { get; set; }
 

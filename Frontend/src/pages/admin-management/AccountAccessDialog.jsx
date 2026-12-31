@@ -57,7 +57,7 @@ export default function AccountAccessDialog({ user, canEdit, onClose, onSaved })
         {!rows && <button type="button" onClick={() => { setLoading(true); setError(''); setAttempt(value => value + 1) }}>Retry access</button>}
       </p>}
       {rows && <>
-        <p>Enable an override to configure explicit account grants for a module. Modules without an override inherit their role permissions.</p>
+        <p>Enable an override to restrict or refine module access for this user within their assigned role ceiling. Modules without an override inherit their role permissions.</p>
         <div className="user-directory__table-wrap account-access-matrix">
           <table className="erp-table account-access-table">
             <thead><tr><th>Module</th><th>Override role defaults</th>{actions.map(action => <th key={action}>{action}</th>)}</tr></thead>
