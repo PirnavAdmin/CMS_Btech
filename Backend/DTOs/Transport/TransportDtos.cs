@@ -307,3 +307,103 @@ public sealed class StudentTransportDetailsDto
     public decimal PaidFee { get; set; }
     public decimal DueFee { get; set; }
 }
+
+public sealed class TransportTripDto
+{
+    public long TripId { get; set; }
+    public long? CampusId { get; set; }
+    public long? AssignmentId { get; set; }
+    public long VehicleId { get; set; }
+    public string? VehicleNumber { get; set; }
+    public long RouteId { get; set; }
+    public string? RouteNumber { get; set; }
+    public string? RouteName { get; set; }
+    public long DriverId { get; set; }
+    public string? DriverName { get; set; }
+    public long? AttendantId { get; set; }
+    public string? AttendantName { get; set; }
+    public string TripType { get; set; } = "Morning";
+    public DateTime TripDate { get; set; }
+    public string? StartTime { get; set; }
+    public string? EndTime { get; set; }
+    public int StudentsPresent { get; set; }
+    public string Status { get; set; } = "Scheduled";
+}
+
+public sealed class SaveTransportTripRequest
+{
+    public long? CampusId { get; set; }
+    public long? AssignmentId { get; set; }
+    public long? VehicleId { get; set; }
+    public long? RouteId { get; set; }
+    public long? DriverId { get; set; }
+    public long? AttendantId { get; set; }
+    public string TripType { get; set; } = "Morning";
+    public DateTime TripDate { get; set; } = DateTime.Today;
+    public string? StartTime { get; set; }
+    public string? EndTime { get; set; }
+    public string Status { get; set; } = "Scheduled";
+}
+
+public sealed class UpdateTripStatusRequest
+{
+    public string Status { get; set; } = "In Progress";
+    public string? StartTime { get; set; }
+    public string? EndTime { get; set; }
+}
+
+public sealed class TransportTripAttendanceRowDto
+{
+    public long? AttendanceId { get; set; }
+    public long TripId { get; set; }
+    public long StudentId { get; set; }
+    public string StudentName { get; set; } = "";
+    public string? AdmissionNumber { get; set; }
+    public string? RollNumber { get; set; }
+    public long? PickupPointId { get; set; }
+    public string? StopName { get; set; }
+    public DateTime AttendanceDate { get; set; }
+    public string Status { get; set; } = "Pending";
+    public DateTime? BoardedAt { get; set; }
+}
+
+public sealed class SaveTripAttendanceRequest
+{
+    public List<TripStudentAttendanceItem> Items { get; set; } = new();
+}
+
+public sealed class TripStudentAttendanceItem
+{
+    public long StudentId { get; set; }
+    public long? PickupPointId { get; set; }
+    public string Status { get; set; } = "Boarded";
+}
+
+public sealed class TransportMaintenanceDto
+{
+    public long MaintenanceId { get; set; }
+    public long? CampusId { get; set; }
+    public long VehicleId { get; set; }
+    public string? VehicleNumber { get; set; }
+    public string? VehicleName { get; set; }
+    public string ServiceType { get; set; } = "";
+    public DateTime ServiceDate { get; set; }
+    public decimal Cost { get; set; }
+    public string? VendorCenter { get; set; }
+    public DateTime? NextServiceDue { get; set; }
+    public string? Remarks { get; set; }
+    public bool IsActive { get; set; }
+}
+
+public sealed class SaveTransportMaintenanceRequest
+{
+    public long? CampusId { get; set; }
+    public long VehicleId { get; set; }
+    public string ServiceType { get; set; } = "";
+    public DateTime ServiceDate { get; set; } = DateTime.Today;
+    public decimal Cost { get; set; }
+    public string? VendorCenter { get; set; }
+    public DateTime? NextServiceDue { get; set; }
+    public string? Remarks { get; set; }
+    public bool IsActive { get; set; } = true;
+}

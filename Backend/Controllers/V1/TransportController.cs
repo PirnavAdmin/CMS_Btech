@@ -1142,4 +1142,331 @@ public sealed class TransportController(ITenantConnectionFactory connections) : 
             }
         });
     }
+
+    // -------------------------------------------------------------------------
+    // Phase 2: Daily Trips, Student Boarding Attendance & Vehicle Maintenance
+    // -------------------------------------------------------------------------
+    [HttpGet("trips")]
+    public async Task<IActionResult> GetTrips([FromQuery] long? collegeId, [FromQuery] DateTime? date, [FromQuery] string? status, CancellationToken ct)
+    {
+        var cid = CollegeDataScope.Resolve(HttpContext, required: true)!.Value;
+
+        await using var db = await OpenScopedAsync(cid, ct);
+        var rows = await db.QueryAsync<TransportTripDto>(new CommandDefinition("""
+            SELECT t.trip_id AS TripId, t.campus_id AS CampusId, t.assignment_id AS AssignmentId,
+                   t.vehicle_id AS VehicleId, v.vehicle_number AS VehicleNumber,
+                   t.route_id AS RouteId, r.route_number AS RouteNumber, r.route_name AS RouteName,
+                   t.driver_id AS DriverId, d.driver_name AS DriverName,
+                   t.attendant_id AS AttendantId, a.attendant_name AS AttendantName,
+                   t.trip_type AS TripType, t.trip_date AS TripDate,
+                   t.start_time AS StartTime, t.end_time AS EndTime,
+                   t.students_present AS StudentsPresent, t.status AS Status
+            FROM transport_trips t
+            JOIN transport_vehicles v ON v.vehicle_id = t.vehicle_id
+            JOIN transport_routes r ON r.route_id = t.route_id
+            JOIN transport_drivers d ON d.driver_id = t.driver_id
+            LEFT JOIN transport_attendants a ON a.attendant_id = t.attendant_id
+            WHERE t.college_id = @CollegeId AND t.deleted_at IS NULL
+              AND (@TripDate IS NULL OR t.trip_date = DATE(@TripDate))
+              AND (@Status IS NULL OR @Status = '' OR t.status = @Status)
+            ORDER BY t.trip_date DESC, t.trip_id DESC
+            """, new { CollegeId = cid, TripDate = date, Status = status }, cancellationToken: ct));
+
+        return Ok(new { success = true, data = rows });
+    }
+
+    [HttpPost("trips")]
+    public async Task<IActionResult> CreateTrip([FromBody] SaveTransportTripRequest req, [FromQuery] long? collegeId, CancellationToken ct)
+    {
+        var cid = CollegeDataScope.Resolve(HttpContext, required: true)!.Value;
+
+        await using var db = await OpenScopedAsync(cid, ct);
+        long vehicleId = req.VehicleId ?? 0;
+        long routeId = req.RouteId ?? 0;
+        long driverId = req.DriverId ?? 0;
+        long? attendantId = req.AttendantId;
+
+        if (req.AssignmentId.HasValue && req.AssignmentId.Value > 0)
+        {
+            var va = await db.QueryFirstOrDefaultAsync<(long VehicleId, long RouteId, long DriverId, long? AttendantId)?>(
+                new CommandDefinition("""
+                    SELECT vehicle_id AS VehicleId, route_id AS RouteId, driver_id AS DriverId, attendant_id AS AttendantId
+                    FROM transport_vehicle_assignments
+                    WHERE assignment_id = @AssignmentId AND college_id = @CollegeId AND deleted_at IS NULL
+                    """, new { AssignmentId = req.AssignmentId.Value, CollegeId = cid }, cancellationToken: ct));
+            if (va == null) return BadRequest(new { success = false, message = "Vehicle assignment not found." });
+            vehicleId = va.Value.VehicleId;
+            routeId = va.Value.RouteId;
+            driverId = va.Value.DriverId;
+            attendantId ??= va.Value.AttendantId;
+        }
+
+        if (vehicleId <= 0 || routeId <= 0 || driverId <= 0)
+            return BadRequest(new { success = false, message = "Vehicle, route, and driver (or a valid assignment) are required." });
+
+        var id = await db.ExecuteScalarAsync<long>(new CommandDefinition("""
+            INSERT INTO transport_trips
+                (college_id, campus_id, assignment_id, vehicle_id, route_id, driver_id, attendant_id, trip_type, trip_date, start_time, end_time, status, created_by)
+            VALUES
+                (@CollegeId, @CampusId, @AssignmentId, @VehicleId, @RouteId, @DriverId, @AttendantId, @TripType, DATE(@TripDate), @StartTime, @EndTime, @Status, @UserId);
+            SELECT LAST_INSERT_ID();
+            """, new
+        {
+            CollegeId = cid,
+            req.CampusId,
+            req.AssignmentId,
+            VehicleId = vehicleId,
+            RouteId = routeId,
+            DriverId = driverId,
+            AttendantId = attendantId,
+            TripType = string.IsNullOrWhiteSpace(req.TripType) ? "Morning" : req.TripType.Trim(),
+            req.TripDate,
+            req.StartTime,
+            req.EndTime,
+            Status = string.IsNullOrWhiteSpace(req.Status) ? "Scheduled" : req.Status.Trim(),
+            UserId = CollegeDataScope.Actor(HttpContext)
+        }, cancellationToken: ct));
+
+        return Ok(new { success = true, data = new { tripId = id } });
+    }
+
+    [HttpPut("trips/{tripId:long:min(1)}/status")]
+    public async Task<IActionResult> UpdateTripStatus(long tripId, [FromBody] UpdateTripStatusRequest req, [FromQuery] long? collegeId, CancellationToken ct)
+    {
+        var cid = CollegeDataScope.Resolve(HttpContext, required: true)!.Value;
+
+        await using var db = await OpenScopedAsync(cid, ct);
+        var affected = await db.ExecuteAsync(new CommandDefinition("""
+            UPDATE transport_trips
+            SET status = @Status,
+                start_time = COALESCE(@StartTime, start_time),
+                end_time = COALESCE(@EndTime, end_time),
+                updated_by = @UserId
+            WHERE trip_id = @TripId AND college_id = @CollegeId AND deleted_at IS NULL
+            """, new
+        {
+            TripId = tripId,
+            CollegeId = cid,
+            Status = string.IsNullOrWhiteSpace(req.Status) ? "In Progress" : req.Status.Trim(),
+            req.StartTime,
+            req.EndTime,
+            UserId = CollegeDataScope.Actor(HttpContext)
+        }, cancellationToken: ct));
+
+        if (affected == 0) return NotFound(new { success = false, message = "Trip not found." });
+        return Ok(new { success = true, message = "Trip status updated." });
+    }
+
+    [HttpDelete("trips/{tripId:long:min(1)}")]
+    public async Task<IActionResult> DeleteTrip(long tripId, [FromQuery] long? collegeId, CancellationToken ct)
+    {
+        var cid = CollegeDataScope.Resolve(HttpContext, required: true)!.Value;
+        await using var db = await OpenScopedAsync(cid, ct);
+        var affected = await db.ExecuteAsync(new CommandDefinition(
+            "UPDATE transport_trips SET deleted_at = NOW(), updated_by = @UserId WHERE trip_id = @TripId AND college_id = @CollegeId AND deleted_at IS NULL",
+            new { TripId = tripId, CollegeId = cid, UserId = CollegeDataScope.Actor(HttpContext) }, cancellationToken: ct));
+        if (affected == 0) return NotFound(new { success = false, message = "Trip not found." });
+        return Ok(new { success = true, message = "Trip deleted." });
+    }
+
+    [HttpGet("trips/{tripId:long:min(1)}/attendance")]
+    public async Task<IActionResult> GetTripAttendance(long tripId, [FromQuery] long? collegeId, CancellationToken ct)
+    {
+        var cid = CollegeDataScope.Resolve(HttpContext, required: true)!.Value;
+        await using var db = await OpenScopedAsync(cid, ct);
+        var trip = await db.QueryFirstOrDefaultAsync<(long RouteId, long? AssignmentId, DateTime TripDate)?>(
+            new CommandDefinition(
+                "SELECT route_id AS RouteId, assignment_id AS AssignmentId, trip_date AS TripDate FROM transport_trips WHERE trip_id = @TripId AND college_id = @CollegeId AND deleted_at IS NULL",
+                new { TripId = tripId, CollegeId = cid }, cancellationToken: ct));
+        if (trip == null) return NotFound(new { success = false, message = "Trip not found." });
+
+        var rows = await db.QueryAsync<TransportTripAttendanceRowDto>(new CommandDefinition("""
+            SELECT tsa.attendance_id AS AttendanceId,
+                   @TripId AS TripId,
+                   sta.student_id AS StudentId,
+                   st.full_name AS StudentName,
+                   st.student_code AS AdmissionNumber,
+                   st.student_code AS RollNumber,
+                   sta.pickup_point_id AS PickupPointId,
+                   p.stop_name AS StopName,
+                   DATE(@TripDate) AS AttendanceDate,
+                   COALESCE(tsa.status, 'Pending') AS Status,
+                   tsa.boarded_at AS BoardedAt
+            FROM student_transport_assignments sta
+            JOIN students st ON st.student_id = sta.student_id AND st.deleted_at IS NULL
+            LEFT JOIN transport_pickup_points p ON p.pickup_point_id = sta.pickup_point_id
+            LEFT JOIN transport_student_attendances tsa
+              ON tsa.trip_id = @TripId AND tsa.student_id = sta.student_id AND tsa.attendance_date = DATE(@TripDate)
+            WHERE sta.college_id = @CollegeId
+              AND sta.is_active = 1
+              AND sta.deleted_at IS NULL
+              AND sta.route_id = @RouteId
+              AND (@AssignmentId IS NULL OR sta.vehicle_assignment_id IS NULL OR sta.vehicle_assignment_id = @AssignmentId)
+            ORDER BY COALESCE(p.stop_order, 999), st.full_name
+            """, new
+        {
+            TripId = tripId,
+            CollegeId = cid,
+            trip.Value.RouteId,
+            trip.Value.AssignmentId,
+            trip.Value.TripDate
+        }, cancellationToken: ct));
+
+        return Ok(new { success = true, data = rows });
+    }
+
+    [HttpPost("trips/{tripId:long:min(1)}/attendance")]
+    public async Task<IActionResult> SaveTripAttendance(long tripId, [FromBody] SaveTripAttendanceRequest req, [FromQuery] long? collegeId, CancellationToken ct)
+    {
+        var cid = CollegeDataScope.Resolve(HttpContext, required: true)!.Value;
+        await using var db = await OpenScopedAsync(cid, ct);
+        var trip = await db.QueryFirstOrDefaultAsync<(long? CampusId, DateTime TripDate)?>(
+            new CommandDefinition(
+                "SELECT campus_id AS CampusId, trip_date AS TripDate FROM transport_trips WHERE trip_id = @TripId AND college_id = @CollegeId AND deleted_at IS NULL",
+                new { TripId = tripId, CollegeId = cid }, cancellationToken: ct));
+        if (trip == null) return NotFound(new { success = false, message = "Trip not found." });
+
+        await using var tx = await db.BeginTransactionAsync(ct);
+        foreach (var item in req.Items)
+        {
+            var status = string.IsNullOrWhiteSpace(item.Status) ? "Pending" : item.Status.Trim();
+            var boarded = status is "Boarded" or "Dropped" or "Present" ? DateTime.UtcNow : (DateTime?)null;
+            await db.ExecuteAsync(new CommandDefinition("""
+                INSERT INTO transport_student_attendances
+                    (college_id, campus_id, trip_id, student_id, pickup_point_id, attendance_date, status, boarded_at)
+                VALUES
+                    (@CollegeId, @CampusId, @TripId, @StudentId, @PickupPointId, DATE(@TripDate), @Status, @BoardedAt)
+                ON DUPLICATE KEY UPDATE
+                    pickup_point_id = VALUES(pickup_point_id),
+                    status = VALUES(status),
+                    boarded_at = COALESCE(VALUES(boarded_at), boarded_at)
+                """, new
+            {
+                CollegeId = cid,
+                trip.Value.CampusId,
+                TripId = tripId,
+                item.StudentId,
+                item.PickupPointId,
+                trip.Value.TripDate,
+                Status = status,
+                BoardedAt = boarded
+            }, transaction: tx, cancellationToken: ct));
+        }
+
+        var presentCount = await db.ExecuteScalarAsync<int>(new CommandDefinition("""
+            SELECT COUNT(*)
+            FROM transport_student_attendances
+            WHERE trip_id = @TripId AND college_id = @CollegeId AND attendance_date = DATE(@TripDate)
+              AND status IN ('Boarded', 'Dropped', 'Present')
+            """, new { TripId = tripId, CollegeId = cid, trip.Value.TripDate }, transaction: tx, cancellationToken: ct));
+
+        await db.ExecuteAsync(new CommandDefinition(
+            "UPDATE transport_trips SET students_present = @Count, updated_by = @UserId WHERE trip_id = @TripId AND college_id = @CollegeId",
+            new { Count = presentCount, UserId = CollegeDataScope.Actor(HttpContext), TripId = tripId, CollegeId = cid }, transaction: tx, cancellationToken: ct));
+
+        await tx.CommitAsync(ct);
+        return Ok(new { success = true, data = new { tripId, studentsPresent = presentCount } });
+    }
+
+    [HttpGet("maintenances")]
+    public async Task<IActionResult> GetMaintenances([FromQuery] long? collegeId, [FromQuery] long? vehicleId, CancellationToken ct)
+    {
+        var cid = CollegeDataScope.Resolve(HttpContext, required: true)!.Value;
+
+        await using var db = await OpenScopedAsync(cid, ct);
+        var rows = await db.QueryAsync<TransportMaintenanceDto>(new CommandDefinition("""
+            SELECT m.maintenance_id AS MaintenanceId, m.campus_id AS CampusId,
+                   m.vehicle_id AS VehicleId, v.vehicle_number AS VehicleNumber, v.vehicle_name AS VehicleName,
+                   m.service_type AS ServiceType, m.service_date AS ServiceDate,
+                   m.cost AS Cost, m.vendor_center AS VendorCenter,
+                   m.next_service_due AS NextServiceDue, m.remarks AS Remarks, m.is_active AS IsActive
+            FROM transport_vehicle_maintenances m
+            JOIN transport_vehicles v ON v.vehicle_id = m.vehicle_id
+            WHERE m.college_id = @CollegeId AND m.deleted_at IS NULL
+              AND (@VehicleId IS NULL OR m.vehicle_id = @VehicleId)
+            ORDER BY m.service_date DESC, m.maintenance_id DESC
+            """, new { CollegeId = cid, VehicleId = vehicleId }, cancellationToken: ct));
+
+        return Ok(new { success = true, data = rows });
+    }
+
+    [HttpPost("maintenances")]
+    public async Task<IActionResult> CreateMaintenance([FromBody] SaveTransportMaintenanceRequest req, [FromQuery] long? collegeId, CancellationToken ct)
+    {
+        var cid = CollegeDataScope.Resolve(HttpContext, required: true)!.Value;
+        if (cid <= 0 || req.VehicleId <= 0 || string.IsNullOrWhiteSpace(req.ServiceType))
+            return BadRequest(new { success = false, message = "Vehicle and service type are required." });
+
+        await using var db = await OpenScopedAsync(cid, ct);
+        var id = await db.ExecuteScalarAsync<long>(new CommandDefinition("""
+            INSERT INTO transport_vehicle_maintenances
+                (college_id, campus_id, vehicle_id, service_type, service_date, cost, vendor_center, next_service_due, remarks, is_active, created_by)
+            VALUES
+                (@CollegeId, @CampusId, @VehicleId, @ServiceType, DATE(@ServiceDate), @Cost, @VendorCenter, @NextServiceDue, @Remarks, @IsActive, @UserId);
+            SELECT LAST_INSERT_ID();
+            """, new
+        {
+            CollegeId = cid,
+            req.CampusId,
+            req.VehicleId,
+            ServiceType = req.ServiceType.Trim(),
+            req.ServiceDate,
+            req.Cost,
+            req.VendorCenter,
+            req.NextServiceDue,
+            req.Remarks,
+            req.IsActive,
+            UserId = CollegeDataScope.Actor(HttpContext)
+        }, cancellationToken: ct));
+
+        return Ok(new { success = true, data = new { maintenanceId = id } });
+    }
+
+    [HttpPut("maintenances/{maintenanceId:long:min(1)}")]
+    public async Task<IActionResult> UpdateMaintenance(long maintenanceId, [FromBody] SaveTransportMaintenanceRequest req, [FromQuery] long? collegeId, CancellationToken ct)
+    {
+        var cid = CollegeDataScope.Resolve(HttpContext, required: true)!.Value;
+        await using var db = await OpenScopedAsync(cid, ct);
+        var affected = await db.ExecuteAsync(new CommandDefinition("""
+            UPDATE transport_vehicle_maintenances
+            SET vehicle_id = @VehicleId,
+                service_type = @ServiceType,
+                service_date = DATE(@ServiceDate),
+                cost = @Cost,
+                vendor_center = @VendorCenter,
+                next_service_due = @NextServiceDue,
+                remarks = @Remarks,
+                is_active = @IsActive,
+                updated_by = @UserId
+            WHERE maintenance_id = @MaintenanceId AND college_id = @CollegeId AND deleted_at IS NULL
+            """, new
+        {
+            MaintenanceId = maintenanceId,
+            CollegeId = cid,
+            req.VehicleId,
+            ServiceType = req.ServiceType.Trim(),
+            req.ServiceDate,
+            req.Cost,
+            req.VendorCenter,
+            req.NextServiceDue,
+            req.Remarks,
+            req.IsActive,
+            UserId = CollegeDataScope.Actor(HttpContext)
+        }, cancellationToken: ct));
+
+        if (affected == 0) return NotFound(new { success = false, message = "Maintenance record not found." });
+        return Ok(new { success = true, message = "Maintenance record updated." });
+    }
+
+    [HttpDelete("maintenances/{maintenanceId:long:min(1)}")]
+    public async Task<IActionResult> DeleteMaintenance(long maintenanceId, [FromQuery] long? collegeId, CancellationToken ct)
+    {
+        var cid = CollegeDataScope.Resolve(HttpContext, required: true)!.Value;
+        await using var db = await OpenScopedAsync(cid, ct);
+        var affected = await db.ExecuteAsync(new CommandDefinition(
+            "UPDATE transport_vehicle_maintenances SET deleted_at = NOW(), updated_by = @UserId WHERE maintenance_id = @MaintenanceId AND college_id = @CollegeId AND deleted_at IS NULL",
+            new { MaintenanceId = maintenanceId, CollegeId = cid, UserId = CollegeDataScope.Actor(HttpContext) }, cancellationToken: ct));
+        if (affected == 0) return NotFound(new { success = false, message = "Maintenance record not found." });
+        return Ok(new { success = true, message = "Maintenance record deleted." });
+    }
 }

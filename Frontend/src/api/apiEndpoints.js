@@ -3043,4 +3043,24 @@ export const transportApi = {
     dataResponse(await jsonRequest(withQuery(endpoint(`/api/v1/transport/fees/${encodeURIComponent(feeId)}/collect`), { collegeId }), 'POST', payload)),
   getStudentDetails: async () =>
     dataResponse(await request(endpoint('/api/v1/transport/student/details'))),
+  getTrips: async (collegeId, date, status) =>
+    listData(await request(withQuery(endpoint('/api/v1/transport/trips'), { collegeId, date, status }))),
+  createTrip: async (payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint('/api/v1/transport/trips'), { collegeId }), 'POST', payload)),
+  updateTripStatus: async (tripId, payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint(`/api/v1/transport/trips/${encodeURIComponent(tripId)}/status`), { collegeId }), 'PUT', payload)),
+  deleteTrip: async (tripId, collegeId) =>
+    dataResponse(await request(withQuery(endpoint(`/api/v1/transport/trips/${encodeURIComponent(tripId)}`), { collegeId }), { method: 'DELETE' })),
+  getTripAttendance: async (tripId, collegeId) =>
+    listData(await request(withQuery(endpoint(`/api/v1/transport/trips/${encodeURIComponent(tripId)}/attendance`), { collegeId }))),
+  saveTripAttendance: async (tripId, payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint(`/api/v1/transport/trips/${encodeURIComponent(tripId)}/attendance`), { collegeId }), 'POST', payload)),
+  getMaintenances: async (collegeId, vehicleId) =>
+    listData(await request(withQuery(endpoint('/api/v1/transport/maintenances'), { collegeId, vehicleId }))),
+  createMaintenance: async (payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint('/api/v1/transport/maintenances'), { collegeId }), 'POST', payload)),
+  updateMaintenance: async (maintenanceId, payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint(`/api/v1/transport/maintenances/${encodeURIComponent(maintenanceId)}`), { collegeId }), 'PUT', payload)),
+  deleteMaintenance: async (maintenanceId, collegeId) =>
+    dataResponse(await request(withQuery(endpoint(`/api/v1/transport/maintenances/${encodeURIComponent(maintenanceId)}`), { collegeId }), { method: 'DELETE' })),
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
+  FiCalendar,
   FiCheckCircle,
   FiCreditCard,
   FiEdit2,
@@ -9,6 +10,7 @@ import {
   FiPlus,
   FiRefreshCw,
   FiSearch,
+  FiTool,
   FiTrash2,
   FiTruck,
   FiUserCheck,
@@ -28,6 +30,8 @@ const TABS = [
   { id: 'staff', label: 'Drivers & Attendants', icon: FiUserCheck },
   { id: 'assignments', label: 'Vehicle Assignments', icon: FiCheckCircle },
   { id: 'students', label: 'Student Pass & Fees', icon: FiUsers },
+  { id: 'trips', label: 'Daily Trips & Attendance', icon: FiCalendar },
+  { id: 'maintenance', label: 'Maintenance Logs', icon: FiTool },
 ]
 
 const money = value => `₹${Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
@@ -57,6 +61,10 @@ export default function TransportManagement() {
   const [studentCandidates, setStudentCandidates] = useState([])
   const [studentAssignments, setStudentAssignments] = useState([])
   const [fees, setFees] = useState([])
+  const [trips, setTrips] = useState([])
+  const [selectedTripId, setSelectedTripId] = useState(null)
+  const [tripAttendance, setTripAttendance] = useState([])
+  const [maintenances, setMaintenances] = useState([])
 
   // Modals
   const [routeModal, setRouteModal] = useState(null)
@@ -67,6 +75,8 @@ export default function TransportManagement() {
   const [vehAssignModal, setVehAssignModal] = useState(null)
   const [stuAssignModal, setStuAssignModal] = useState(null)
   const [feeModal, setFeeModal] = useState(null)
+  const [tripModal, setTripModal] = useState(null)
+  const [maintenanceModal, setMaintenanceModal] = useState(null)
 
   const loadAll = useCallback(async () => {
     setLoading(true)
@@ -83,6 +93,8 @@ export default function TransportManagement() {
         feeRows,
         staffRows,
         studentRows,
+        tripRows,
+        maintRows,
       ] = await Promise.all([
         transportApi.getDashboard(selectedCollegeId),
         transportApi.getRoutes(selectedCollegeId),
@@ -94,6 +106,8 @@ export default function TransportManagement() {
         transportApi.getFees(selectedCollegeId),
         transportApi.getStaffCandidates(selectedCollegeId),
         transportApi.getStudentCandidates(selectedCollegeId),
+        transportApi.getTrips(selectedCollegeId),
+        transportApi.getMaintenances(selectedCollegeId),
       ])
       setDashboard(dash)
       setRoutes(routeRows)
@@ -105,6 +119,13 @@ export default function TransportManagement() {
       setFees(feeRows)
       setStaffCandidates(staffRows)
       setStudentCandidates(studentRows)
+      setTrips(tripRows)
+      setMaintenances(maintRows)
+      if (tripRows.length > 0) {
+        setSelectedTripId(prev => (tripRows.some(t => t.tripId === prev) ? prev : tripRows[0].tripId))
+      } else {
+        setSelectedTripId(null)
+      }
       if (routeRows.length > 0) {
         setSelectedRouteId(prev => (routeRows.some(r => r.routeId === prev) ? prev : routeRows[0].routeId))
       } else {
@@ -134,6 +155,20 @@ export default function TransportManagement() {
   useEffect(() => {
     loadStops(selectedRouteId)
   }, [selectedRouteId, loadStops])
+
+  const loadTripAttendance = useCallback(async (tripId) => {
+    if (!tripId) { setTripAttendance([]); return }
+    try {
+      const rows = await transportApi.getTripAttendance(tripId, selectedCollegeId)
+      setTripAttendance(rows)
+    } catch (err) {
+      setError(err?.message || 'Unable to load trip attendance.')
+    }
+  }, [selectedCollegeId])
+
+  useEffect(() => {
+    loadTripAttendance(selectedTripId)
+  }, [selectedTripId, loadTripAttendance])
 
   const setTab = id => {
     setParams({ tab: id })
@@ -718,6 +753,197 @@ export default function TransportManagement() {
             </div>
           </div>
         )}
+
+        {activeTab === 'trips' && (
+          <div className="tm-split">
+            <div className="tm-card">
+              <div className="tm-toolbar">
+                <h3 style={{ margin: 0 }}>Daily Trips</h3>
+                <button
+                  type="button"
+                  className="tm-btn primary"
+                  onClick={() => setTripModal({
+                    assignmentId: vehicleAssignments[0]?.assignmentId || '',
+                    tripType: 'Morning',
+                    tripDate: new Date().toISOString().slice(0, 10),
+                    startTime: '07:30',
+                    endTime: '',
+                    status: 'Scheduled',
+                  })}
+                >
+                  <FiPlus /> Schedule Trip
+                </button>
+              </div>
+              {trips.length === 0 ? (
+                <EmptyState title="No trips scheduled" description="Create a daily trip from an active vehicle assignment to track boarding attendance." />
+              ) : (
+                <div className="tm-table-wrap">
+                  <table className="tm-table">
+                    <thead>
+                      <tr>
+                        <th>Date / Type</th>
+                        <th>Route / Vehicle</th>
+                        <th>Present</th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {trips.map(t => (
+                        <tr
+                          key={t.tripId}
+                          style={{ background: selectedTripId === t.tripId ? '#f0fdf4' : undefined, cursor: 'pointer' }}
+                          onClick={() => setSelectedTripId(t.tripId)}
+                        >
+                          <td><strong>{displayDate(t.tripDate)}</strong><div style={{ fontSize: '0.75rem', color: '#64748b' }}>{t.tripType} · {t.startTime || '—'}</div></td>
+                          <td>{t.routeNumber} · {t.vehicleNumber}<div style={{ fontSize: '0.75rem', color: '#64748b' }}>{t.driverName}</div></td>
+                          <td>{t.studentsPresent}</td>
+                          <td><span className={`tm-badge ${t.status === 'Completed' ? '' : t.status === 'Cancelled' ? 'muted' : 'warn'}`}>{t.status}</span></td>
+                          <td onClick={e => e.stopPropagation()}>
+                            <div className="tm-actions">
+                              {t.status === 'Scheduled' && (
+                                <button type="button" className="tm-btn" onClick={() => runAction(() => transportApi.updateTripStatus(t.tripId, { status: 'In Progress' }, selectedCollegeId), 'Trip started.')}>Start</button>
+                              )}
+                              {t.status !== 'Completed' && t.status !== 'Cancelled' && (
+                                <button type="button" className="tm-btn primary" onClick={() => runAction(() => transportApi.updateTripStatus(t.tripId, { status: 'Completed', endTime: new Date().toTimeString().slice(0, 5) }, selectedCollegeId), 'Trip completed.')}>Complete</button>
+                              )}
+                              <button type="button" className="tm-btn danger" onClick={() => runAction(() => transportApi.deleteTrip(t.tripId, selectedCollegeId), 'Trip deleted.')}><FiTrash2 /></button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            <div className="tm-card">
+              <div className="tm-toolbar">
+                <h3 style={{ margin: 0 }}>Boarding Attendance</h3>
+                <button
+                  type="button"
+                  className="tm-btn primary"
+                  disabled={!selectedTripId || tripAttendance.length === 0 || saving}
+                  onClick={() => runAction(
+                    () => transportApi.saveTripAttendance(selectedTripId, {
+                      items: tripAttendance.map(row => ({
+                        studentId: row.studentId,
+                        pickupPointId: row.pickupPointId,
+                        status: row.status,
+                      })),
+                    }, selectedCollegeId),
+                    'Boarding attendance saved.'
+                  )}
+                >
+                  Save Attendance
+                </button>
+              </div>
+              {!selectedTripId ? (
+                <EmptyState title="Select a trip" description="Click any trip on the left to mark student boarding attendance." />
+              ) : tripAttendance.length === 0 ? (
+                <EmptyState title="No students assigned" description="No active students are allocated to this trip's route/vehicle yet." />
+              ) : (
+                <div className="tm-table-wrap">
+                  <table className="tm-table">
+                    <thead>
+                      <tr>
+                        <th>Student</th>
+                        <th>Stop</th>
+                        <th>Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {tripAttendance.map(row => (
+                        <tr key={row.studentId}>
+                          <td><strong>{row.studentName}</strong><div style={{ fontSize: '0.75rem', color: '#64748b' }}>{row.admissionNumber || ''}</div></td>
+                          <td>{row.stopName || 'Route Default'}</td>
+                          <td>
+                            <select
+                              value={row.status}
+                              onChange={e => setTripAttendance(prev => prev.map(item => (item.studentId === row.studentId ? { ...item, status: e.target.value } : item)))}
+                            >
+                              <option value="Pending">Pending</option>
+                              <option value="Boarded">Boarded</option>
+                              <option value="Dropped">Dropped</option>
+                              <option value="Absent">Absent</option>
+                            </select>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'maintenance' && (
+          <div className="tm-card">
+            <div className="tm-toolbar">
+              <div className="tm-search">
+                <FiSearch />
+                <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search vehicle or service..." />
+              </div>
+              <button
+                type="button"
+                className="tm-btn primary"
+                onClick={() => setMaintenanceModal({
+                  vehicleId: vehicles[0]?.vehicleId || '',
+                  serviceType: '',
+                  serviceDate: new Date().toISOString().slice(0, 10),
+                  cost: 0,
+                  vendorCenter: '',
+                  nextServiceDue: '',
+                  remarks: '',
+                  isActive: true,
+                })}
+              >
+                <FiPlus /> Log Maintenance
+              </button>
+            </div>
+            {maintenances.length === 0 ? (
+              <EmptyState title="No maintenance logs" description="Log vehicle servicing, tyre changes, repairs, or inspections." />
+            ) : (
+              <div className="tm-table-wrap">
+                <table className="tm-table">
+                  <thead>
+                    <tr>
+                      <th>Vehicle</th>
+                      <th>Service Type</th>
+                      <th>Service Date</th>
+                      <th>Cost</th>
+                      <th>Vendor</th>
+                      <th>Next Due</th>
+                      <th>Alert Status</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {maintenances.filter(m => !q || `${m.vehicleNumber || ''} ${m.serviceType} ${m.vendorCenter || ''}`.toLowerCase().includes(q)).map(m => (
+                      <tr key={m.maintenanceId}>
+                        <td><strong>{m.vehicleNumber}</strong></td>
+                        <td>{m.serviceType}</td>
+                        <td>{displayDate(m.serviceDate)}</td>
+                        <td>{money(m.cost)}</td>
+                        <td>{m.vendorCenter || '—'}</td>
+                        <td>{displayDate(m.nextServiceDue)}</td>
+                        <td><span className={`tm-badge ${m.isActive ? 'warn' : ''}`}>{m.isActive ? 'Open' : 'Closed'}</span></td>
+                        <td>
+                          <div className="tm-actions">
+                            <button type="button" className="tm-btn" onClick={() => setMaintenanceModal({ ...m, serviceDate: dateInput(m.serviceDate), nextServiceDue: dateInput(m.nextServiceDue) })}><FiEdit2 /></button>
+                            <button type="button" className="tm-btn danger" onClick={() => runAction(() => transportApi.deleteMaintenance(m.maintenanceId, selectedCollegeId), 'Maintenance log deleted.')}><FiTrash2 /></button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Route Modal */}
@@ -1111,6 +1337,114 @@ export default function TransportManagement() {
               <div className="tm-modal-footer">
                 <button type="button" className="tm-btn" onClick={() => setFeeModal(null)}>Cancel</button>
                 <button type="submit" className="tm-btn primary" disabled={saving}>{saving ? 'Collecting...' : 'Record Payment'}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Schedule Trip Modal */}
+      {tripModal && (
+        <div className="tm-modal-backdrop" onClick={() => setTripModal(null)}>
+          <div className="tm-modal" onClick={e => e.stopPropagation()}>
+            <h3 style={{ marginTop: 0 }}>Schedule Daily Trip</h3>
+            <form
+              onSubmit={async e => {
+                e.preventDefault()
+                const ok = await runAction(
+                  () => transportApi.createTrip({
+                    assignmentId: Number(tripModal.assignmentId),
+                    tripType: tripModal.tripType,
+                    tripDate: tripModal.tripDate,
+                    startTime: tripModal.startTime || null,
+                    endTime: tripModal.endTime || null,
+                    status: tripModal.status || 'Scheduled',
+                  }, selectedCollegeId),
+                  'Trip scheduled.'
+                )
+                if (ok) setTripModal(null)
+              }}
+            >
+              <div className="tm-form-grid">
+                <div className="tm-field">
+                  <label>Vehicle Deployment *</label>
+                  <select required value={tripModal.assignmentId} onChange={e => setTripModal({ ...tripModal, assignmentId: e.target.value })}>
+                    <option value="">-- Select Assignment --</option>
+                    {vehicleAssignments.map(a => (
+                      <option key={a.assignmentId} value={a.assignmentId}>
+                        {a.vehicleNumber} · {a.routeNumber} ({a.driverName})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="tm-field">
+                  <label>Trip Type *</label>
+                  <select value={tripModal.tripType} onChange={e => setTripModal({ ...tripModal, tripType: e.target.value })}>
+                    <option value="Morning">Morning Pickup</option>
+                    <option value="Evening">Evening Drop</option>
+                    <option value="Special">Special</option>
+                  </select>
+                </div>
+                <div className="tm-field"><label>Trip Date *</label><input type="date" required value={tripModal.tripDate} onChange={e => setTripModal({ ...tripModal, tripDate: e.target.value })} /></div>
+                <div className="tm-field"><label>Start Time</label><input value={tripModal.startTime} onChange={e => setTripModal({ ...tripModal, startTime: e.target.value })} placeholder="07:30" /></div>
+              </div>
+              <div className="tm-modal-footer">
+                <button type="button" className="tm-btn" onClick={() => setTripModal(null)}>Cancel</button>
+                <button type="submit" className="tm-btn primary" disabled={saving}>{saving ? 'Saving...' : 'Schedule Trip'}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Maintenance Modal */}
+      {maintenanceModal && (
+        <div className="tm-modal-backdrop" onClick={() => setMaintenanceModal(null)}>
+          <div className="tm-modal" onClick={e => e.stopPropagation()}>
+            <h3 style={{ marginTop: 0 }}>{maintenanceModal.maintenanceId ? 'Edit Maintenance Log' : 'Log Vehicle Maintenance'}</h3>
+            <form
+              onSubmit={async e => {
+                e.preventDefault()
+                const payload = {
+                  ...maintenanceModal,
+                  vehicleId: Number(maintenanceModal.vehicleId),
+                  cost: Number(maintenanceModal.cost || 0),
+                  nextServiceDue: maintenanceModal.nextServiceDue || null,
+                }
+                const ok = await runAction(
+                  () => (maintenanceModal.maintenanceId
+                    ? transportApi.updateMaintenance(maintenanceModal.maintenanceId, payload, selectedCollegeId)
+                    : transportApi.createMaintenance(payload, selectedCollegeId)),
+                  maintenanceModal.maintenanceId ? 'Maintenance log updated.' : 'Maintenance logged.'
+                )
+                if (ok) setMaintenanceModal(null)
+              }}
+            >
+              <div className="tm-form-grid">
+                <div className="tm-field">
+                  <label>Vehicle *</label>
+                  <select required value={maintenanceModal.vehicleId} onChange={e => setMaintenanceModal({ ...maintenanceModal, vehicleId: e.target.value })}>
+                    <option value="">-- Select Vehicle --</option>
+                    {vehicles.map(v => <option key={v.vehicleId} value={v.vehicleId}>{v.vehicleNumber}</option>)}
+                  </select>
+                </div>
+                <div className="tm-field"><label>Service Type *</label><input required value={maintenanceModal.serviceType} onChange={e => setMaintenanceModal({ ...maintenanceModal, serviceType: e.target.value })} placeholder="Oil Change / Brake Service" /></div>
+                <div className="tm-field"><label>Service Date *</label><input type="date" required value={maintenanceModal.serviceDate} onChange={e => setMaintenanceModal({ ...maintenanceModal, serviceDate: e.target.value })} /></div>
+                <div className="tm-field"><label>Cost (₹)</label><input type="number" min="0" step="0.01" value={maintenanceModal.cost} onChange={e => setMaintenanceModal({ ...maintenanceModal, cost: e.target.value })} /></div>
+                <div className="tm-field"><label>Vendor / Service Center</label><input value={maintenanceModal.vendorCenter || ''} onChange={e => setMaintenanceModal({ ...maintenanceModal, vendorCenter: e.target.value })} /></div>
+                <div className="tm-field"><label>Next Service Due</label><input type="date" value={maintenanceModal.nextServiceDue || ''} onChange={e => setMaintenanceModal({ ...maintenanceModal, nextServiceDue: e.target.value })} /></div>
+                <div className="tm-field">
+                  <label>Alert Status</label>
+                  <select value={maintenanceModal.isActive ? 'open' : 'closed'} onChange={e => setMaintenanceModal({ ...maintenanceModal, isActive: e.target.value === 'open' })}>
+                    <option value="open">Open Alert</option>
+                    <option value="closed">Closed / Completed</option>
+                  </select>
+                </div>
+                <div className="tm-field"><label>Remarks</label><input value={maintenanceModal.remarks || ''} onChange={e => setMaintenanceModal({ ...maintenanceModal, remarks: e.target.value })} /></div>
+              </div>
+              <div className="tm-modal-footer">
+                <button type="button" className="tm-btn" onClick={() => setMaintenanceModal(null)}>Cancel</button>
+                <button type="submit" className="tm-btn primary" disabled={saving}>{saving ? 'Saving...' : 'Save Log'}</button>
               </div>
             </form>
           </div>
