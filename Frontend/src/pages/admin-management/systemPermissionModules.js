@@ -24,6 +24,7 @@ export const SYSTEM_MODULES = [
   { id: 'results', name: 'Semester Results & Grading', description: 'Final SGPA/CGPA generation, grade cards & publishing', category: 'Exams & Results' },
   { id: 'fees', name: 'Fee Structures & Collections', description: 'Tuition fees, dues, challans & payment receipts', category: 'Finance' },
   { id: 'library', name: 'Library Management', description: 'Book inventory, circulation, and library member records', category: 'Campus Services' },
+  { id: 'transport', name: 'Transport Management', description: 'Bus routes, pickup stops, vehicles, staff-synced drivers, student pass allocations and fees', category: 'Campus Services' },
   { id: 'inventory_management', name: 'Inventory Management', description: 'Stock, assets, assignments, maintenance, vendors, purchase orders and goods receipts', category: 'Campus Services', defaultEnabled: false },
   { id: 'lab_operations', name: 'Laboratory Operations', description: 'Assigned labs, lab timetable, equipment, maintenance, stock, practical support, and inspections', category: 'Campus Services' },
   { id: 'canteen-menu', name: 'Canteen Menu Management', description: 'Manage canteen menu items, pricing, availability and publishing', category: 'Campus Services' },

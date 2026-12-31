@@ -11,7 +11,7 @@ export const ADMIN_WORKSPACES = Object.freeze([
   { id: 'exams', label: 'Exams & Results', icon: 'file-pen-line', modules: ['examinations', 'marks', 'results'] },
   { id: 'administration', label: 'Administration', icon: 'shield-check', modules: ['user_access', 'roles_permissions'] },
   { id: 'inventory', label: 'Inventory Management', icon: 'boxes', modules: ['inventory'] },
-  { id: 'campus', label: 'Campus Services', icon: 'building-2', modules: ['library', 'meetings_events', 'placement'] },
+  { id: 'campus', label: 'Campus Services', icon: 'building-2', modules: ['library', 'meetings_events', 'placement', 'transport'] },
   { id: 'canteen', label: 'Campus Canteen', icon: 'utensils', modules: ['canteen_management'] },
   { id: 'settings', label: 'Global Settings', icon: 'settings', path: '/settings', modules: ['academic_settings', 'colleges', 'academic_years'] },
 ])

@@ -247,7 +247,7 @@ public sealed class ModulePermissionMiddleware
 
             if (roleCodes.Contains("STUDENT") &&
                 (module == "library" ? !studentLibraryRead :
-                    !StudentModules.Contains(module) && !IsStudentPlacementRequest(context.Request.Method, path)))
+                    !StudentModules.Contains(module) && !IsStudentPlacementRequest(context.Request.Method, path) && !IsStudentTransportRequest(context.Request.Method, path)))
             {
                 await Deny(context, StatusCodes.Status403Forbidden,
                     "Student accounts may only access student-portal modules.");
@@ -302,10 +302,12 @@ public sealed class ModulePermissionMiddleware
             // no role policy exists. Explicit college/global denies still apply.
             var studentPlacementView = module == "placement" && action == "view" &&
                 roleCodes.Contains("STUDENT") && IsStudentPlacementRequest(context.Request.Method, path);
+            var studentTransportView = module == "transport" && action == "view" &&
+                roleCodes.Contains("STUDENT") && IsStudentTransportRequest(context.Request.Method, path);
             var permissionSql = $"""
                 SELECT COALESCE(MAX(CASE
                     WHEN scoped.role_permission_id IS NOT NULL THEN scoped.{column}
-                    WHEN @studentPlacementView=1 AND r.role_code='STUDENT'
+                    WHEN (@studentPlacementView=1 OR @studentTransportView=1) AND r.role_code='STUDENT'
                          AND global_permission.role_permission_id IS NULL THEN 1
                     ELSE COALESCE(global_permission.{column},0)
                 END),0)
@@ -324,7 +326,7 @@ public sealed class ModulePermissionMiddleware
                   AND (pm.module_key IS NOT NULL OR LOWER(@module) LIKE 'canteen-%');
                 """;
             dependency = "role-permissions/permission_modules+role_permissions";
-            var granted = await connection.ExecuteScalarAsync<int>(new CommandDefinition(permissionSql, new { userId, module, collegeId, studentPlacementView }, cancellationToken: context.RequestAborted));
+            var granted = await connection.ExecuteScalarAsync<int>(new CommandDefinition(permissionSql, new { userId, module, collegeId, studentPlacementView, studentTransportView }, cancellationToken: context.RequestAborted));
             dependency = "user-permissions/user_module_permissions";
             var userOverride = await connection.ExecuteScalarAsync<int?>(new CommandDefinition(
                 $"SELECT {column} FROM user_module_permissions WHERE user_id=@userId AND college_id=@collegeId AND module_key=@module",
@@ -638,6 +640,7 @@ public sealed class ModulePermissionMiddleware
                 _ => null
             };
         if (resource == "elective-proposals") return "electives";
+        if (resource == "transport") return "transport";
         if (parts is ["api","v1","student-portal","elective-preferences",..]) return "subjects";
         var mapped = resource switch
         {
@@ -859,6 +862,10 @@ public sealed class ModulePermissionMiddleware
         }
         return false;
     }
+
+    private static bool IsStudentTransportRequest(string method, string path)
+        => HttpMethods.IsGet(method) &&
+           path.TrimEnd('/').Equals("/api/v1/transport/student/details", StringComparison.OrdinalIgnoreCase);
 
     private static async Task Deny(HttpContext context, int status, string message)
     {

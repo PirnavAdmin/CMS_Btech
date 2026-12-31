@@ -2,6 +2,7 @@ import FormValidationGuard from './components/FormValidationGuard.jsx'
 import { CampusManagement } from './pages/settings/CollegeProfile.jsx'
 import { Component, Suspense, lazy, useEffect } from 'react'
 import { MeetingsEventsWorkspace, LibraryWorkspace, PlacementWorkspace } from './pages/campus/CampusWorkspace'
+import TransportManagement from './pages/campus/TransportManagement.jsx'
 import { Dashboard, LandingPage, Login, ActivateAccount, Register, Unauthorized } from './pages/Pages'
 import { CollegeInstitutionManagement, AddCollege, AcademicYearManagement, RolesAndDesignations, RoomsManagement } from './pages/admin-management/AdminManagement'
 import { MyProfile, Settings } from './pages/profile/MyProfile'
@@ -240,6 +241,7 @@ export default function App() {
               <Route path="/library" element={<LibraryWorkspace />} />
               <Route path="/inventory/*" element={<ScreenPermissionBoundary>{({ access }) => <InventoryManagement access={access} />}</ScreenPermissionBoundary>} />
               <Route path="/placement" element={<PlacementWorkspace />} />
+              <Route path="/transport" element={<TransportManagement />} />
               <Route path="/results" element={<ResultGeneration />} />
               <Route path="/results/semester-result" element={<SemesterResult />} />
               <Route path="/results/department-result" element={<DepartmentResult />} />

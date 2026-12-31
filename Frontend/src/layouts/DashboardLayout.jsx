@@ -196,7 +196,7 @@ export default function DashboardLayout({ children, hideBreadcrumb = false }) {
     : PLATFORM_SIDEBAR_ENTRIES.find(entry => entry.id === platformEntryId)?.label
   const isMarksWorkspace = pathname === '/marks-management' || /^\/marks-management\/(marks-entry|bulk-marks-upload|submitted-marks|marks-approval|publish-results)\/?$/.test(pathname)
   const pageName = platformPage || (isMarksWorkspace ? 'Marks Management' : ({
-    '/library': 'Library Management', '/placement': 'Placements', '/meetings-events': 'Meetings & Events', '/user-access': 'User Access Management', '/dashboard': 'Overview', '/admin/dashboard': 'Dashboard', '/admin/dashboard/': 'Dashboard', '/academic-structure': 'Program Configuration', '/my-profile': 'My Profile', '/settings': 'Settings',
+    '/library': 'Library Management', '/placement': 'Placements', '/transport': 'Transport Management', '/meetings-events': 'Meetings & Events', '/user-access': 'User Access Management', '/dashboard': 'Overview', '/admin/dashboard': 'Dashboard', '/admin/dashboard/': 'Dashboard', '/academic-structure': 'Program Configuration', '/my-profile': 'My Profile', '/settings': 'Settings',
     '/college-institution-management': accountAccess?.isSuperAdmin === true ? 'Organizations' : 'College Profile', '/college-profile': 'College Profile', '/campus-management': 'Campus Management', '/academic-year-management': 'Academic Years', '/roles-designations': 'Permissions', '/demo-requests': 'Demo Requests', '/subscriptions': 'Subscriptions',
     '/student-management/attendance': 'Student Attendance',
     '/results': 'Grades & Results',

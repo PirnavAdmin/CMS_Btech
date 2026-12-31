@@ -266,6 +266,15 @@ const entries = [
     sidebarRoles: ["admin", "faculty", "student", "staff"],
   },
   {
+    id: "transport", label: "Transport", icon: "truck",
+    path: "/transport", section: "campus", order: 40,
+    permission: {"module":"transport","action":"view","source":"existing access matrix"}, authorization: "existing-guards-and-permissions",
+    roles: ["admin"], scope: "college", navigation: true,
+    component: "src/pages/campus/TransportManagement.jsx", exportName: "default",
+    aliases: [], children: [], prerequisites: ["college"],
+    sidebarRoles: ["admin", "student"],
+  },
+  {
     id: "placement_coordinator", label: "Placement Coordinator", icon: "briefcase",
     path: "/placement-coordinator", section: "workspaces", order: 30,
     permission: {"module":"placement","action":"view","source":"existing placement access matrix"}, authorization: "existing-guards-and-permissions",
