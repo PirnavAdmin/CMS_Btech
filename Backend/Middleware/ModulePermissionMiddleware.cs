@@ -572,8 +572,12 @@ public sealed class ModulePermissionMiddleware
         (HttpMethods.IsGet(method) &&
          (path.Equals("/api/v1/student-portal/placements", StringComparison.OrdinalIgnoreCase) ||
           path.Equals("/api/v1/student-portal/placements/training-resources", StringComparison.OrdinalIgnoreCase))) ||
-        (HttpMethods.IsPost(method) && IsStudentPlacementApplyPath(path)) ||
+        (HttpMethods.IsPost(method) && (IsStudentPlacementApplyPath(path) || IsStudentPlacementActionPath(path))) ||
         (HttpMethods.IsGet(method) && IsStudentPlacementResourcePath(path));
+
+    private static bool IsStudentPlacementActionPath(string path) =>
+        path.ToLowerInvariant().Split('/') is ["", "api", "v1", "student-portal", "placements", "applications", var appId, "offer-response" or "withdraw"] &&
+        long.TryParse(appId, out var id) && id > 0;
 
     private static bool IsStudentPlacementResourcePath(string path) =>
         path.Equals("/api/v1/placement-drive-papers/student", StringComparison.OrdinalIgnoreCase) ||
@@ -583,7 +587,7 @@ public sealed class ModulePermissionMiddleware
     private static string? ResolveModule(string path)
     {
         if (path.Equals("/api/v1/student-portal/placements", StringComparison.OrdinalIgnoreCase) ||
-            IsStudentPlacementApplyPath(path) || IsStudentPlacementResourcePath(path))
+            IsStudentPlacementApplyPath(path) || IsStudentPlacementActionPath(path) || IsStudentPlacementResourcePath(path))
             return "placement";
         if (path.Equals("/api/v1/student-portal/examinations", StringComparison.OrdinalIgnoreCase))
             return "examinations";

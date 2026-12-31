@@ -24,6 +24,8 @@ public interface IPlacementService
     Task<PlacementApplicationDto> Application(long userId,long? collegeId,long id,CancellationToken ct);
     Task<StudentPlacementOverview> StudentOverviewAsync(long userId, long collegeId, CancellationToken ct);
     Task<StudentPlacementReceipt> StudentApplyAsync(long userId, long collegeId, long driveId, CancellationToken ct);
+    Task<StudentOfferSummary> StudentRespondOfferAsync(long userId, long collegeId, long applicationId, string offerStatus, CancellationToken ct);
+    Task<StudentPlacementReceipt> StudentWithdrawApplicationAsync(long userId, long collegeId, long applicationId, string? reason, CancellationToken ct);
     Task<PlacementApplicationDto> Apply(long userId,long? collegeId,long driveId,CreatePlacementApplicationRequest r,CancellationToken ct);
     Task<PlacementApplicationDto> UpdateApplication(long userId,long? collegeId,long id,UpdatePlacementApplicationRequest r,CancellationToken ct);
     Task<PlacementApplicationDto> SetApplicationStatus(long userId,long? collegeId,long id,PlacementStatusRequest r,CancellationToken ct);

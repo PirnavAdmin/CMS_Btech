@@ -2530,6 +2530,16 @@ export const studentPlacementsApi = {
     `${STUDENT_PLACEMENTS_URL}/drives/${requiredId(driveId, 'Placement drive ID')}/applications`,
     { method: 'POST' },
   )),
+  respondOffer: async (applicationId, offerStatus) => normalizeRecord(await jsonRequest(
+    `${STUDENT_PLACEMENTS_URL}/applications/${requiredId(applicationId, 'Application ID')}/offer-response`,
+    'POST',
+    { offerStatus },
+  )),
+  withdraw: async (applicationId, reason) => normalizeRecord(await jsonRequest(
+    `${STUDENT_PLACEMENTS_URL}/applications/${requiredId(applicationId, 'Application ID')}/withdraw`,
+    'POST',
+    { reason: reason || null },
+  )),
 }
 
 export const facultyPayrollApi = {

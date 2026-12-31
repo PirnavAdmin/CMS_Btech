@@ -257,9 +257,26 @@ public sealed class PlacementService : IPlacementService
     }
     public Task<PlacementApplicationDto> Application(long userId,long? collegeId,long id,CancellationToken ct){Id(id);return Run(userId,collegeId,false,(s,a)=>s.Application(id,a.CollegeId),ct);}
     public Task<StudentPlacementOverview> StudentOverviewAsync(long userId, long collegeId, CancellationToken ct)
-        => _repo.RunStudentAsync(userId, collegeId, false, async (session, actor, student) =>
+        => _repo.RunStudentAsync(userId, collegeId, true, async (session, actor, student) =>
         {
-            var drives = await session.StudentDrivesAsync(student, await session.AlreadyPlaced(student.StudentId));
+            var alreadyPlaced = await session.AlreadyPlaced(student.StudentId);
+            var missingDriveIds = await session.OpenRegistrationDriveIdsWithoutEligibilityAsync(actor.CollegeId, student.StudentId);
+            foreach (var driveId in missingDriveIds)
+            {
+                var rules = (await session.Rules(driveId)).Where(x => x.Status == 1).ToList();
+                var evalRequest = new EvaluatePlacementEligibilityRequest { StudentId = student.StudentId };
+                var outcome = PlacementWorkflowRules.Evaluate(rules, student, evalRequest, alreadyPlaced);
+                await session.SaveEligibility(
+                    driveId,
+                    evalRequest,
+                    outcome.RuleId,
+                    outcome.Status,
+                    outcome.Reason,
+                    JsonSerializer.Serialize(new { rules }),
+                    JsonSerializer.Serialize(new { student.CourseId, student.BranchId, alreadyPlaced }),
+                    actor.UserId);
+            }
+            var drives = await session.StudentDrivesAsync(student, alreadyPlaced);
             var applications = await session.StudentApplicationsAsync(student);
             var current = drives.Where(drive => !drive.IsPast).ToList();
             bool? eligible = current.Any(drive => drive.Eligible == true) ? true
@@ -276,6 +293,52 @@ public sealed class PlacementService : IPlacementService
             return new StudentPlacementOverview(drives, applications, eligibility,
                 new StudentPlacementStatistics(current.Count, applications.Count, shortlisted));
         }, ct);
+
+    public Task<StudentOfferSummary> StudentRespondOfferAsync(long userId, long collegeId, long applicationId, string offerStatus, CancellationToken ct)
+    {
+        Id(applicationId);
+        var normalized = Status(offerStatus, "ACCEPTED", "DECLINED");
+        return _repo.RunStudentAsync(userId, collegeId, true, async (session, actor, student) =>
+        {
+            var app = await session.Application(applicationId, actor.CollegeId, true);
+            if (app.StudentId != student.StudentId)
+                throw new PlacementApiException(403, "You can only respond to your own placement offer.");
+            var sel = await session.ApplicationSelection(applicationId)
+                ?? throw new PlacementApiException(404, "No offer exists for this application.");
+            if (sel.SelectionStatus != "SELECTED" || sel.JoinedAt.HasValue || sel.OfferStatus != "ISSUED")
+                throw new PlacementApiException(409, "Only an issued offer can be accepted or declined.");
+            if (sel.OfferExpiresAt.HasValue && sel.OfferExpiresAt <= DateTime.UtcNow)
+                throw new PlacementApiException(409, "This offer has expired.");
+            var drive = await session.Drive(app.DriveId, actor.CollegeId, true);
+            if (!PlacementWorkflowRules.CanContinueOffer(drive.DriveStatus, app.ApplicationStatus))
+                throw new PlacementApiException(409, "Offer updates require an active placement drive.");
+            await session.Offer(sel.SelectionId, new PlacementOfferRequest { OfferStatus = normalized }, actor.UserId);
+            var apps = await session.StudentApplicationsAsync(student);
+            return apps.FirstOrDefault(x => x.ApplicationId == applicationId)?.Selection
+                ?? throw new PlacementApiException(404, "Updated offer could not be loaded.");
+        }, ct);
+    }
+
+    public Task<StudentPlacementReceipt> StudentWithdrawApplicationAsync(long userId, long collegeId, long applicationId, string? reason, CancellationToken ct)
+    {
+        Id(applicationId);
+        return _repo.RunStudentAsync(userId, collegeId, true, async (session, actor, student) =>
+        {
+            var app = await session.Application(applicationId, actor.CollegeId, true);
+            if (app.StudentId != student.StudentId)
+                throw new PlacementApiException(403, "You can only withdraw your own placement application.");
+            if (await session.ApplicationSelection(applicationId) is not null || app.ApplicationStatus is "SELECTED" or "REJECTED" or "WITHDRAWN")
+                throw new PlacementApiException(409, "This application can no longer be withdrawn.");
+            var drive = await session.Drive(app.DriveId, actor.CollegeId, true);
+            OpenDrive(drive);
+            var finalReason = Clean(reason) ?? "Withdrawn by student";
+            await session.ApplicationStatus(applicationId, "WITHDRAWN", actor.UserId, finalReason);
+            foreach (var i in await session.Interviews(applicationId))
+                if (i.InterviewStatus == "SCHEDULED")
+                    await session.InterviewCancel(i.InterviewId, "CANCELLED", actor.UserId, "Application withdrawn by student");
+            return new StudentPlacementReceipt(applicationId, app.DriveId, "WITHDRAWN");
+        }, ct);
+    }
 
     public Task<StudentPlacementReceipt> StudentApplyAsync(long userId, long collegeId, long driveId, CancellationToken ct)
     {
@@ -344,6 +407,8 @@ public sealed class PlacementService : IPlacementService
             if(!PlacementWorkflowRules.CanApplicationTransition(app.ApplicationStatus,r.Status))throw new PlacementApiException(409,"Invalid application status transition. Use interview/selection APIs for interview and final decision states.");
             await s.ApplicationStatus(id,r.Status,a.UserId,r.Reason);
             if(r.Status=="WITHDRAWN")foreach(var i in await s.Interviews(id))if(i.InterviewStatus=="SCHEDULED")await s.InterviewCancel(i.InterviewId,"CANCELLED",a.UserId,"Application withdrawn");
+            var driveForNotif=await s.Drive(app.DriveId,a.CollegeId);
+            await s.NotifyStudentEventAsync(a.CollegeId,app.StudentId,$"Application {r.Status.Replace('_',' ')}: {driveForNotif.DriveName}",$"Your application for {driveForNotif.JobTitle} is now {r.Status.Replace('_',' ')}.{(Clean(r.Reason) is string why ? $" Note: {why}" : "")}","placement_application",id,a.UserId);
             return await s.Application(id,a.CollegeId);
         },ct);
     }
@@ -377,7 +442,9 @@ public sealed class PlacementService : IPlacementService
             var existing=await s.Interviews(applicationId);
             if(existing.Any(x=>x.RoundNumber<r.RoundNumber && (x.InterviewStatus!="COMPLETED" || x.InterviewResult!="PASSED")) || (r.RoundNumber>1 && !existing.Any(x=>x.RoundNumber==r.RoundNumber-1 && x.InterviewResult=="PASSED")))throw new PlacementApiException(409,"Previous rounds must be completed and passed.");
             if(r.InterviewerUserId.HasValue)await s.ValidateStaff(r.InterviewerUserId.Value,a.CollegeId);
-            var id=await s.CreateInterview(applicationId,r,a.UserId);await s.ApplicationStatus(applicationId,"INTERVIEW_SCHEDULED",a.UserId);return await s.Interview(id,a.CollegeId);
+            var id=await s.CreateInterview(applicationId,r,a.UserId);await s.ApplicationStatus(applicationId,"INTERVIEW_SCHEDULED",a.UserId);
+            await s.NotifyStudentEventAsync(a.CollegeId,app.StudentId,$"Interview scheduled: {d.DriveName}",$"{r.RoundName} ({r.InterviewMode}) scheduled for {r.ScheduledAt:dd MMM yyyy, HH:mm} UTC.","placement_interview",id,a.UserId);
+            return await s.Interview(id,a.CollegeId);
         },ct);
     }
     public Task<PlacementInterviewDto> UpdateInterview(long userId,long? collegeId,long id,SavePlacementInterviewRequest r,CancellationToken ct)
@@ -399,7 +466,9 @@ public sealed class PlacementService : IPlacementService
             var i=await s.Interview(id,a.CollegeId,true);var app=await s.Application(i.ApplicationId,a.CollegeId,true);OpenApplication(app);OpenDrive(await s.Drive(app.DriveId,a.CollegeId,true));
             if(i.InterviewStatus is not ("SCHEDULED" or "COMPLETED"))throw new PlacementApiException(409,"Only scheduled or completed interviews can record results.");
             if(i.InterviewStatus=="COMPLETED" && (await s.Interviews(i.ApplicationId)).Any(x=>x.RoundNumber>i.RoundNumber))throw new PlacementApiException(409,"A result cannot be changed after a later round exists.");
-            await s.InterviewResult(id,r,a.UserId);await s.ApplicationStatus(i.ApplicationId,r.InterviewResult=="ON_HOLD"?"ON_HOLD":"IN_PROGRESS",a.UserId);return await s.Interview(id,a.CollegeId);
+            await s.InterviewResult(id,r,a.UserId);await s.ApplicationStatus(i.ApplicationId,r.InterviewResult=="ON_HOLD"?"ON_HOLD":"IN_PROGRESS",a.UserId);
+            await s.NotifyStudentEventAsync(a.CollegeId,app.StudentId,$"Interview update: {i.RoundName}",$"Your {i.RoundName} result is {r.InterviewResult.Replace('_',' ')}.","placement_interview",id,a.UserId);
+            return await s.Interview(id,a.CollegeId);
         },ct);
     }
     public Task<PlacementInterviewDto> SetInterviewStatus(long userId,long? collegeId,long id,PlacementStatusRequest r,CancellationToken ct)
@@ -446,6 +515,7 @@ public sealed class PlacementService : IPlacementService
             if(old is not null)await s.UpdateSelection(id,applicationId,r,a.UserId);
             await s.ApplicationStatus(applicationId,r.SelectionStatus,a.UserId);
             if(r.SelectionStatus=="REJECTED")foreach(var i in await s.Interviews(applicationId))if(i.InterviewStatus=="SCHEDULED")await s.InterviewCancel(i.InterviewId,"CANCELLED",a.UserId,"Application rejected");
+            await s.NotifyStudentEventAsync(a.CollegeId,app.StudentId,r.SelectionStatus=="SELECTED"?$"Congratulations! Selected for {d.DriveName}":$"Placement update: {d.DriveName}",r.SelectionStatus=="SELECTED"?$"You have been selected for {r.OfferedJobTitle ?? d.JobTitle}.{(r.OfferedCtc.HasValue ? $" CTC: {r.CurrencyCode} {r.OfferedCtc:N0}." : "")}":$"Your application status for {d.JobTitle} is {r.SelectionStatus.Replace('_',' ')}.{(Clean(r.Remarks) is string rem ? $" Note: {rem}" : "")}","placement_selection",id,a.UserId);
             return await s.Selection(id,a.CollegeId);
         },ct);
     }
@@ -465,7 +535,9 @@ public sealed class PlacementService : IPlacementService
             if(r.OfferStatus is "ACCEPTED" or "DECLINED" && sel.OfferExpiresAt<=now)throw new PlacementApiException(409,"The offer has expired.");
             if(r.OfferStatus=="EXPIRED" && (!sel.OfferExpiresAt.HasValue || sel.OfferExpiresAt>now))throw new PlacementApiException(409,"The offer has not reached its expiry date.");
             if(r.ExpectedJoiningDate?.Date<now.Date)throw new PlacementApiException(400,"Expected joining date cannot be in the past.");
-            await s.Offer(id,r,a.UserId);return await s.Selection(id,a.CollegeId);
+            await s.Offer(id,r,a.UserId);
+            if(r.OfferStatus is "ISSUED" or "REVOKED")await s.NotifyStudentEventAsync(a.CollegeId,app.StudentId,$"Offer {r.OfferStatus.ToLowerInvariant()}: {drive.DriveName}",r.OfferStatus=="ISSUED"?$"Your placement offer for {sel.OfferedJobTitle ?? drive.JobTitle} has been issued. Please review and accept or decline in My Placements.":"Your placement offer has been revoked by the placement cell.","placement_offer",id,a.UserId);
+            return await s.Selection(id,a.CollegeId);
         },ct);
     }
     public Task<PlacementSelectionDto> Join(long userId,long? collegeId,long id,CancellationToken ct)
