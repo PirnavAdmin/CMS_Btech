@@ -2,7 +2,6 @@ import React, { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import CashierLayout from '../modules/cashier/layouts/CashierLayout.jsx';
 import { CanteenProviders } from '../app/providers/CanteenProviders';
-import { CanteenProvider } from '../app/providers/CanteenProvider';
 import { AssignedOutletGuard } from '../components/common/AssignedOutletGuard';
 import { CanteenNavbarOutletPill, CanteenCompactOutletSummary, CanteenCompactOutletSection } from '../components/common/CanteenNavbarOutletPill';
 import CashierDashboardPage from '../modules/cashier/pages/CashierDashboardPage';
@@ -57,11 +56,9 @@ export default function CashierPortalRoutes() {
                 path="orders"
                 element={
                   <AssignedOutletGuard dashboardPath="/cashier-dashboard">
-                    <CanteenProvider>
-                      <div className="cashier-shell cashier-embedded-shell">
-                        <OrderListPage cashierMode />
-                      </div>
-                    </CanteenProvider>
+                    <div className="cashier-shell cashier-embedded-shell">
+                      <OrderListPage cashierMode />
+                    </div>
                   </AssignedOutletGuard>
                 }
               />

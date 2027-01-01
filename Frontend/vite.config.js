@@ -9,8 +9,8 @@ import tailwindcss from '@tailwindcss/vite'
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
 
-  const baseUrl = (
-    env.VITE_API_BASE_URL || 'https://bear-routine-catch-messaging.trycloudflare.com').trim().replace(/\/+$/, '')
+  const baseUrl = (env.VITE_API_BASE_URL || 'https://tvs-corners-action-contest.trycloudflare.com').trim().replace(/\/+$/, '')
+
 
   const secureApiProxy = !/^https:\/\/localhost(?::|\/|$)/i.test(baseUrl)
 
@@ -165,6 +165,16 @@ export default defineConfig(({ mode }) => {
         '/api': {
           target: baseUrl,
           changeOrigin: true,
+          secure: secureApiProxy,
+          headers: {
+            'ngrok-skip-browser-warning': 'true',
+          },
+        },
+
+        '/hubs': {
+          target: baseUrl,
+          changeOrigin: true,
+          ws: true,
           secure: secureApiProxy,
           headers: {
             'ngrok-skip-browser-warning': 'true',

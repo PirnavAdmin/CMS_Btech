@@ -56,6 +56,7 @@ export const CustomerDashboardPage = () => {
   const [orders, setOrders] = useState([]);
   const [searchFilter, setSearchFilter] = useState('');
   const [selectedDiet, setSelectedDiet] = useState('ALL'); // 'ALL' | 'VEG' | 'NON_VEG'
+  const [selectedVariants, setSelectedVariants] = useState({});
 
   const todayOrdersCount = useMemo(() => {
     if (!Array.isArray(orders) || orders.length === 0) return 0;
@@ -288,7 +289,10 @@ export const CustomerDashboardPage = () => {
     if ((rem !== null && rem <= 0) || item.availability === 'SoldOut' || item.availability === 'Unavailable') {
       return;
     }
-    addToCart(item, 1);
+    const variant = Array.isArray(item.variants) && item.variants.length > 0
+      ? (item.variants.find(v => String(v.id) === String(selectedVariants[item.id])) || item.variants[0])
+      : null;
+    addToCart(item, 1, variant);
   };
 
   const handleBuyNow = (item) => {
@@ -298,7 +302,10 @@ export const CustomerDashboardPage = () => {
     if ((rem !== null && rem <= 0) || item.availability === 'SoldOut' || item.availability === 'Unavailable') {
       return;
     }
-    addToCart(item, 1);
+    const variant = Array.isArray(item.variants) && item.variants.length > 0
+      ? (item.variants.find(v => String(v.id) === String(selectedVariants[item.id])) || item.variants[0])
+      : null;
+    addToCart(item, 1, variant);
     navigate(customerCanteenPath('checkout'));
   };
 
@@ -314,7 +321,10 @@ export const CustomerDashboardPage = () => {
       updateQuantity(found.cartKey, found.quantity + 1);
     } else {
       if (rem !== null && rem <= 0) return;
-      addToCart(item, 1);
+      const variant = Array.isArray(item.variants) && item.variants.length > 0
+        ? (item.variants.find(v => String(v.id) === String(selectedVariants[item.id])) || item.variants[0])
+        : null;
+      addToCart(item, 1, variant);
     }
   };
 
@@ -911,6 +921,20 @@ export const CustomerDashboardPage = () => {
                       {item.description || 'Freshly prepared daily with institutional quality and authentic campus ingredients.'}
                     </p>
 
+                    {Array.isArray(item.variants) && item.variants.length > 0 && (
+                      <label style={{ display: 'flex', flexDirection: 'column', gap: '3px', marginBottom: '8px', fontSize: '11px', color: 'var(--text-secondary)' }}>
+                        Serving variant
+                        <select
+                          value={selectedVariants[item.id] ?? item.variants[0]?.id ?? ''}
+                          onChange={(event) => setSelectedVariants(previous => ({ ...previous, [item.id]: event.target.value }))}
+                          style={{ padding: '6px 8px', border: '1px solid var(--border-color)', borderRadius: '6px', background: 'var(--bg-surface)', color: 'var(--text-primary)' }}
+                          aria-label={`Select serving variant for ${item.name}`}
+                        >
+                          {item.variants.map(variant => <option key={variant.id} value={variant.id}>{variant.name} — ₹{Number(variant.price || 0).toFixed(2)}</option>)}
+                        </select>
+                      </label>
+                    )}
+
                     {/* Bottom Row: Price & Compact Action Buttons (+Cart and Buy) */}
                     <div style={{
                       marginTop: 'auto',
@@ -925,7 +949,10 @@ export const CustomerDashboardPage = () => {
                           Price
                         </div>
                         {(() => {
-                          const basePrice = Number(item.price || 0);
+                          const selectedVariant = Array.isArray(item.variants) && item.variants.length > 0
+                            ? (item.variants.find(v => String(v.id) === String(selectedVariants[item.id])) || item.variants[0])
+                            : null;
+                          const basePrice = Number(selectedVariant?.price ?? item.price ?? 0);
                           const discount = Number(item.discountPercent || 0);
                           if (discount > 0) {
                             const discountedPrice = Math.round(basePrice * (1 - discount / 100) * 100) / 100;

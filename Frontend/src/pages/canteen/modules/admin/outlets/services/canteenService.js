@@ -16,7 +16,8 @@ const normalizeCanteen = (dto) => {
   if (!dto) return null;
   const rawId = dto.outletId ?? dto.id ?? '';
   const id = String(rawId);
-  const numericId = Number(rawId) || (isNaN(Number(id)) ? 1 : Number(id));
+  const numericId = Number(rawId);
+  if (!Number.isInteger(numericId) || numericId <= 0) return null;
   const rawName = (dto.name || dto.outletName || '').trim();
   const isWarehouse = numericId === 4 || (dto.code === 'WH-01') || rawName.toLowerCase().includes('warehouse');
   const name = rawName || (isWarehouse ? 'Central Warehouse (Admin Master Store)' : `Outlet ${numericId}`);
@@ -113,7 +114,10 @@ export const canteenService = {
       const response = await apiClient.get(`${API_ENDPOINTS.OUTLETS.BASE}/my-assigned`);
       const envelope = response?.data !== undefined ? response.data : response;
       const dto = envelope?.data ?? envelope?.Data ?? envelope;
-      return dto ? normalizeCanteen(dto) : null;
+      // The API may return either one assignment or a collection. Never turn
+      // an empty/malformed response into outlet 1 or another guessed outlet.
+      const assigned = Array.isArray(dto) ? dto.find(Boolean) : dto;
+      return assigned ? normalizeCanteen(assigned) : null;
     } catch (e) {
       if (throwOnError) {
         throw e;

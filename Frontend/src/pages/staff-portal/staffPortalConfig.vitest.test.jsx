@@ -31,6 +31,16 @@ describe('designation and department portal scoping', () => {
     expect(navigation.map(item => item.key)).toContain('documents')
   })
 
+  it('keeps Meetings & Events visible in the HOD sidebar after hidden notices are removed', () => {
+    const sidebarNavigation = getStaffPortalNavigation({ designation: 'Head of Department' })
+      .filter(item => item.key !== 'my-profile' && item.key !== 'notices')
+    expect(sidebarNavigation.at(-1)).toMatchObject({
+      key: 'meetings-events',
+      label: 'Meetings & Events',
+      path: '/staff-portal/meetings-events',
+    })
+  })
+
   it('opens the Lab Incharge workspace and expands its shared operations grant to every lab screen', () => {
     const navigation = getStaffPortalNavigation({
       designation: 'Lab Incharge',

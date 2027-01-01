@@ -134,7 +134,10 @@ export const Modal = ({
           boxShadow: 'var(--shadow-modal)',
           width: '100%',
           maxWidth,
-          maxHeight: respectNavbar ? '100%' : '90vh',
+          // The shell reserves space for the navbar and adds vertical padding.
+          // Using 100% here lets a tall form extend underneath the top edge,
+          // hiding the dialog title and making the footer difficult to reach.
+          maxHeight: respectNavbar ? 'calc(100% - 24px)' : '90vh',
           marginBlock: 'auto',
           display: 'flex',
           flexDirection: 'column',

@@ -24,6 +24,7 @@ export const MenuModal = ({
   authorizedOutlets,
   isOutletLocked = false
 }) => {
+  const { user } = useAuth();
   const { selectedOutlet: globalOutlet, canteens: contextCanteens, myAssignedOutlet } = useCanteens();
   const { categories: contextCategories } = useCategories();
   const assignedOutletId = myAssignedOutlet?.outletId ?? myAssignedOutlet?.id ?? null;
@@ -387,6 +388,18 @@ export const MenuModal = ({
       ? (customFoodTypeValue.trim() || 'Others')
       : formData.foodType;
 
+    // New rows use a client-only key (v-<timestamp>) for React editing. The
+    // API DTO accepts only integer database IDs, so omit temporary IDs while
+    // retaining valid IDs when an existing item is being updated.
+    const serializeChildRows = (rows) => (Array.isArray(rows) ? rows : [])
+      .map((row) => {
+        const numericId = Number(row?.id);
+        const { id, ...values } = row || {};
+        return Number.isInteger(numericId) && numericId > 0
+          ? { id: numericId, ...values }
+          : values;
+      });
+
     onSubmit({
       ...formData,
       foodType: finalFoodType,
@@ -394,6 +407,8 @@ export const MenuModal = ({
       outletId: numericOutletId,
       ...(resolvedCampusId ? { campusId: resolvedCampusId } : {}),
       categoryId: numericCategoryId,
+      variants: serializeChildRows(formData.variants),
+      addOns: serializeChildRows(formData.addOns),
       price: Number(formData.price),
       discountPercent: Number(formData.discountPercent) || 0,
       dailyCapacity: Number(formData.dailyCapacity) || 100,

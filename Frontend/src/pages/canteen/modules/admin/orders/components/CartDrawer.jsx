@@ -32,6 +32,7 @@ export const CartDrawer = ({
   onUpdateQuantity,
   onClearCart,
   outlets = [],
+  assignedOutlet,
   selectedOutletId,
   onOutletChange,
   onOrderSuccess
@@ -144,7 +145,7 @@ export const CartDrawer = ({
 
   // Effective selected outlet
   const effectiveOutletId = useMemo(() => {
-    if (cashierMode) return user?.outletId ?? user?.assignedOutletId ?? user?.canteenOutletId ?? user?.assignedOutlet?.outletId ?? user?.assignedOutlet?.id;
+    if (cashierMode) return assignedOutlet?.outletId ?? assignedOutlet?.id ?? user?.outletId ?? user?.assignedOutletId ?? user?.canteenOutletId ?? user?.assignedOutlet?.outletId ?? user?.assignedOutlet?.id;
     if (selectedOutletId && selectedOutletId !== 'ALL') return selectedOutletId;
     if (cartItems.length > 0 && cartItems[0].item?.outletId) return cartItems[0].item.outletId;
     if (outlets.length > 0) return outlets[0].outletId || outlets[0].id;
@@ -164,8 +165,9 @@ export const CartDrawer = ({
   };
 
   const selectedOutletObj = useMemo(() => {
-    return outlets.find(o => String(o.outletId || o.id) === String(effectiveOutletId)) || (!cashierMode ? outlets[0] : undefined);
-  }, [outlets, effectiveOutletId, cashierMode]);
+    return outlets.find(o => String(o.outletId || o.id) === String(effectiveOutletId)) ||
+      (cashierMode && assignedOutlet ? assignedOutlet : (!cashierMode ? outlets[0] : undefined));
+  }, [outlets, effectiveOutletId, cashierMode, assignedOutlet]);
 
   if (!isOpen) return null;
 
@@ -401,7 +403,7 @@ export const CartDrawer = ({
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
               <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)' }}>
-                Ordered By (Admin)
+                {cashierMode ? 'Counter Sale Customer' : 'Ordered By (Admin)'}
               </span>
               <span
                 style={{
@@ -413,7 +415,7 @@ export const CartDrawer = ({
                   color: 'var(--color-primary)'
                 }}
               >
-                Admin Order
+                {cashierMode ? 'Cashier POS Order' : 'Admin Order'}
               </span>
             </div>
 

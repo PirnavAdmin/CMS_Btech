@@ -18,6 +18,7 @@ namespace BTech.Controllers.V1;
 public sealed class TransportController(ITenantConnectionFactory connections, IHubContext<TransportHub> transportHub) : ControllerBase
 {
     private static readonly ConcurrentDictionary<string, bool> SeededPermissionDbs = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, SemaphoreSlim> SeedLocks = new(StringComparer.OrdinalIgnoreCase);
 
     private MySqlConnection Connection() => connections.CreateConnection();
 
@@ -26,19 +27,30 @@ public sealed class TransportController(ITenantConnectionFactory connections, IH
         var key = $"{db.Database}:{collegeId}";
         if (SeededPermissionDbs.ContainsKey(key)) return;
 
-        await db.ExecuteAsync(new CommandDefinition("""
-            INSERT IGNORE INTO permission_modules (module_key, status)
-            VALUES ('transport', 1);
+        var gate = SeedLocks.GetOrAdd(key, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(ct);
+        try
+        {
+            if (SeededPermissionDbs.ContainsKey(key)) return;
 
-            INSERT IGNORE INTO role_permissions
-                (role_id, college_id, module_key, can_view, can_create, can_edit, can_delete, can_export)
-            SELECT r.role_id, NULL, 'transport', 1, 1, 1, 1, 1
-            FROM roles r
-            WHERE r.role_code IN ('SUPER_ADMIN', 'COLLEGE_ADMIN', 'PRINCIPAL', 'TRANSPORT_MANAGER')
-              AND r.deleted_at IS NULL;
-            """, cancellationToken: ct));
+            await db.ExecuteAsync(new CommandDefinition("""
+                INSERT IGNORE INTO permission_modules (module_key, status)
+                VALUES ('transport', 1);
 
-        SeededPermissionDbs.TryAdd(key, true);
+                INSERT IGNORE INTO role_permissions
+                    (role_id, college_id, module_key, can_view, can_create, can_edit, can_delete, can_export)
+                SELECT r.role_id, NULL, 'transport', 1, 1, 1, 1, 1
+                FROM roles r
+                WHERE r.role_code IN ('SUPER_ADMIN', 'COLLEGE_ADMIN', 'PRINCIPAL', 'TRANSPORT_MANAGER')
+                  AND r.deleted_at IS NULL;
+                """, cancellationToken: ct));
+
+            SeededPermissionDbs.TryAdd(key, true);
+        }
+        finally
+        {
+            gate.Release();
+        }
     }
 
     private async Task<MySqlConnection> OpenScopedAsync(long collegeId, CancellationToken ct)
@@ -1071,6 +1083,76 @@ public sealed class TransportController(ITenantConnectionFactory connections, IH
             """, new { Paid = newPaid, Balance = newBal, Status = nextStatus, Actor = actor, FeeId = feeId, CollegeId = collegeId }, cancellationToken: ct));
 
         return Ok(new { success = true, data = new { paidAmount = newPaid, balanceAmount = newBal, status = nextStatus } });
+    }
+
+    [HttpPost("fees/generate")]
+    public async Task<IActionResult> GeneratePeriodFees([FromBody] GenerateTransportFeesRequest req, [FromQuery] long? collegeId, CancellationToken ct)
+    {
+        var cid = CollegeDataScope.Resolve(HttpContext, required: true)!.Value;
+        var actor = CollegeDataScope.Actor(HttpContext);
+        if (string.IsNullOrWhiteSpace(req.FeePeriod))
+            return BadRequest(new { success = false, message = "FeePeriod is required (e.g. Jan 2027)." });
+
+        var period = req.FeePeriod.Trim();
+        var dueDate = (req.DueDate ?? DateTime.UtcNow.AddDays(10)).Date;
+        await using var db = await OpenScopedAsync(cid, ct);
+
+        var activePasses = (await db.QueryAsync<(long StudentTransportId, long? CampusId, long StudentId, long? AcademicYearId, decimal MonthlyFee)>(
+            new CommandDefinition("""
+                SELECT student_transport_id AS StudentTransportId, campus_id AS CampusId,
+                       student_id AS StudentId, academic_year_id AS AcademicYearId, monthly_fee AS MonthlyFee
+                FROM student_transport_assignments
+                WHERE college_id = @CollegeId AND is_active = 1 AND deleted_at IS NULL
+                  AND monthly_fee > 0
+                  AND (@RouteId IS NULL OR route_id = @RouteId)
+                """, new { CollegeId = cid, req.RouteId }, cancellationToken: ct))).ToList();
+
+        var generated = 0;
+        var skipped = 0;
+        foreach (var pass in activePasses)
+        {
+            var exists = await db.ExecuteScalarAsync<int>(new CommandDefinition("""
+                SELECT COUNT(1) FROM transport_fees
+                WHERE college_id = @CollegeId
+                  AND student_transport_id = @StudentTransportId
+                  AND fee_period = @FeePeriod
+                  AND deleted_at IS NULL
+                """, new
+            {
+                CollegeId = cid,
+                pass.StudentTransportId,
+                FeePeriod = period
+            }, cancellationToken: ct));
+
+            if (exists > 0)
+            {
+                skipped++;
+                continue;
+            }
+
+            var inserted = await db.ExecuteAsync(new CommandDefinition("""
+                INSERT INTO transport_fees
+                    (college_id, campus_id, student_transport_id, student_id, academic_year_id, fee_period, amount, paid_amount, balance_amount, due_date, status, created_by)
+                VALUES
+                    (@CollegeId, @CampusId, @StudentTransportId, @StudentId, @AcademicYearId, @FeePeriod, @Amount, 0, @Amount, @DueDate, 'Pending', @Actor)
+                """, new
+            {
+                CollegeId = cid,
+                pass.CampusId,
+                pass.StudentTransportId,
+                pass.StudentId,
+                pass.AcademicYearId,
+                FeePeriod = period,
+                Amount = pass.MonthlyFee,
+                DueDate = dueDate,
+                Actor = actor
+            }, cancellationToken: ct));
+
+            if (inserted > 0) generated++;
+            else skipped++;
+        }
+
+        return Ok(new { success = true, data = new { generatedCount = generated, skippedCount = skipped, feePeriod = period } });
     }
 
     // -------------------------------------------------------------------------

@@ -16,9 +16,9 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
             _auditService = auditService;
         }
 
-        public async Task<IEnumerable<FeedbackDto>> GetAllAsync(int campusId, int? outletId = null, string? status = null, int? rating = null)
+        public async Task<IEnumerable<FeedbackDto>> GetAllAsync(int collegeId, int? campusId, int? outletId = null, string? status = null, int? rating = null)
         {
-            var tickets = await _repository.GetAllAsync(campusId, outletId, status, rating);
+            var tickets = await _repository.GetAllAsync(collegeId, campusId, outletId, status, rating);
             return tickets.Select(MapToDto).ToList();
         }
 

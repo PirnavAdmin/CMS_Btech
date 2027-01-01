@@ -8,7 +8,7 @@ const granted = value => value === true || value === 1 || value === 'true' || va
 const workspaceScreens = {
   faculty: ['dashboard', 'students', 'subjects', 'syllabus', 'attendance', 'my-attendance', 'assignments', 'marks', 'timetable', 'library', 'announcements', 'materials', 'leave', 'payslips', 'events', 'meetings', 'exams', 'notifications', 'profile'],
   student: ['dashboard', 'profile', 'subjects', 'electives', 'syllabus', 'attendance', 'results', 'timetable', 'materials', 'fees', 'notifications', 'assignments', 'exams', 'library', 'messages', 'settings', 'placements', 'placement-training-resources', 'transport'],
-  staff: ['dashboard', 'profile', 'my-profile', 'attendance', 'my-attendance', 'leave', 'duty-roster', 'tasks', 'notices', 'notifications', 'meetings-events', 'documents', 'payroll', 'my-payroll', 'my-laboratories', 'lab-timetable', 'equipment-inventory', 'maintenance-requests', 'stock-management', 'practical-support', 'safety-inspection', 'laboratory-operations', 'hod-inventory', 'examination-inventory', 'placement-inventory', 'student-accounts', 'staff-accounts', 'fee-collection', 'pending-fees', 'payment-receipts', 'student-ledger', 'fee-structures', 'payment-plans', 'scholarships', 'refunds', 'expenses', 'procurement', 'vendors', 'staff-claims', 'budgets', 'general-ledger', 'trial-balance', 'funds-grants', 'utilization-certificates', 'cashbook', 'investments', 'reconciliation', 'tax-compliance', 'financial-statements', 'income-expenditure', 'balance-sheet', 'cash-flow', 'audit-findings', 'asset-register', 'fee-reports', 'attendance-leave', 'transport-duty'],
+  staff: ['dashboard', 'profile', 'my-profile', 'attendance', 'my-attendance', 'leave', 'duty-roster', 'tasks', 'notices', 'notifications', 'meetings-events', 'documents', 'payroll', 'my-payroll', 'my-laboratories', 'lab-timetable', 'equipment-inventory', 'maintenance-requests', 'stock-management', 'practical-support', 'safety-inspection', 'laboratory-operations', 'hod-inventory', 'examination-inventory', 'placement-inventory', 'hostel-blocks', 'hostel-rooms', 'hostel-residents', 'hostel-allocations', 'hostel-attendance', 'hostel-outpasses', 'hostel-visitors', 'hostel-mess', 'hostel-complaints', 'hostel-fees', 'hostel-notices', 'hostel-reports', 'student-accounts', 'staff-accounts', 'fee-collection', 'pending-fees', 'payment-receipts', 'student-ledger', 'fee-structures', 'payment-plans', 'scholarships', 'refunds', 'expenses', 'procurement', 'vendors', 'staff-claims', 'budgets', 'general-ledger', 'trial-balance', 'funds-grants', 'utilization-certificates', 'cashbook', 'investments', 'reconciliation', 'tax-compliance', 'financial-statements', 'income-expenditure', 'balance-sheet', 'cash-flow', 'audit-findings', 'asset-register', 'fee-reports', 'attendance-leave', 'transport-duty'],
 }
 
 export function isPersonalWorkspace(path, role) {
@@ -124,12 +124,30 @@ export const additionalScreens = [
 ]
 
 export function permissionModuleForScreen(path) {
+  const pathname = String(path || '').split(/[?#]/)[0].replace(/\/+$/, '')
+  // Canteen Manager routes use the backend module keys directly.  Keeping
+  // these mappings explicit is important because create/edit actions are
+  // checked separately from the manager dashboard shell permission.
+  if (pathname.startsWith('/canteen-manager/outlets')) return 'canteen-outlets'
+  if (pathname.startsWith('/canteen-manager/menu')) return 'canteen-menu'
+  if (pathname.startsWith('/canteen-manager/orders')) return 'canteen-orders'
+  if (pathname.startsWith('/canteen-manager/inventory')) return 'canteen-inventory'
+  if (pathname.startsWith('/canteen-manager/categories')) return 'canteen-categories'
+  if (pathname.startsWith('/canteen-manager/reports')) return 'canteen-reports'
+  if (pathname.startsWith('/canteen-manager/feedback')) return 'canteen-feedback'
+  if (pathname.startsWith('/canteen-manager/wallets')) return 'canteen-wallets'
+  if (pathname.startsWith('/canteen-manager/settings')) return 'canteen-settings'
   const portal = path.match(/^\/(faculty|student|staff)-portal(?:\/([^/]+))?\/?$/)
   return portal ? portalModules[portal[2] || 'dashboard'] || null : findModuleForPath(path)?.permission?.module || null
 }
 export function canViewScreen(path, role, permissions = {}, access = {}) {
   if (!['admin', 'super_admin', 'faculty', 'student', 'staff', 'canteen_manager', 'canteen_cashier', 'cashier', 'canteen_chef', 'canteen_staff'].includes(role)) return false
   const pathname = String(path).split(/[?#]/)[0].replace(/\/+$/, '')
+  // Customer Canteen is a shared self-service workflow. It is available from
+  // the existing Student, Faculty and Non-Teaching Staff portals, but it does
+  // not grant any operational canteen-management permissions.
+  const customerCanteen = pathname.match(/^\/(faculty|student|staff)-portal\/canteen(?:\/|$)/)
+  if (customerCanteen && ['faculty', 'student', 'staff'].includes(role)) return true
   // Cashier workspace access is anchored to the cashier's operational order
   // permission. It must not require the Manager-only dashboard grant.
   if (pathname === '/cashier-dashboard' || pathname.startsWith('/cashier-dashboard/')) {
@@ -148,7 +166,8 @@ export function canViewScreen(path, role, permissions = {}, access = {}) {
   }
   if (pathname.startsWith('/admin-dashboard/canteen') || pathname.startsWith('/canteen-manager')) {
     if (role === 'admin' && access?.isCollegeAdmin === true) return true
-    return hasModuleAction({ ...access, permissions }, 'canteen-dashboard')
+    const managerModule = permissionModuleForScreen(pathname)
+    return hasModuleAction({ ...access, permissions }, managerModule || 'canteen-dashboard')
   }
   // Payslips is a faculty self-service screen. Its data endpoint is scoped to
   // the signed-in faculty member and must not depend on the admin payroll grant.

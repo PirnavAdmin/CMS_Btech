@@ -42,6 +42,13 @@ const TABS = [
 const money = value => `₹${Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
 const dateInput = value => (value ? String(value).slice(0, 10) : '')
 const displayDate = value => (value ? new Date(value).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—')
+const complianceBadge = (value, label) => {
+  if (!value) return <span className="tm-badge muted">{label}: —</span>
+  const days = Math.ceil((new Date(value) - new Date()) / 86400000)
+  if (days < 0) return <span className="tm-badge warn">{label}: Expired</span>
+  if (days <= 30) return <span className="tm-badge warn">{label}: {days}d left</span>
+  return <span className="tm-badge">{label}: {displayDate(value)}</span>
+}
 const computeDistanceFare = (distanceKm, minRangeKm = 5, baseFare = 1000, ratePerKm = 100) => {
   const d = Number(distanceKm)
   if (!Number.isFinite(d) || d <= 0) return Math.round(Number(baseFare || 0))
@@ -72,6 +79,8 @@ export default function TransportManagement() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [search, setSearch] = useState('')
+  const [feeStatusFilter, setFeeStatusFilter] = useState('All')
+  const [routeFilter, setRouteFilter] = useState('')
 
   const [dashboard, setDashboard] = useState(null)
   const [routes, setRoutes] = useState([])
@@ -105,6 +114,8 @@ export default function TransportManagement() {
   const [feeModal, setFeeModal] = useState(null)
   const [tripModal, setTripModal] = useState(null)
   const [maintenanceModal, setMaintenanceModal] = useState(null)
+  const [generateFeesModal, setGenerateFeesModal] = useState(null)
+  const [busPassModal, setBusPassModal] = useState(null)
 
   const loadAll = useCallback(async () => {
     setLoading(true)
@@ -263,12 +274,15 @@ export default function TransportManagement() {
     [attendants, q]
   )
   const filteredStudentAssignments = useMemo(
-    () => studentAssignments.filter(s => !q || `${s.studentName} ${s.admissionNumber || ''} ${s.rollNumber || ''} ${s.routeName || ''} ${s.stopName || ''}`.toLowerCase().includes(q)),
-    [studentAssignments, q]
+    () => studentAssignments.filter(
+      s => (!routeFilter || String(s.routeId) === String(routeFilter))
+        && (!q || `${s.studentName} ${s.admissionNumber || ''} ${s.rollNumber || ''} ${s.routeNumber || ''} ${s.routeName || ''} ${s.stopName || ''}`.toLowerCase().includes(q))
+    ),
+    [studentAssignments, q, routeFilter]
   )
   const filteredFees = useMemo(
-    () => fees.filter(f => !q || `${f.studentName} ${f.admissionNumber || ''} ${f.feePeriod} ${f.status}`.toLowerCase().includes(q)),
-    [fees, q]
+    () => fees.filter(f => (feeStatusFilter === 'All' || f.status === feeStatusFilter) && (!q || `${f.studentName} ${f.admissionNumber || ''} ${f.feePeriod} ${f.status}`.toLowerCase().includes(q))),
+    [fees, q, feeStatusFilter]
   )
 
   return (
@@ -517,7 +531,12 @@ export default function TransportManagement() {
                         <td>{v.vehicleType} {v.isAc ? '· AC' : '· Non-AC'}</td>
                         <td>{v.capacity}{v.maximumCapacity ? ` (Max ${v.maximumCapacity})` : ''}</td>
                         <td>{v.gpsDeviceId || '—'}</td>
-                        <td>{displayDate(v.insuranceExpiry)} / {displayDate(v.fitnessExpiry)}</td>
+                        <td>
+                          <div className="tm-actions">
+                            {complianceBadge(v.insuranceExpiry, 'Ins')}
+                            {complianceBadge(v.fitnessExpiry, 'Fit')}
+                          </div>
+                        </td>
                         <td><span className={`tm-badge ${v.isActive ? '' : 'muted'}`}>{v.isActive ? 'Active' : 'Inactive'}</span></td>
                         <td>
                           <div className="tm-actions">
@@ -703,6 +722,48 @@ export default function TransportManagement() {
                   <FiSearch />
                   <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search student or route..." />
                 </div>
+                <select value={routeFilter} onChange={e => setRouteFilter(e.target.value)} style={{ maxWidth: '185px' }}>
+                  <option value="">All Routes</option>
+                  {routes.map(r => (
+                    <option key={r.routeId} value={r.routeId}>{r.routeNumber} - {r.routeName}</option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="tm-btn"
+                  onClick={() => downloadCsv(
+                    'route-boarding-manifest.csv',
+                    ['Student Name', 'Admission / Roll No', 'Route', 'Pickup Stop', 'Pickup Time', 'Drop Time', 'Vehicle', 'Driver', 'Type', 'Monthly Fee'],
+                    filteredStudentAssignments.map(s => [
+                      s.studentName,
+                      s.admissionNumber || s.rollNumber || '',
+                      `${s.routeNumber || ''} - ${s.routeName || ''}`.trim(),
+                      s.stopName || 'Route Default',
+                      s.pickupTime || '',
+                      s.dropTime || '',
+                      s.vehicleNumber || 'Unassigned',
+                      s.driverName || '',
+                      s.transportType || 'BOTH',
+                      s.monthlyFee || 0,
+                    ])
+                  )}
+                >
+                  <FiDownload /> Route Manifest CSV
+                </button>
+                <button
+                  type="button"
+                  className="tm-btn"
+                  onClick={() => {
+                    setModalError('')
+                    setGenerateFeesModal({
+                      feePeriod: new Date().toLocaleString('en-US', { month: 'short', year: 'numeric' }),
+                      dueDate: '',
+                      routeId: routeFilter || '',
+                    })
+                  }}
+                >
+                  <FiCreditCard /> Generate Period Fees
+                </button>
                 <button
                   type="button"
                   className="tm-btn primary"
@@ -751,8 +812,9 @@ export default function TransportManagement() {
                           <td>{s.vehicleNumber || 'Unassigned'}</td>
                           <td>{s.transportType}</td>
                           <td>{money(s.monthlyFee)}</td>
-                          <td>
-                            <button type="button" className="tm-btn danger" onClick={() => runAction(() => transportApi.deleteStudentAssignment(s.studentTransportId, selectedCollegeId), 'Allocation removed.')}><FiTrash2 /></button>
+                          <td style={{ display: 'flex', gap: '0.35rem' }}>
+                            <button type="button" className="tm-btn" title="View / Print Bus Pass" onClick={() => setBusPassModal(s)}><FiPrinter /></button>
+                            <button type="button" className="tm-btn danger" title="Remove Allocation" onClick={() => runAction(() => transportApi.deleteStudentAssignment(s.studentTransportId, selectedCollegeId), 'Allocation removed.')}><FiTrash2 /></button>
                           </td>
                         </tr>
                       ))}
@@ -765,6 +827,18 @@ export default function TransportManagement() {
             <div className="tm-card">
               <div className="tm-toolbar">
                 <h3 style={{ margin: 0 }}>Transport Fee Ledger</h3>
+                <div className="tm-actions">
+                  {['All', 'Pending', 'Partial', 'Paid'].map(st => (
+                    <button
+                      key={st}
+                      type="button"
+                      className={`tm-btn ${feeStatusFilter === st ? 'primary' : ''}`}
+                      onClick={() => setFeeStatusFilter(st)}
+                    >
+                      {st}
+                    </button>
+                  ))}
+                </div>
               </div>
               {filteredFees.length === 0 ? (
                 <EmptyState title="No transport fee bills" description="Fee bills are auto-generated when a student is allocated transport." />
@@ -871,23 +945,33 @@ export default function TransportManagement() {
             <div className="tm-card">
               <div className="tm-toolbar">
                 <h3 style={{ margin: 0 }}>Boarding Attendance</h3>
-                <button
-                  type="button"
-                  className="tm-btn primary"
-                  disabled={!selectedTripId || tripAttendance.length === 0 || saving}
-                  onClick={() => runAction(
-                    () => transportApi.saveTripAttendance(selectedTripId, {
-                      items: tripAttendance.map(row => ({
-                        studentId: row.studentId,
-                        pickupPointId: row.pickupPointId,
-                        status: row.status,
-                      })),
-                    }, selectedCollegeId),
-                    'Boarding attendance saved.'
-                  )}
-                >
-                  Save Attendance
-                </button>
+                <div className="tm-actions">
+                  <button
+                    type="button"
+                    className="tm-btn"
+                    disabled={!selectedTripId || tripAttendance.length === 0 || saving}
+                    onClick={() => setTripAttendance(prev => prev.map(row => ({ ...row, status: 'Boarded' })))}
+                  >
+                    Mark All Boarded
+                  </button>
+                  <button
+                    type="button"
+                    className="tm-btn primary"
+                    disabled={!selectedTripId || tripAttendance.length === 0 || saving}
+                    onClick={() => runAction(
+                      () => transportApi.saveTripAttendance(selectedTripId, {
+                        items: tripAttendance.map(row => ({
+                          studentId: row.studentId,
+                          pickupPointId: row.pickupPointId,
+                          status: row.status,
+                        })),
+                      }, selectedCollegeId),
+                      'Boarding attendance saved.'
+                    )}
+                  >
+                    Save Attendance
+                  </button>
+                </div>
               </div>
               {!selectedTripId ? (
                 <EmptyState title="Select a trip" description="Click any trip on the left to mark student boarding attendance." />
@@ -1110,7 +1194,12 @@ export default function TransportManagement() {
                             <tr key={v.vehicleId}>
                               <td><strong>{v.vehicleNumber}</strong></td>
                               <td>{v.gpsDeviceId || 'Not Linked'}</td>
-                              <td>{displayDate(v.insuranceExpiry)} / {displayDate(v.fitnessExpiry)}</td>
+                              <td>
+                          <div className="tm-actions">
+                            {complianceBadge(v.insuranceExpiry, 'Ins')}
+                            {complianceBadge(v.fitnessExpiry, 'Fit')}
+                          </div>
+                        </td>
                               <td>
                                 {latestTrip ? (
                                   <span className={`tm-badge ${latestTrip.status === 'Completed' ? '' : 'warn'}`}>
@@ -1919,6 +2008,120 @@ export default function TransportManagement() {
                 <button type="submit" className="tm-btn primary" disabled={saving}>{saving ? 'Saving...' : 'Save Log'}</button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Bulk Generate Period Fees Modal */}
+      {generateFeesModal && (
+        <div className="tm-modal-backdrop" onClick={() => { setModalError(''); setGenerateFeesModal(null) }}>
+          <div className="tm-modal" onClick={e => e.stopPropagation()}>
+            <h3 style={{ marginTop: 0 }}>Generate Transport Period Fees</h3>
+            <p style={{ marginTop: '-0.25rem', color: '#64748b', fontSize: '0.88rem' }}>
+              Creates pending fee bills for all active bus-pass students (automatically skips students already billed for this period).
+            </p>
+            {modalError && <div className="tm-banner error" style={{ marginBottom: '0.75rem' }}>{modalError}</div>}
+            <form
+              onSubmit={async e => {
+                e.preventDefault()
+                const feePeriod = String(generateFeesModal.feePeriod || '').trim()
+                if (!feePeriod) {
+                  setModalError('Fee Period is required.')
+                  return
+                }
+                setSaving(true)
+                setModalError('')
+                setError('')
+                try {
+                  const res = await transportApi.generateFees(
+                    {
+                      feePeriod,
+                      dueDate: generateFeesModal.dueDate || null,
+                      routeId: generateFeesModal.routeId ? Number(generateFeesModal.routeId) : null,
+                    },
+                    selectedCollegeId
+                  )
+                  setNotice(`Generated ${res?.generatedCount ?? 0} fee bill(s) for ${feePeriod} (${res?.skippedCount ?? 0} already billed).`)
+                  setGenerateFeesModal(null)
+                  await loadAll()
+                } catch (err) {
+                  setModalError(err?.message || 'Failed to generate transport fees.')
+                } finally {
+                  setSaving(false)
+                }
+              }}
+            >
+              <div className="tm-form-grid">
+                <div className="tm-field">
+                  <label>Fee Period *</label>
+                  <input
+                    required
+                    value={generateFeesModal.feePeriod}
+                    onChange={e => setGenerateFeesModal({ ...generateFeesModal, feePeriod: e.target.value })}
+                    placeholder="e.g. Jan 2027"
+                  />
+                </div>
+                <div className="tm-field">
+                  <label>Due Date</label>
+                  <input
+                    type="date"
+                    value={generateFeesModal.dueDate || ''}
+                    onChange={e => setGenerateFeesModal({ ...generateFeesModal, dueDate: e.target.value })}
+                  />
+                </div>
+                <div className="tm-field" style={{ gridColumn: '1 / -1' }}>
+                  <label>Route Scope</label>
+                  <select
+                    value={generateFeesModal.routeId}
+                    onChange={e => setGenerateFeesModal({ ...generateFeesModal, routeId: e.target.value })}
+                  >
+                    <option value="">All Active Routes</option>
+                    {routes.map(r => (
+                      <option key={r.routeId} value={r.routeId}>{r.routeNumber} - {r.routeName}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div className="tm-modal-footer">
+                <button type="button" className="tm-btn" onClick={() => { setModalError(''); setGenerateFeesModal(null) }}>Cancel</button>
+                <button type="submit" className="tm-btn primary" disabled={saving}>{saving ? 'Generating...' : 'Generate Bills'}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Printable Official Bus Pass Modal */}
+      {busPassModal && (
+        <div className="tm-modal-backdrop" onClick={() => setBusPassModal(null)}>
+          <div className="tm-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: '520px' }}>
+            <div className="tm-bus-pass-print" style={{ border: '2px solid #0f766e', borderRadius: '0.85rem', padding: '1.15rem', background: 'linear-gradient(135deg, #f0fdfa 0%, #ffffff 100%)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #cbd5e1', paddingBottom: '0.65rem', marginBottom: '0.85rem' }}>
+                <div>
+                  <div style={{ fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.08em', color: '#0f766e', textTransform: 'uppercase' }}>Official Campus Bus Pass</div>
+                  <h3 style={{ margin: '0.15rem 0 0' }}>{busPassModal.studentName}</h3>
+                  <small style={{ color: '#475569' }}>
+                    {busPassModal.admissionNumber || busPassModal.rollNumber || `Pass #${busPassModal.studentTransportId}`}
+                    {(busPassModal.courseName || busPassModal.branchName) ? ` · ${[busPassModal.courseName, busPassModal.branchName].filter(Boolean).join(' - ')}` : ''}
+                  </small>
+                </div>
+                <span className="tm-badge">{busPassModal.isActive ? 'ACTIVE PASS' : 'INACTIVE'}</span>
+              </div>
+              <div className="tm-form-grid" style={{ gap: '0.6rem', fontSize: '0.88rem' }}>
+                <div><strong>Route:</strong> {busPassModal.routeNumber} — {busPassModal.routeName}</div>
+                <div><strong>Pass Type:</strong> {busPassModal.transportType || 'BOTH'}</div>
+                <div><strong>Pickup Stop:</strong> {busPassModal.stopName || 'Route Default'}</div>
+                <div><strong>Timings:</strong> {busPassModal.pickupTime || '—'} / {busPassModal.dropTime || '—'}</div>
+                <div><strong>Vehicle:</strong> {busPassModal.vehicleNumber || 'Unassigned'}</div>
+                <div><strong>Monthly Fee:</strong> {money(busPassModal.monthlyFee)}</div>
+                <div><strong>Driver:</strong> {busPassModal.driverName || '—'}</div>
+                <div><strong>Driver Phone:</strong> {busPassModal.driverMobile || '—'}</div>
+              </div>
+            </div>
+            <div className="tm-modal-footer no-print">
+              <button type="button" className="tm-btn" onClick={() => setBusPassModal(null)}>Close</button>
+              <button type="button" className="tm-btn primary" onClick={() => window.print()}><FiPrinter /> Print Bus Pass</button>
+            </div>
           </div>
         </div>
       )}

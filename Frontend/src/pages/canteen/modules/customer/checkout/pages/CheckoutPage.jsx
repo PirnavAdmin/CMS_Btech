@@ -166,7 +166,8 @@ export const CheckoutPage = () => {
         imageUrl: item.imageUrl,
         quantity: item.quantity,
         outletId: safeOutletId,
-        variant: typeof item.variant === 'object' ? (item.variant?.name || item.variant?.id) : (item.variant || null),
+        variant: typeof item.variant === 'object' ? (item.variant?.name || item.variant?.id) : (item.variant || item.variantName || null),
+        variantId: Number(item.variantId ?? item.variant?.id) > 0 ? Number(item.variantId ?? item.variant.id) : undefined,
         addOns: (item.selectedAddOns || []).map(a => a.name)
       })),
       pricing: {

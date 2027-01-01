@@ -84,5 +84,21 @@ public sealed class AppDbContext : DbContext
         modelBuilder.Entity<CanteenWalletTopUpRequest>().Ignore(r => r.User);
         modelBuilder.Entity<CanteenWalletTransaction>().Ignore(t => t.User);
         modelBuilder.Entity<CanteenStaffAssignment>().Ignore(a => a.User);
+
+        // College-level outlets/assignments deliberately have no campus. Keep
+        // this nullable in EF as well as in the tenant schema; otherwise a NULL
+        // row fails during result materialization with InvalidCastException.
+        modelBuilder.Entity<CanteenOutlet>(entity =>
+        {
+            entity.Property(o => o.CampusId).HasColumnName("CampusId").IsRequired(false);
+            entity.HasOne(o => o.Settings)
+                .WithOne(s => s.Outlet)
+                .HasForeignKey<CanteenOutletSetting>(s => s.OutletId)
+                .IsRequired(false);
+        });
+        modelBuilder.Entity<CanteenStaffAssignment>(entity =>
+        {
+            entity.Property(a => a.CampusId).HasColumnName("CampusId").IsRequired(false);
+        });
     }
 }

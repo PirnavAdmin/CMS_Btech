@@ -20,7 +20,8 @@ import {
   Store,
   X
 } from 'lucide-react';
-import { ChevronDown, LogOut, User } from 'lucide-react';
+import { ChevronDown, LogOut, User, Boxes, ClipboardList } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { useStaffOrders } from '../hooks/useStaffOrders';
 import { useStaffOutlet } from '../hooks/useStaffOutlet';
 import { useToast } from '../../../app/providers/ToastProvider';
@@ -49,6 +50,7 @@ import {
   getServerNowMs
 } from '../../../utils/formatters';
 import styles from '../styles/staff.module.css';
+import { resolveEmployeeName } from '@/auth/identity.js';
 
 export const KitchenDisplayPage = () => {
   const navigate = useNavigate();
@@ -84,7 +86,7 @@ export const KitchenDisplayPage = () => {
   const [selectedOrderForView, setSelectedOrderForView] = useState(null);
   const [accountOpen, setAccountOpen] = useState(false);
 
-  const chefName = user?.fullName || user?.name || user?.username || 'Canteen Chef';
+  const chefName = resolveEmployeeName(user, '');
 
   // Load kitchen stations from live backend categories & outlet menu
   const loadStations = useCallback(async () => {
@@ -435,6 +437,11 @@ export const KitchenDisplayPage = () => {
         }
         actions={
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }} aria-label="Chef inventory navigation">
+              <Link to="/canteen-chef-dashboard/inventory" className={styles.chefHeaderLink}><Boxes size={14} /> Inventory</Link>
+              <Link to="/canteen-chef-dashboard/requisitions" className={styles.chefHeaderLink}><ClipboardList size={14} /> Requisitions</Link>
+              <Link to="/canteen-chef-dashboard/low-stock" className={styles.chefHeaderLink}><AlertTriangle size={14} /> Low Stock</Link>
+            </div>
             <Button
               variant="secondary"
               icon={soundEnabled ? Volume2 : VolumeX}
@@ -481,6 +488,9 @@ export const KitchenDisplayPage = () => {
                     <strong style={{ display: 'block' }}>{chefName}</strong>
                     <small style={{ color: 'var(--text-muted)' }}>Canteen Chef</small>
                   </div>
+                  <button type="button" role="menuitem" onClick={() => { setAccountOpen(false); navigate('/canteen-chef-dashboard/profile'); }} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, marginTop: 6, padding: '9px 8px', border: 0, borderRadius: 7, background: 'transparent', cursor: 'pointer', textAlign: 'left' }}>
+                    <User size={15} /> My Profile
+                  </button>
                   <button
                     type="button"
                     role="menuitem"

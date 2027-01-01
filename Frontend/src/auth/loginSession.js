@@ -35,7 +35,11 @@ export function normalizeLoginSession(response) {
       designation: user.designation ?? session.designation,
       jobTitle: user.jobTitle ?? session.jobTitle,
       id: user.id ?? user.userId ?? session.userId,
-      name: user.name ?? user.fullName ?? session.fullName,
+      // The login endpoint returns employee identity fields at the session
+      // level. Keep both aliases on the normalized user so portal headers do
+      // not fall back to a role label after navigation or refresh.
+      fullName: user.fullName ?? user.name ?? user.displayName ?? user.username ?? session.fullName ?? session.name ?? session.username,
+      name: user.name ?? user.fullName ?? user.displayName ?? user.username ?? session.fullName ?? session.name ?? session.username,
       email: user.email ?? session.email,
       mobile: user.mobile ?? session.mobile,
       employeeUserId: user.employeeUserId ?? session.employeeUserId,

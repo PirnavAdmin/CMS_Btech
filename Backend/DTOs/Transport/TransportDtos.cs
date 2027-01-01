@@ -298,6 +298,13 @@ public sealed class CollectTransportFeeRequest
     public decimal PaidAmount { get; set; }
 }
 
+public sealed class GenerateTransportFeesRequest
+{
+    public string FeePeriod { get; set; } = "";
+    public DateTime? DueDate { get; set; }
+    public long? RouteId { get; set; }
+}
+
 public sealed class StudentTransportDetailsDto
 {
     public bool HasTransport { get; set; }

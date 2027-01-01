@@ -27,7 +27,9 @@ const cachedStudentPhoto = () => {
   try { const key = studentPhotoCacheKey(); return key ? localStorage.getItem(key) || '' : '' }
   catch { return '' }
 }
+
 const DEFAULT_API_BASE_URL = 'https://bear-routine-catch-messaging.trycloudflare.com';
+
 // Results endpoints are optional until the institution's result service is integrated.
 export const RESULTS_API_ENABLED = String(import.meta.env.VITE_RESULTS_API_ENABLED || '').toLowerCase() === 'true'
 
@@ -552,7 +554,9 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
     const fallback = {
       400: 'Please check the submitted information.',
       401: 'Your session has expired. Please sign in again.',
-      403: "You don't have permission to update this profile.",
+      403: url.includes('/api/v1/hod/my-departments')
+        ? 'HOD access is required. If your role changed, sign out and sign in again.'
+        : "You don't have permission to update this profile.",
       404: 'Record not found.',
       409: 'The email or mobile number is already in use.',
       422: 'Some submitted values are invalid.',
@@ -2312,6 +2316,8 @@ export const resultsApi = {
   list: async (params) => listData(await request(withQuery(API_ENDPOINTS.results.list, params))),
   create: async (payload) => normalizeRecord(await request(API_ENDPOINTS.results.create, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })),
   getTranscript: async (studentId) => normalizeRecord(await request(API_ENDPOINTS.results.transcript(requiredId(studentId, 'Student ID')))),
+  getStudentResults: async studentId => listData(await request(endpoint(`/api/v1/results/student/${requiredId(studentId, 'Student ID')}`))),
+  getBacklogs: async studentId => listData(await request(endpoint(`/api/v1/results/student/${requiredId(studentId, 'Student ID')}/backlogs`))),
 }
 
 // Read-only student examination data. The result endpoint enforces that a
@@ -3121,6 +3127,8 @@ export const transportApi = {
     listData(await request(withQuery(endpoint('/api/v1/transport/fees'), { collegeId, status, academicYearId }))),
   collectFee: async (feeId, payload, collegeId) =>
     dataResponse(await jsonRequest(withQuery(endpoint(`/api/v1/transport/fees/${encodeURIComponent(feeId)}/collect`), { collegeId }), 'POST', payload)),
+  generateFees: async (payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint('/api/v1/transport/fees/generate'), { collegeId }), 'POST', payload)),
   getStudentDetails: async () =>
     dataResponse(await request(endpoint('/api/v1/transport/student/details'))),
   getStaffDuty: async () =>

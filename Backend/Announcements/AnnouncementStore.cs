@@ -382,7 +382,7 @@ internal sealed class AnnouncementStore
         await using var db = await OpenAsync(ct);
         if (departmentHead)
         {
-            Require(!id.HasValue && req.DepartmentId > 0 && audience is "STUDENTS" or "FACULTY"
+            Require(!id.HasValue && req.DepartmentId > 0 && audience is "STUDENTS" or "FACULTY" or "FACULTY_AND_STUDENTS"
                 && !isHoliday && category != "Examination" && !req.ExamScheduleId.HasValue
                 && !req.CourseId.HasValue && !req.BranchId.HasValue && !req.SemesterId.HasValue,
                 "Choose students or faculty in your own department.", "HOD_AUDIENCE", 403);

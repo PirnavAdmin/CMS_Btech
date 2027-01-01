@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import styles from '../../styles/layout.module.css';
 import { useAuth } from '../../app/providers/AuthProvider';
+import { resolveEmployeeName } from '@/auth/identity.js';
 import { useTheme } from '../../hooks/useTheme';
 import { useCanteens } from '../../modules/admin/outlets/hooks/useCanteens';
 import { useNavigate } from 'react-router-dom';
@@ -75,7 +76,7 @@ export const Header = ({ onOpenSidebar }) => {
     );
   }, [canteens, outletSearchQuery]);
 
-  const displayName = user?.fullName || user?.username || 'Canteen Administrator';
+  const displayName = resolveEmployeeName(user, '');
   const displayRole = user?.role || role || 'Admin';
   const displayEmail = user?.email || 'admin@cms.edu';
   const initials = displayName.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase();

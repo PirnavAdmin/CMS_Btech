@@ -636,6 +636,7 @@ export const PlaceOrderCatalog = ({
         onUpdateQuantity={handleUpdateQuantity}
         onClearCart={handleClearCart}
         outlets={outlets}
+        assignedOutlet={cashierMode ? myAssignedOutlet : undefined}
         selectedOutletId={selectedOutlet !== 'ALL' ? Number(selectedOutlet) : undefined}
         onOutletChange={(id) => setSelectedOutlet(String(id))}
         onOrderSuccess={(createdOrder) => {

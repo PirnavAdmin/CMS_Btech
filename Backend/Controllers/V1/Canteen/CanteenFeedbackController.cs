@@ -28,19 +28,21 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
         [HttpGet]
         public async Task<IActionResult> GetAll([FromQuery] int? outletId, [FromQuery] string? status, [FromQuery] int? rating)
         {
-            var campusId = User.ResolveCampusId(Request);
+            var collegeId = User.ResolveCollegeId(Request);
+            var resolvedCampusId = User.ResolveCampusId(Request);
+            int? campusId = resolvedCampusId > 0 ? resolvedCampusId : null;
             bool isAdmin = User.IsCanteenAdminRole();
             bool isRestrictedStaff = User.IsOutletRestrictedRole();
             if (isRestrictedStaff)
             {
-                var liveOutletId = await CanteenClaimsHelper.ResolveLiveAssignedOutletIdAsync(_dbContext, User, campusId);
+                var liveOutletId = await CanteenClaimsHelper.ResolveLiveAssignedOutletIdAsync(_dbContext, User, resolvedCampusId);
                 if (!liveOutletId.HasValue)
                 {
                     return Ok(CanteenApiResponse<IEnumerable<FeedbackDto>>.SuccessResponse(Array.Empty<FeedbackDto>()));
                 }
                 outletId = liveOutletId.Value;
             }
-            var tickets = await _feedbackService.GetAllAsync(campusId, outletId, status, rating);
+            var tickets = await _feedbackService.GetAllAsync(collegeId, campusId, outletId, status, rating);
             if (!isAdmin && !isRestrictedStaff)
             {
                 var callerEmail = User.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value ?? User.FindFirst("email")?.Value;

@@ -221,7 +221,8 @@ namespace CollegeManagement.API.Helpers.Canteen
                 var assignedOutletId = await (
                     from a in dbContext.CanteenStaffAssignments.AsNoTracking()
                     join o in dbContext.CanteenOutlets.AsNoTracking() on a.OutletId equals o.OutletId
-                    where a.UserId == userId && a.IsActive && o.Code != "WH-01" && (campusId <= 0 || o.CampusId == campusId)
+                    where a.UserId == userId && a.IsActive && o.Code != "WH-01" &&
+                          (campusId <= 0 || o.CampusId == campusId || o.CampusId == null)
                     orderby (a.UpdatedAt ?? a.AssignedAt) descending
                     select (int?)o.OutletId
                 ).FirstOrDefaultAsync();

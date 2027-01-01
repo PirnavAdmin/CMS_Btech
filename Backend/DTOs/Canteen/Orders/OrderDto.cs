@@ -100,6 +100,7 @@ namespace CollegeManagement.API.DTOs.Canteen.Orders
         [Required]
         public int MenuItemId { get; set; }
         public string? VariantName { get; set; }
+        public int? VariantId { get; set; }
         [Range(1, 100)]
         public int Quantity { get; set; } = 1;
     }

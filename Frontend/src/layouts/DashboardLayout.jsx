@@ -110,7 +110,7 @@ function PageErrorNotices({ pathname }) {
   </aside>
 }
 
-export default function DashboardLayout({ children, hideBreadcrumb = false }) {
+export default function DashboardLayout({ children, hideBreadcrumb = false, menuOverride = null }) {
   const { t } = useLanguage()
   const navigate = useNavigate()
   const { pathname } = useLocation()
@@ -420,7 +420,7 @@ export default function DashboardLayout({ children, hideBreadcrumb = false }) {
 
   return (
     <div className={`dashboard-layout ${sidebarCollapsed ? 'sidebar-collapsed' : ''} ${platformMode ? 'dashboard-layout--platform' : ''}`}>
-      <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} collapsed={sidebarCollapsed} onToggleCollapse={() => setSidebarCollapsed(value => { const next = !value; localStorage.setItem('pirnav-sidebar-collapsed', String(next)); return next })} />
+      <Sidebar menuOverride={menuOverride} open={sidebarOpen} onClose={() => setSidebarOpen(false)} collapsed={sidebarCollapsed} onToggleCollapse={() => setSidebarCollapsed(value => { const next = !value; localStorage.setItem('pirnav-sidebar-collapsed', String(next)); return next })} />
 
       <main>
         <header className="dashboard-header">

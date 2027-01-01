@@ -188,22 +188,27 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
             if (mergedAdminContactJson != null) existing.AdminContactJson = mergedAdminContactJson;
             existing.UpdatedAt = DateTime.UtcNow;
 
-            _logger.LogInformation("Canteen outlet update persisting outlet. TraceId={TraceId} OutletId={OutletId} CollegeId={CollegeId}",
-                traceId, existing.OutletId, existing.CollegeId);
-            await _repository.UpdateAsync(existing);
-
-            _logger.LogInformation("Canteen outlet update synchronizing staff assignments. TraceId={TraceId} OutletId={OutletId}",
-                traceId, existing.OutletId);
+            await using var transaction = await _repository.BeginTransactionAsync();
             try
             {
+                _logger.LogInformation("Canteen outlet update persisting outlet. TraceId={TraceId} OutletId={OutletId} CollegeId={CollegeId}",
+                    traceId, existing.OutletId, existing.CollegeId);
+                await _repository.UpdateAsync(existing);
+
+                _logger.LogInformation("Canteen outlet update synchronizing staff assignments. TraceId={TraceId} OutletId={OutletId}",
+                    traceId, existing.OutletId);
                 await _repository.SyncOutletStaffAssignmentsAsync(campusId, existing.CollegeId, existing.OutletId, existing.AdminContactJson);
+                await transaction.CommitAsync();
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex,
                     "Canteen staff assignment synchronization failed. TraceId={TraceId} OutletId={OutletId} CollegeId={CollegeId} CampusId={CampusId} ExceptionType={ExceptionType} InnerException={InnerExceptionType}",
                     traceId, existing.OutletId, existing.CollegeId, campusId, ex.GetType().FullName, ex.InnerException?.GetType().FullName);
-                throw;
+                await transaction.RollbackAsync();
+                return CanteenApiResponse<CanteenOutletDto>.Fail(
+                    "The outlet could not be updated because its staff assignments are invalid.",
+                    statusCode: 400);
             }
 
             // Audit log update
