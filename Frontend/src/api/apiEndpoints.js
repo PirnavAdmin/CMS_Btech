@@ -27,7 +27,7 @@ const cachedStudentPhoto = () => {
   try { const key = studentPhotoCacheKey(); return key ? localStorage.getItem(key) || '' : '' }
   catch { return '' }
 }
-const DEFAULT_API_BASE_URL = 'https://prune-abroad-blemish.ngrok-free.dev';
+const DEFAULT_API_BASE_URL = 'https://tvs-corners-action-contest.trycloudflare.com';
 // Results endpoints are optional until the institution's result service is integrated.
 export const RESULTS_API_ENABLED = String(import.meta.env.VITE_RESULTS_API_ENABLED || '').toLowerCase() === 'true'
 
@@ -2312,6 +2312,8 @@ export const resultsApi = {
   list: async (params) => listData(await request(withQuery(API_ENDPOINTS.results.list, params))),
   create: async (payload) => normalizeRecord(await request(API_ENDPOINTS.results.create, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })),
   getTranscript: async (studentId) => normalizeRecord(await request(API_ENDPOINTS.results.transcript(requiredId(studentId, 'Student ID')))),
+  getStudentResults: async studentId => listData(await request(endpoint(`/api/v1/results/student/${requiredId(studentId, 'Student ID')}`))),
+  getBacklogs: async studentId => listData(await request(endpoint(`/api/v1/results/student/${requiredId(studentId, 'Student ID')}/backlogs`))),
 }
 
 // Read-only student examination data. The result endpoint enforces that a
