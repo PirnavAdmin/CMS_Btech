@@ -58,6 +58,7 @@ export const HOD_NAVIGATION = [
   { key: 'hod-timetable', label: 'My Timetable', path: '/staff-portal/hod-timetable', icon: CalendarDays, iconModule: 'timetable', tone: 'teal', desc: 'Department teaching and class schedule.' },
   { key: 'hod-assignments', label: 'Assignments', path: '/staff-portal/hod-assignments', icon: ClipboardList, iconModule: 'student_admissions', tone: 'orange', desc: 'Assignment activity and faculty submissions.' },
   { key: 'hod-library', label: 'Library', path: '/staff-portal/hod-library', icon: LibraryBig, iconModule: 'library', tone: 'blue', desc: 'Academic books and department references.' },
+  { key: 'canteen', label: 'Campus Canteen', path: '/staff-portal/canteen', icon: UtensilsCrossed, iconModule: 'canteen_management', tone: 'green', desc: 'Browse the campus menu, place orders and manage your canteen wallet.' },
   { key: 'hod-announcements', label: 'Announcements', path: '/staff-portal/hod-announcements', icon: BellRing, iconModule: 'announcements', tone: 'gold', desc: 'Department announcements and institutional notices.' },
   { key: 'hod-materials', label: 'Study Materials', path: '/staff-portal/hod-materials', icon: BookOpenCheck, iconModule: 'courses', tone: 'purple', desc: 'Teaching and study materials shared with students.' },
   { ...STAFF_NAVIGATION[3], icon: CalendarDays, iconModule: 'faculty_leaves', desc: 'Review your leave balance and requests.' },
