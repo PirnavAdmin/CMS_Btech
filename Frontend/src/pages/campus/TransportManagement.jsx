@@ -42,6 +42,13 @@ const TABS = [
 const money = value => `₹${Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
 const dateInput = value => (value ? String(value).slice(0, 10) : '')
 const displayDate = value => (value ? new Date(value).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—')
+const complianceBadge = (value, label) => {
+  if (!value) return <span className="tm-badge muted">{label}: —</span>
+  const days = Math.ceil((new Date(value) - new Date()) / 86400000)
+  if (days < 0) return <span className="tm-badge warn">{label}: Expired</span>
+  if (days <= 30) return <span className="tm-badge warn">{label}: {days}d left</span>
+  return <span className="tm-badge">{label}: {displayDate(value)}</span>
+}
 const computeDistanceFare = (distanceKm, minRangeKm = 5, baseFare = 1000, ratePerKm = 100) => {
   const d = Number(distanceKm)
   if (!Number.isFinite(d) || d <= 0) return Math.round(Number(baseFare || 0))
@@ -72,6 +79,7 @@ export default function TransportManagement() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [search, setSearch] = useState('')
+  const [feeStatusFilter, setFeeStatusFilter] = useState('All')
 
   const [dashboard, setDashboard] = useState(null)
   const [routes, setRoutes] = useState([])
@@ -267,8 +275,8 @@ export default function TransportManagement() {
     [studentAssignments, q]
   )
   const filteredFees = useMemo(
-    () => fees.filter(f => !q || `${f.studentName} ${f.admissionNumber || ''} ${f.feePeriod} ${f.status}`.toLowerCase().includes(q)),
-    [fees, q]
+    () => fees.filter(f => (feeStatusFilter === 'All' || f.status === feeStatusFilter) && (!q || `${f.studentName} ${f.admissionNumber || ''} ${f.feePeriod} ${f.status}`.toLowerCase().includes(q))),
+    [fees, q, feeStatusFilter]
   )
 
   return (
@@ -517,7 +525,12 @@ export default function TransportManagement() {
                         <td>{v.vehicleType} {v.isAc ? '· AC' : '· Non-AC'}</td>
                         <td>{v.capacity}{v.maximumCapacity ? ` (Max ${v.maximumCapacity})` : ''}</td>
                         <td>{v.gpsDeviceId || '—'}</td>
-                        <td>{displayDate(v.insuranceExpiry)} / {displayDate(v.fitnessExpiry)}</td>
+                        <td>
+                          <div className="tm-actions">
+                            {complianceBadge(v.insuranceExpiry, 'Ins')}
+                            {complianceBadge(v.fitnessExpiry, 'Fit')}
+                          </div>
+                        </td>
                         <td><span className={`tm-badge ${v.isActive ? '' : 'muted'}`}>{v.isActive ? 'Active' : 'Inactive'}</span></td>
                         <td>
                           <div className="tm-actions">
@@ -765,6 +778,18 @@ export default function TransportManagement() {
             <div className="tm-card">
               <div className="tm-toolbar">
                 <h3 style={{ margin: 0 }}>Transport Fee Ledger</h3>
+                <div className="tm-actions">
+                  {['All', 'Pending', 'Partial', 'Paid'].map(st => (
+                    <button
+                      key={st}
+                      type="button"
+                      className={`tm-btn ${feeStatusFilter === st ? 'primary' : ''}`}
+                      onClick={() => setFeeStatusFilter(st)}
+                    >
+                      {st}
+                    </button>
+                  ))}
+                </div>
               </div>
               {filteredFees.length === 0 ? (
                 <EmptyState title="No transport fee bills" description="Fee bills are auto-generated when a student is allocated transport." />
@@ -871,23 +896,33 @@ export default function TransportManagement() {
             <div className="tm-card">
               <div className="tm-toolbar">
                 <h3 style={{ margin: 0 }}>Boarding Attendance</h3>
-                <button
-                  type="button"
-                  className="tm-btn primary"
-                  disabled={!selectedTripId || tripAttendance.length === 0 || saving}
-                  onClick={() => runAction(
-                    () => transportApi.saveTripAttendance(selectedTripId, {
-                      items: tripAttendance.map(row => ({
-                        studentId: row.studentId,
-                        pickupPointId: row.pickupPointId,
-                        status: row.status,
-                      })),
-                    }, selectedCollegeId),
-                    'Boarding attendance saved.'
-                  )}
-                >
-                  Save Attendance
-                </button>
+                <div className="tm-actions">
+                  <button
+                    type="button"
+                    className="tm-btn"
+                    disabled={!selectedTripId || tripAttendance.length === 0 || saving}
+                    onClick={() => setTripAttendance(prev => prev.map(row => ({ ...row, status: 'Boarded' })))}
+                  >
+                    Mark All Boarded
+                  </button>
+                  <button
+                    type="button"
+                    className="tm-btn primary"
+                    disabled={!selectedTripId || tripAttendance.length === 0 || saving}
+                    onClick={() => runAction(
+                      () => transportApi.saveTripAttendance(selectedTripId, {
+                        items: tripAttendance.map(row => ({
+                          studentId: row.studentId,
+                          pickupPointId: row.pickupPointId,
+                          status: row.status,
+                        })),
+                      }, selectedCollegeId),
+                      'Boarding attendance saved.'
+                    )}
+                  >
+                    Save Attendance
+                  </button>
+                </div>
               </div>
               {!selectedTripId ? (
                 <EmptyState title="Select a trip" description="Click any trip on the left to mark student boarding attendance." />
@@ -1110,7 +1145,12 @@ export default function TransportManagement() {
                             <tr key={v.vehicleId}>
                               <td><strong>{v.vehicleNumber}</strong></td>
                               <td>{v.gpsDeviceId || 'Not Linked'}</td>
-                              <td>{displayDate(v.insuranceExpiry)} / {displayDate(v.fitnessExpiry)}</td>
+                              <td>
+                          <div className="tm-actions">
+                            {complianceBadge(v.insuranceExpiry, 'Ins')}
+                            {complianceBadge(v.fitnessExpiry, 'Fit')}
+                          </div>
+                        </td>
                               <td>
                                 {latestTrip ? (
                                   <span className={`tm-badge ${latestTrip.status === 'Completed' ? '' : 'warn'}`}>

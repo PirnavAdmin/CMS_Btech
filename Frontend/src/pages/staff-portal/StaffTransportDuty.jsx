@@ -223,16 +223,25 @@ export default function StaffTransportDuty() {
         <div className="tm-card">
           <div className="tm-toolbar">
             <h3 style={{ margin: 0 }}>Boarding Attendance</h3>
-            <button
-              type="button"
-              className="tm-btn primary"
-              disabled={!selectedTripId || attendance.length === 0 || saving}
-              onClick={async () => {
-                setSaving(true); setError(''); setNotice('')
-                try {
-                  await transportApi.saveTripAttendance(selectedTripId, {
-                    items: attendance.map(r => ({ studentId: r.studentId, pickupPointId: r.pickupPointId, status: r.status })),
-                  })
+            <div className="tm-actions">
+              <button
+                type="button"
+                className="tm-btn"
+                disabled={!selectedTripId || attendance.length === 0 || saving}
+                onClick={() => setAttendance(prev => prev.map(row => ({ ...row, status: 'Boarded' })))}
+              >
+                Mark All Boarded
+              </button>
+              <button
+                type="button"
+                className="tm-btn primary"
+                disabled={!selectedTripId || attendance.length === 0 || saving}
+                onClick={async () => {
+                  setSaving(true); setError(''); setNotice('')
+                  try {
+                    await transportApi.saveTripAttendance(selectedTripId, {
+                      items: attendance.map(r => ({ studentId: r.studentId, pickupPointId: r.pickupPointId, status: r.status })),
+                    })
                   setNotice('Boarding attendance saved.')
                   await loadDuty()
                 } catch (err) { setError(err?.message || 'Unable to save attendance.') }
@@ -241,6 +250,7 @@ export default function StaffTransportDuty() {
             >
               Save Attendance
             </button>
+            </div>
           </div>
           {!selectedTripId || attendance.length === 0 ? (
             <EmptyState title="No boarding roster" description="Select a trip with allocated students to mark boarding attendance." />
