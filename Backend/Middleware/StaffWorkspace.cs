@@ -16,11 +16,18 @@ internal static class StaffWorkspace
         new(@"(training\s*&?\s*placement|placement\s*(coordinator|officer|head|incharge|cell)|\btpo\b)",
             System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
 
+    private static readonly System.Text.RegularExpressions.Regex HostelStaffPattern =
+        new(@"(hostel\s*(?:management\s*)?(?:head|chief|warden|superintendent|manager|incharge|officer|admin|coordinator)|chief\s*warden|\bwarden\b)",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+
     internal static bool IsAccountant(string? designation) =>
         string.Equals(designation?.Trim(), "Accountant", StringComparison.OrdinalIgnoreCase);
 
     internal static bool IsPlacementCoordinator(string? designation) =>
         !string.IsNullOrWhiteSpace(designation) && PlacementCoordinatorPattern.IsMatch(designation);
+
+    internal static bool IsHostelStaff(string? designation) =>
+        !string.IsNullOrWhiteSpace(designation) && HostelStaffPattern.IsMatch(designation);
 
     // A staff access assignment takes precedence. A malformed or inactive assignment
     // cannot fall back to an editable profile label. Legacy staff use the college roster.

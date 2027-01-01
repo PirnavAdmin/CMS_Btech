@@ -1054,6 +1054,9 @@ builder.Services.AddScoped<
 builder.Services.AddScoped<IPlacementRepository, PlacementRepository>();
 builder.Services.AddScoped<IPlacementService, PlacementService>();
 
+builder.Services.AddScoped<IHostelRepository, BTech.Repositories.Implementations.Hostel.HostelRepository>();
+builder.Services.AddScoped<IHostelService, HostelService>();
+
 builder.Services.AddScoped<BTech.Services.Fees.FeePlanAccess>();
 builder.Services.AddScoped<BTech.Services.Fees.AcademicFeePlanService>();
 builder.Services.AddScoped<BTech.Services.Fees.AdmissionFeePlanCoordinator>();

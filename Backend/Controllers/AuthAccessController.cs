@@ -27,7 +27,7 @@ public sealed class AuthAccessController : ControllerBase
         "roles_permissions", "academic_settings", "inventory_management",
         "canteen-dashboard", "canteen-menu", "canteen-orders", "canteen-inventory",
         "canteen-outlets", "canteen-categories", "canteen-reports", "canteen-feedback",
-        "canteen-wallets", "canteen-settings", "transport"
+        "canteen-wallets", "canteen-settings", "transport", "hostel"
     ];
 
     public AuthAccessController(IConfiguration configuration, ILogger<AuthAccessController> logger)
@@ -263,6 +263,18 @@ _logger = logger;
                     matrix["students"] = new PermissionActionsDto
                     {
                         View = studentsOverride is null || studentsOverride.CanView == 1,
+                    };
+                }
+                if (StaffWorkspace.IsHostelStaff(staffDesignation))
+                {
+                    var hostelOverride = userOverrideMap.GetValueOrDefault("hostel");
+                    matrix["hostel"] = new PermissionActionsDto
+                    {
+                        View = hostelOverride is null || hostelOverride.CanView == 1,
+                        Create = hostelOverride is null || hostelOverride.CanCreate == 1,
+                        Edit = hostelOverride is null || hostelOverride.CanEdit == 1,
+                        Delete = hostelOverride is null || hostelOverride.CanDelete == 1,
+                        Export = hostelOverride is null || hostelOverride.CanExport == 1,
                     };
                 }
             }

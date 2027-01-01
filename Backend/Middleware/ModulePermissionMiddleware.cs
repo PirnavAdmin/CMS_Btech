@@ -390,6 +390,18 @@ public sealed class ModulePermissionMiddleware
                         new StaffWorkspace.Authorization(module, action, collegeId!.Value, userId);
                 }
             }
+            if (StaffWorkspace.Applies(roleCodes) && module == "hostel")
+            {
+                dependency = "staff-workspace/designation";
+                var designation = await StaffWorkspace.DesignationAsync(connection, userId, collegeId,
+                    tenantContext.CollegeId, context.RequestAborted);
+                if (StaffWorkspace.IsHostelStaff(designation) && (userOverride is null or 1))
+                {
+                    granted = 1;
+                    context.Items[StaffWorkspace.AuthorizedItem] =
+                        new StaffWorkspace.Authorization(module, action, collegeId!.Value, userId);
+                }
+            }
             _logger.LogWarning(
     "PERMISSION DEBUG: UserId={UserId}, CollegeId={CollegeId}, Module={Module}, Action={Action}, Column={Column}, Granted={Granted}, UserOverride={UserOverride}, Roles={Roles}",
     userId,
@@ -714,6 +726,7 @@ public sealed class ModulePermissionMiddleware
             "credits" or "credit-configurations" or "credit-registrations" => "credits",
             "timetables" or "timetable-entries" or "timetable-management" => "timetable",
             "library" => "library",
+            "hostel" => "hostel",
             "inventory" => "inventory_management",
                 "placements" or "placement-mentoring" => "placement",
             "meetings" or "events" => "meetings_events",
