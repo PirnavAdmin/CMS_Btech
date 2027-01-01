@@ -41,6 +41,7 @@ import { staffHrService } from '../services/staffHrService';
 import useLiveModuleSync from '@/hooks/useLiveModuleSync.js';
 import notificationHubService from '@/services/notificationHubService.js';
 import styles from '../styles/staff.module.css';
+import { resolveEmployeeName } from '@/auth/identity.js';
 
 const MAX_CARD_ITEMS = 4;
 
@@ -540,7 +541,7 @@ export const StaffDashboardPage = () => {
   }, [holidays]);
 
   const refresh = () => Promise.all([refreshOrders(), refreshInventory(), loadHrSummary()]);
-  const name = user?.fullName || user?.name || user?.username || 'Staff';
+  const name = resolveEmployeeName(user, '');
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good Morning' : hour < 17 ? 'Good Afternoon' : 'Good Evening';
 

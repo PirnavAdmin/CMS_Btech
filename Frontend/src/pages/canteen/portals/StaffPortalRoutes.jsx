@@ -14,6 +14,7 @@ import {
   StaffStockAlertsPage,
   StaffStockRequestsPage,
   StaffStockRequestHistoryPage,
+  StaffProfilePage,
 } from '../modules/canteen-staff';
 
 const MenuListPage = lazy(() => import('../modules/admin/menu/pages/MenuListPage'));
@@ -26,12 +27,16 @@ export default function StaffPortalRoutes() {
           <Route index element={<StaffDashboardPage />} />
           <Route path="dashboard" element={<Navigate to="/canteen-staff-dashboard" replace />} />
           <Route path="board" element={<AssignedOutletGuard dashboardPath="/canteen-staff-dashboard"><StaffOrderBoardPage /></AssignedOutletGuard>} />
+          <Route path="ready-orders" element={<AssignedOutletGuard dashboardPath="/canteen-staff-dashboard"><StaffOrderBoardPage /></AssignedOutletGuard>} />
+          <Route path="history" element={<AssignedOutletGuard dashboardPath="/canteen-staff-dashboard"><StaffOrderBoardPage /></AssignedOutletGuard>} />
           <Route path="order-board" element={<Navigate to="/canteen-staff-dashboard/board" replace />} />
           <Route path="kitchen" element={<AssignedOutletGuard dashboardPath="/canteen-staff-dashboard"><KitchenDisplayPage /></AssignedOutletGuard>} />
           <Route path="kitchen-display" element={<Navigate to="/canteen-staff-dashboard/kitchen" replace />} />
           <Route path="menu" element={<AssignedOutletGuard dashboardPath="/canteen-staff-dashboard"><MenuListPage /></AssignedOutletGuard>} />
           <Route path="verify" element={<AssignedOutletGuard dashboardPath="/canteen-staff-dashboard"><VerifyPickupPage /></AssignedOutletGuard>} />
+          <Route path="pickup" element={<AssignedOutletGuard dashboardPath="/canteen-staff-dashboard"><VerifyPickupPage /></AssignedOutletGuard>} />
           <Route path="verify-pickup" element={<Navigate to="/canteen-staff-dashboard/verify" replace />} />
+          <Route path="profile" element={<StaffProfilePage />} />
           <Route path="inventory" element={<AssignedOutletGuard dashboardPath="/canteen-staff-dashboard"><StaffInventoryPage /></AssignedOutletGuard>} />
           <Route path="inventory/expiry" element={<AssignedOutletGuard dashboardPath="/canteen-staff-dashboard"><StaffExpiryTrackingPage /></AssignedOutletGuard>} />
           <Route path="inventory/alerts" element={<Navigate to="/canteen-staff-dashboard/alerts" replace />} />

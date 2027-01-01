@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Search,
   RefreshCw,
@@ -37,6 +38,7 @@ import { StaffOrderStatusModal } from '../components/StaffOrderStatusModal';
 import styles from '../styles/staff.module.css';
 
 export const StaffOrderBoardPage = () => {
+  const [searchParams] = useSearchParams();
   const { success, error: toastError } = useToast();
   const {
     orders,
@@ -51,7 +53,7 @@ export const StaffOrderBoardPage = () => {
     activeCampusName
   } = useStaffOrders();
 
-  const [viewMode, setViewMode] = useState('active');
+  const [viewMode, setViewMode] = useState(searchParams.get('view') === 'history' ? 'history' : 'active');
   const [searchQuery, setSearchQuery] = useState('');
   const [dateFilter, setDateFilter] = useState('TODAY');
   const [statusFilter, setStatusFilter] = useState('ALL');

@@ -22,3 +22,13 @@
 .cashier-shell .cashier-sidebar a{color:var(--text-sidebar-muted)}
 .cashier-shell .cashier-sidebar a:hover{background:var(--bg-sidebar-hover);color:var(--text-sidebar-hover)}
 .cashier-shell .cashier-sidebar a.active,.cashier-shell .cashier-sidebar a.active:hover{background:var(--bg-sidebar-active);color:#fff}
+
+/* Cashier navigation contrast: keep the dark-green theme readable in every theme mode. */
+.cashier-shell .cashier-sidebar{background:#25382F;color:#fff;border-right:1px solid #526658}
+.cashier-shell .cashier-sidebar a{color:#E6EEE8;opacity:1}
+.cashier-shell .cashier-sidebar a svg{color:currentColor;opacity:1;flex:none}
+.cashier-shell .cashier-sidebar a:hover{background:#40564A;color:#fff}
+.cashier-shell .cashier-sidebar a.active,.cashier-shell .cashier-sidebar a.active:hover{background:#536D5C;color:#fff;font-weight:700}
+.cashier-shell .cashier-nav-section{color:#B9CBBF;opacity:1;border-top:1px solid #526658}
+.cashier-shell .cashier-brand{color:#fff;border-color:#526658}
+.cashier-shell .cashier-brand svg,.cashier-shell .cashier-brand button{color:#fff}

@@ -21,6 +21,7 @@ import { useAuth } from '../../../app/providers/AuthProvider';
 import { useTheme } from '../../../app/providers/ThemeProvider';
 import { useCanteensContext } from '../../../app/providers/CanteenProvider';
 import { NotificationDropdown } from '../../../components/common/NotificationDropdown';
+import { resolveEmployeeName } from '@/auth/identity.js';
 import '../styles/cashier.css';
 import '../styles/cashierLayout.css';
 
@@ -176,14 +177,14 @@ export default function CashierLayout({ children }) {
               aria-haspopup="menu"
             >
               <span>
-                {(user?.fullName || 'Cashier')
+                {(resolveEmployeeName(user, '') || 'Cashier')
                   .split(' ')
                   .map((x) => x[0])
                   .join('')
                   .slice(0, 2)}
               </span>
               <div>
-                <b>{user?.fullName || 'Cashier'}</b>
+                <b>{resolveEmployeeName(user, '') || 'Cashier'}</b>
                 <small>Cashier</small>
               </div>
               <ChevronDown size={16} />
@@ -191,7 +192,7 @@ export default function CashierLayout({ children }) {
             {profileOpen && (
               <div className="cashier-profile-menu" role="menu">
                 <div>
-                  <b>{user?.fullName || 'Cashier'}</b>
+                  <b>{resolveEmployeeName(user, '') || 'Cashier'}</b>
                   <small>Cashier · {assignedOutletName}</small>
                 </div>
                 <Link

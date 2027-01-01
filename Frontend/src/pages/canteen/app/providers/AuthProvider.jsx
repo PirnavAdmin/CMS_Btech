@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
 import { getAuthUser, getAuthToken, getAuthItem, clearAuthSession } from '@/modules/auth/authStorage.js';
 import { ROLE_PERMISSIONS, ROLES } from '../../constants/permissions';
+import { resolveEmployeeName } from '@/auth/identity.js';
 
 const AuthContext = createContext(null);
 
@@ -99,8 +100,8 @@ const buildNormalizedUser = () => {
     ...cmsUser,
     id: cmsUser.userId ?? cmsUser.id,
     userId: cmsUser.userId ?? cmsUser.id,
-    name: cmsUser.fullName ?? cmsUser.name ?? cmsUser.username ?? 'User',
-    fullName: cmsUser.fullName ?? cmsUser.name ?? cmsUser.username ?? 'User',
+    name: resolveEmployeeName(cmsUser),
+    fullName: resolveEmployeeName(cmsUser),
     role,
     cmsRole: rawRole,
     roleCode,

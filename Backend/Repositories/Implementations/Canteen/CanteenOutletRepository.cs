@@ -685,7 +685,7 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
                       AND o.CollegeId = @CollegeId
                       AND o.Status = 'Active'
                       AND o.Code <> 'WH-01'
-                      AND (@CampusId <= 0 OR o.CampusId = @CampusId)
+                      AND (@CampusId <= 0 OR o.CampusId = @CampusId OR o.CampusId IS NULL)
                     ORDER BY COALESCE(a.UpdatedAt, a.AssignedAt) DESC, a.AssignmentId DESC
                     LIMIT 1";
 
@@ -721,7 +721,7 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
                        && o.Code != "WH-01"
                        && o.Status == "Active"
                        && o.CollegeId == CurrentCollegeId()
-                       && (campusId <= 0 || o.CampusId == campusId)
+                       && (campusId <= 0 || o.CampusId == campusId || o.CampusId == null)
                     orderby (a.UpdatedAt ?? a.AssignedAt) descending
                     select o
                 ).FirstOrDefaultAsync();

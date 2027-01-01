@@ -239,9 +239,22 @@ export function signIn(role, accessToken, refreshToken, rememberMe = false, user
   storage.setItem('btech-user-designation', String(user.designation ?? user.jobTitle ?? user.position ?? '').trim())
   storage.setItem('btech-designation-checked', String(user.designation != null || user.jobTitle != null || user.position != null))
   storage.setItem('btech-user-assigned-role', roleDisplayValue(assignedRole))
-  storage.setItem('btech-user-name', String(user.name || '').trim())
+  storage.setItem('btech-user-name', String(user.fullName || user.name || user.displayName || user.username || '').trim())
   storage.setItem('btech-user-id', String(user.id || '').trim())
   storage.setItem('btech-user-college-id', String(user.collegeId ?? user.college?.collegeId ?? user.college?.id ?? '').trim())
+  // Keep the complete non-sensitive identity in the same store as the token.
+  // Portal providers read this object to resolve the employee, tenant and role
+  // after a navigation/reload; individual legacy keys are not sufficient.
+  storage.setItem('user', JSON.stringify({
+    ...user,
+    id: user.id ?? user.userId ?? '',
+    userId: user.userId ?? user.id ?? '',
+    fullName: user.fullName ?? user.name ?? user.username ?? '',
+    name: user.name ?? user.fullName ?? user.username ?? '',
+    role: primaryRole,
+    roleCode: user.roleCode ?? role,
+    collegeId: user.collegeId ?? user.college?.collegeId ?? user.college?.id ?? null,
+  }))
   storage.setItem('btech-must-change-password', String(Boolean(user.mustChangePassword)))
   storage.setItem('btech-profile-completed', String(user.profileCompleted !== false))
   sessionChanged()
@@ -272,7 +285,7 @@ function clearSession() {
     sessionStore.removeItem(ROLE_STORAGE_KEY)
     sessionStore.removeItem(DISPLAY_ROLE_STORAGE_KEY)
   }
-  ;['btech-access-token', 'btech-refresh-token', 'btech-user-name', 'btech-user-id', 'btech-jwt', 'btech-session', 'accessToken', 'refreshToken', 'jwt', 'token'].forEach((key) => {
+  ;['btech-access-token', 'btech-refresh-token', 'btech-user-name', 'btech-user-id', 'user', 'auth_user', 'btech-jwt', 'btech-session', 'accessToken', 'refreshToken', 'jwt', 'token'].forEach((key) => {
     localStore?.removeItem(key)
     sessionStore?.removeItem(key)
   })

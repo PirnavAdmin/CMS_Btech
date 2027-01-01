@@ -18,6 +18,7 @@ import { CanteenStaffCards } from '../../admin/dashboard/components/CanteenStaff
 import { SalesAnalyticsChart } from '../../admin/dashboard/components/SalesAnalyticsChart';
 import { TopSellingItems } from '../../admin/dashboard/components/TopSellingItems';
 import '../styles/cashier.css';
+import { resolveEmployeeName } from '@/auth/identity.js';
 
 const getTimeGreeting = (hour = new Date().getHours()) => {
   if (hour < 12) return { message: 'Good Morning', icon: '🌅' };
@@ -34,7 +35,7 @@ export default function CashierDashboardPage() {
   const assignedOutlet = myAssignedOutletLoaded
     ? (myAssignedOutlet?.outletId ?? myAssignedOutlet?.id ?? null)
     : (user?.outletId ?? user?.assignedOutletId ?? user?.canteenOutletId ?? user?.assignedOutlet?.outletId ?? user?.assignedOutlet?.id ?? null);
-  const displayName = String(user?.fullName || user?.name || user?.username || 'Cashier').replace(/\s+/g, ' ').trim();
+  const displayName = String(resolveEmployeeName(user, '') || 'Cashier').replace(/\s+/g, ' ').trim();
   const greeting = getTimeGreeting(now.getHours());
   const todayKey = now.toDateString();
   const lastDayRef = useRef(todayKey);

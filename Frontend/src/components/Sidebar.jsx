@@ -26,7 +26,7 @@ function PlatformBrandMark({ platformMode }) {
   return platformMode ? <PlatformLogo fallback={fallback} /> : fallback
 }
 
-export default function Sidebar({ open = false, onClose = () => {}, collapsed = false, onToggleCollapse = () => {} }) {
+export default function Sidebar({ open = false, onClose = () => {}, collapsed = false, onToggleCollapse = () => {}, menuOverride = null }) {
   const { t } = useLanguage()
   const userRole = getUserRole()
   const { pathname, search } = useLocation()
@@ -109,6 +109,21 @@ export default function Sidebar({ open = false, onClose = () => {}, collapsed = 
     }
   }, [showCollegeBrand, selectedCollegeId, collegeLogoUrl])
   const groups = useMemo(() => {
+    if (Array.isArray(menuOverride) && menuOverride.length > 0) {
+      return menuOverride.map((section, sectionIndex) => ({
+        id: `override-${sectionIndex}-${section.section || 'section'}`,
+        label: section.section || '',
+        order: sectionIndex,
+        items: (section.items || []).map((item, itemIndex) => ({
+          ...item,
+          id: item.id || `override-item-${sectionIndex}-${itemIndex}`,
+          path: item.path || item.to,
+          children: Array.isArray(item.children) ? item.children : [],
+          navigation: true,
+          roles: [userRole],
+        })),
+      }))
+    }
     if (pathname.startsWith('/canteen-manager')) {
       const base = '/canteen-manager'
       return [{
@@ -143,8 +158,15 @@ export default function Sidebar({ open = false, onClose = () => {}, collapsed = 
       ? [...source, { id: 'canteen', label: 'Campus Services', order: 80, items: [{ ...canteen, roles: [userRole] }] }]
       : source
     return groupAdminWorkspaces(adminSource)
-  }, [pathname, platformMode, status, userRole, access, selectedCollegeId])
+  }, [menuOverride, pathname, platformMode, status, userRole, access, selectedCollegeId])
   const activeId = useMemo(() => {
+    if (Array.isArray(menuOverride) && menuOverride.length > 0) {
+      const normalizedPath = pathname.replace(/\/+$/, '') || '/'
+      return menuOverride.flatMap(section => section.items || []).find(item => {
+        const itemPath = String(item.path || item.to || '').split('?')[0].replace(/\/+$/, '') || '/'
+        return normalizedPath === itemPath || (itemPath !== '/' && normalizedPath.startsWith(`${itemPath}/`))
+      })?.id || null
+    }
     if (platformMode) return activeSidebarEntry(pathname, userRole, PLATFORM_SIDEBAR_ENTRIES)
     const module = activeSidebarEntry(pathname, userRole) || (pathname === '/settings' || pathname.startsWith('/settings/') || pathname === '/global-settings' ? 'academic_settings' : null)
     const workspace = userRole === 'admin' && adminWorkspaceForModule(module)
