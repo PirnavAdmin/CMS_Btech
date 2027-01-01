@@ -63,15 +63,19 @@ export default function StudentTransport() {
 
   return (
     <div className="tm-shell">
-      <div className="tm-card" style={{ border: '1.5px solid #0f766e', background: 'linear-gradient(135deg, #f0fdfa 0%, #ffffff 100%)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
+      <div className="tm-card tm-bus-pass-print" style={{ border: '1.5px solid #0f766e', background: 'linear-gradient(135deg, #f0fdfa 0%, #ffffff 100%)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
         <div>
           <div style={{ fontSize: '0.75rem', fontWeight: 700, letterSpacing: '0.08em', color: '#0f766e', textTransform: 'uppercase' }}>Official Campus Bus Pass</div>
-          <h3 style={{ margin: '0.15rem 0 0' }}>{a.studentName || 'Student'} · {a.routeNumber} ({a.routeName})</h3>
+          <h3 style={{ margin: '0.15rem 0 0' }}>
+            {a.studentName || 'Student'}
+            {a.admissionNumber ? ` (${a.admissionNumber})` : ''} · {a.routeNumber} ({a.routeName})
+          </h3>
           <small style={{ color: '#475569' }}>
+            {(a.courseName || a.branchName) ? `${[a.courseName, a.branchName].filter(Boolean).join(' - ')} · ` : ''}
             Stop: {a.stopName || 'Route Default'} · Type: {a.transportType || 'BOTH'} · Vehicle: {a.vehicleNumber || 'Unassigned'} · Driver: {a.driverName || '—'}
           </small>
         </div>
-        <button type="button" className="tm-btn primary" onClick={() => window.print()}>
+        <button type="button" className="tm-btn primary no-print" onClick={() => window.print()}>
           <FiPrinter /> Print Bus Pass
         </button>
       </div>
