@@ -19,7 +19,8 @@ import StaffPayroll from './StaffPayroll.jsx'
 import StaffTransportDuty from './StaffTransportDuty.jsx'
 import LibrarianPortal from '../librarian/LibrarianPortal.jsx'
 import LabAssistantOperations from './LabAssistantOperations.jsx'
-import { getStaffEmployeeIdentity, getStaffPortalNavigation, isAccountantStaff, isHodStaff, isLabStaff, isPlacementStaff } from './staffPortalConfig.js'
+import { getStaffEmployeeIdentity, getStaffPortalNavigation, isAccountantStaff, isHodStaff, isHostelHead, isLabStaff, isPlacementStaff } from './staffPortalConfig.js'
+import HostelPortal from './hostel/HostelPortal.jsx'
 import HodWorkspace from './HodWorkspace.jsx'
 import HodTeachingScreen, { HOD_TEACHING_KEYS } from './HodTeachingScreen.jsx'
 import PlacementCoordinatorPortal from './PlacementCoordinatorPortal.jsx'
@@ -29,6 +30,7 @@ import ExaminationWorkspace, { resolveExaminationWorkspace } from './Examination
 import ExaminationInventoryScreen from './ExaminationInventoryScreen.jsx'
 import './examination-operations.css'
 import './hod-workspace.css'
+import './hostel/hostel.css'
 
 const MODULE_COPY = {
   'library-management': 'Library operations and circulation assigned to your account.',
@@ -115,6 +117,7 @@ function StaffPortalWorkspace({ screen, search = '' }) {
   const isLabRole = isLabStaff(identity)
   const isAccountant = isAccountantStaff(identity)
   const isHod = isHodStaff(identity)
+  const isHostel = isHostelHead(identity)
   const isPlacement = isPlacementStaff(identity)
   const canViewExamManagement = !loading && canView('/staff-portal/exam-management')
   const canViewPlacement = !loading && canView('/placement')
@@ -133,6 +136,19 @@ function StaffPortalWorkspace({ screen, search = '' }) {
         : currentNav.key.startsWith('hod-') || currentNav.key === 'dashboard'
           ? <HodWorkspace key={currentNav.key} screen={currentNav.key} identity={identity} />
           : currentNav.key === 'my-profile' ? <StaffProfile /> : <HodWorkspace identity={identity} />}
+    </StaffPortalLayout>
+  }
+
+  if (isHostel) {
+    const hostelScreen = screen === 'profile' ? 'my-profile' : screen === 'attendance' ? 'my-attendance' : screen
+    const currentNav = navigation.find(item => item.key === hostelScreen) || navigation[0]
+    return <StaffPortalLayout currentScreen={currentNav.key} title={currentNav.label} subtitle={currentNav.desc} navigation={navigation} roleLabelOverride="Hostel Management Head">
+      {currentNav.key === 'dashboard' || currentNav.key.startsWith('hostel-')
+        ? <HostelPortal screen={currentNav.key} identity={identity} />
+        : currentNav.key === 'my-profile' ? <StaffProfile />
+          : currentNav.key === 'my-attendance' ? <StaffAttendance />
+            : currentNav.key === 'leave' ? <StaffLeave />
+              : <HostelPortal screen="dashboard" identity={identity} />}
     </StaffPortalLayout>
   }
 
