@@ -3123,6 +3123,8 @@ export const transportApi = {
     listData(await request(withQuery(endpoint('/api/v1/transport/fees'), { collegeId, status, academicYearId }))),
   collectFee: async (feeId, payload, collegeId) =>
     dataResponse(await jsonRequest(withQuery(endpoint(`/api/v1/transport/fees/${encodeURIComponent(feeId)}/collect`), { collegeId }), 'POST', payload)),
+  generateFees: async (payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint('/api/v1/transport/fees/generate'), { collegeId }), 'POST', payload)),
   getStudentDetails: async () =>
     dataResponse(await request(endpoint('/api/v1/transport/student/details'))),
   getStaffDuty: async () =>

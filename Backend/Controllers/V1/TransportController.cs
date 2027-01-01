@@ -1073,6 +1073,57 @@ public sealed class TransportController(ITenantConnectionFactory connections, IH
         return Ok(new { success = true, data = new { paidAmount = newPaid, balanceAmount = newBal, status = nextStatus } });
     }
 
+    [HttpPost("fees/generate")]
+    public async Task<IActionResult> GeneratePeriodFees([FromBody] GenerateTransportFeesRequest req, [FromQuery] long? collegeId, CancellationToken ct)
+    {
+        var cid = CollegeDataScope.Resolve(HttpContext, required: true)!.Value;
+        var actor = CollegeDataScope.Actor(HttpContext);
+        if (string.IsNullOrWhiteSpace(req.FeePeriod))
+            return BadRequest(new { success = false, message = "FeePeriod is required (e.g. Jan 2027)." });
+
+        var period = req.FeePeriod.Trim();
+        var dueDate = (req.DueDate ?? DateTime.UtcNow.AddDays(10)).Date;
+        await using var db = await OpenScopedAsync(cid, ct);
+
+        var activePasses = (await db.QueryAsync<(long StudentTransportId, long? CampusId, long StudentId, long? AcademicYearId, decimal MonthlyFee)>(
+            new CommandDefinition("""
+                SELECT student_transport_id AS StudentTransportId, campus_id AS CampusId,
+                       student_id AS StudentId, academic_year_id AS AcademicYearId, monthly_fee AS MonthlyFee
+                FROM student_transport_assignments
+                WHERE college_id = @CollegeId AND is_active = 1 AND deleted_at IS NULL
+                  AND monthly_fee > 0
+                  AND (@RouteId IS NULL OR route_id = @RouteId)
+                """, new { CollegeId = cid, req.RouteId }, cancellationToken: ct))).ToList();
+
+        var generated = 0;
+        var skipped = 0;
+        foreach (var pass in activePasses)
+        {
+            var inserted = await db.ExecuteAsync(new CommandDefinition("""
+                INSERT IGNORE INTO transport_fees
+                    (college_id, campus_id, student_transport_id, student_id, academic_year_id, fee_period, amount, paid_amount, balance_amount, due_date, status, created_by)
+                VALUES
+                    (@CollegeId, @CampusId, @StudentTransportId, @StudentId, @AcademicYearId, @FeePeriod, @Amount, 0, @Amount, @DueDate, 'Pending', @Actor)
+                """, new
+            {
+                CollegeId = cid,
+                pass.CampusId,
+                pass.StudentTransportId,
+                pass.StudentId,
+                pass.AcademicYearId,
+                FeePeriod = period,
+                Amount = pass.MonthlyFee,
+                DueDate = dueDate,
+                Actor = actor
+            }, cancellationToken: ct));
+
+            if (inserted > 0) generated++;
+            else skipped++;
+        }
+
+        return Ok(new { success = true, data = new { generatedCount = generated, skippedCount = skipped, feePeriod = period } });
+    }
+
     // -------------------------------------------------------------------------
     // 9. STUDENT PORTAL READ-ONLY DETAILS
     // -------------------------------------------------------------------------
