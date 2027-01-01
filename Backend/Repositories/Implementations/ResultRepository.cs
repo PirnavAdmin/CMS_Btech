@@ -23,7 +23,16 @@ public sealed class ResultRepository : IResultRepository
     {
         var http=_accessor.HttpContext!;var scope=CollegeDataScope.Resolve(http);
         var own=PublishedOnly?CollegeDataScope.Actor(http):(long?)null;
-        if(await c.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM students WHERE student_id=@studentId AND deleted_at IS NULL AND (@scope IS NULL OR college_id=@scope) AND (@own IS NULL OR user_id=@own)",new{studentId,scope,own})!=1)
+        var hodUser=CollegeDataScope.HasRole(http,"HOD")?CollegeDataScope.Actor(http):(long?)null;
+        if(await c.ExecuteScalarAsync<int>("""
+            SELECT COUNT(*) FROM students s
+            WHERE s.student_id=@studentId AND s.deleted_at IS NULL
+              AND (@scope IS NULL OR s.college_id=@scope) AND (@own IS NULL OR s.user_id=@own)
+              AND (@hodUser IS NULL OR EXISTS (
+                SELECT 1 FROM branches b JOIN departments d ON d.department_id=b.department_id
+                WHERE b.branch_id=s.branch_id AND b.course_id=s.course_id AND b.deleted_at IS NULL
+                  AND d.college_id=s.college_id AND d.hod_user_id=@hodUser AND d.status=1 AND d.deleted_at IS NULL))
+            """,new{studentId,scope,own,hodUser})!=1)
             throw new ContractException(404,"RECORD_NOT_FOUND","Student not found.");
     }
 

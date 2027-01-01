@@ -61,22 +61,41 @@ internal static class HodSql
               AND sb.backlog_status IN ('PENDING','REGISTERED','REAPPEARED')) AS backlogCount,
             (SELECT COUNT(*) FROM hod_student_followups h WHERE h.student_id=s.student_id
               AND h.college_id=@CollegeId AND h.department_id=@DepartmentId
-              AND h.academic_year_id=@AcademicYearId AND h.closed_at IS NULL) AS openFollowUps
+              AND h.closed_at IS NULL AND EXISTS (SELECT 1 FROM users hu WHERE hu.user_id=@UserId
+                AND (hu.academic_year_restricted=0 OR EXISTS (SELECT 1 FROM user_academic_year_access ha
+                  WHERE ha.user_id=hu.user_id AND ha.college_id=@CollegeId AND ha.academic_year_id=h.academic_year_id)))) AS openFollowUps,
+            (SELECT COALESCE(SUM(COALESCE(sub.credits,0)),0) FROM subjects sub
+              WHERE sub.college_id=s.college_id AND sub.branch_id=s.branch_id AND sub.deleted_at IS NULL
+                AND EXISTS (SELECT 1 FROM exam_results er JOIN exam_schedules es
+                  ON es.exam_schedule_id=er.exam_schedule_id AND es.subject_id=sub.subject_id AND es.deleted_at IS NULL
+                  WHERE er.student_id=s.student_id AND er.result_status='PASS' AND er.published_at IS NOT NULL
+                    AND er.status=1 AND er.deleted_at IS NULL)) AS credits
         FROM students s JOIN branches b ON b.branch_id=s.branch_id AND b.course_id=s.course_id
         LEFT JOIN academicyears ay ON ay.academic_year_id=s.academic_year_id AND ay.college_id=s.college_id
         WHERE s.college_id=@CollegeId AND b.department_id=@DepartmentId AND b.deleted_at IS NULL
           AND s.status=1 AND s.deleted_at IS NULL
+          AND EXISTS (SELECT 1 FROM users hu WHERE hu.user_id=@UserId AND hu.college_id=@CollegeId
+            AND hu.status=1 AND hu.deleted_at IS NULL AND (hu.academic_year_restricted=0 OR EXISTS (
+              SELECT 1 FROM user_academic_year_access ha WHERE ha.user_id=hu.user_id
+                AND ha.college_id=@CollegeId AND ha.academic_year_id=s.academic_year_id)))
           AND (@StudentId IS NULL OR s.student_id=@StudentId)
           AND (@Search IS NULL OR LOCATE(@Search,CONCAT_WS(' ',s.student_code,s.full_name))>0)
         ORDER BY s.student_code,s.student_id
         """;
 
     internal const string FollowUps = """
-        SELECT followup_id AS id,student_id AS studentId,note,due_date AS dueDate,created_at AS createdAt,
-            closed_at AS closedAt,resolution,created_by AS createdBy,closed_by AS closedBy
-        FROM hod_student_followups WHERE college_id=@CollegeId AND department_id=@DepartmentId
-          AND academic_year_id=@AcademicYearId AND (@StudentId IS NULL OR student_id=@StudentId)
-        ORDER BY due_date,followup_id
+        SELECT h.followup_id AS id,h.student_id AS studentId,s.student_code AS studentCode,s.full_name AS studentName,
+            h.academic_year_id AS academicYearId,ay.academic_year_name AS academicYearName,
+            b.branch_name AS branchName,h.note,h.due_date AS dueDate,h.created_at AS createdAt,
+            h.closed_at AS closedAt,h.resolution,h.created_by AS createdBy,h.closed_by AS closedBy
+        FROM hod_student_followups h JOIN students s ON s.student_id=h.student_id AND s.college_id=h.college_id
+        JOIN branches b ON b.branch_id=s.branch_id AND b.department_id=h.department_id AND b.deleted_at IS NULL
+        LEFT JOIN academicyears ay ON ay.academic_year_id=h.academic_year_id AND ay.college_id=h.college_id
+        WHERE h.college_id=@CollegeId AND h.department_id=@DepartmentId AND (@StudentId IS NULL OR h.student_id=@StudentId)
+          AND EXISTS (SELECT 1 FROM users hu WHERE hu.user_id=@UserId AND hu.college_id=@CollegeId
+            AND (hu.academic_year_restricted=0 OR EXISTS (SELECT 1 FROM user_academic_year_access ha
+              WHERE ha.user_id=hu.user_id AND ha.college_id=@CollegeId AND ha.academic_year_id=h.academic_year_id)))
+        ORDER BY h.due_date,h.followup_id
         """;
 
     internal const string Attendance = """

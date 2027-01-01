@@ -21,7 +21,6 @@ export const HOD_TEACHING_SCREEN_MAP = Object.freeze({
   'hod-timetable': 'timetable',
   'hod-assignments': 'assignments',
   'hod-library': 'library',
-  'hod-announcements': 'announcements',
   'hod-materials': 'materials',
   leave: 'leave',
   'hod-payslips': 'payslips',
