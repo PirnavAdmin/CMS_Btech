@@ -143,6 +143,11 @@ export function permissionModuleForScreen(path) {
 export function canViewScreen(path, role, permissions = {}, access = {}) {
   if (!['admin', 'super_admin', 'faculty', 'student', 'staff', 'canteen_manager', 'canteen_cashier', 'cashier', 'canteen_chef', 'canteen_staff'].includes(role)) return false
   const pathname = String(path).split(/[?#]/)[0].replace(/\/+$/, '')
+  // Customer Canteen is a shared self-service workflow. It is available from
+  // the existing Student, Faculty and Non-Teaching Staff portals, but it does
+  // not grant any operational canteen-management permissions.
+  const customerCanteen = pathname.match(/^\/(faculty|student|staff)-portal\/canteen(?:\/|$)/)
+  if (customerCanteen && ['faculty', 'student', 'staff'].includes(role)) return true
   // Cashier workspace access is anchored to the cashier's operational order
   // permission. It must not require the Manager-only dashboard grant.
   if (pathname === '/cashier-dashboard' || pathname.startsWith('/cashier-dashboard/')) {

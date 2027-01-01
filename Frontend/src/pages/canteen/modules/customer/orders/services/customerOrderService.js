@@ -200,6 +200,9 @@ export const customerOrderService = {
         menuItemId: numId,
         quantity: Math.max(1, Number(item.quantity || 1)),
         variantName: item.variantName || item.variant || undefined
+        ,variantId: Number(item.variantId ?? item.variant?.id) > 0
+          ? Number(item.variantId ?? item.variant.id)
+          : undefined
       };
     });
 

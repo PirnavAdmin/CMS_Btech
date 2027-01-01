@@ -304,6 +304,13 @@ public sealed class ModulePermissionMiddleware
                 roleCodes.Contains("STUDENT") && IsStudentPlacementRequest(context.Request.Method, path);
             var studentTransportView = module == "transport" && action == "view" &&
                 roleCodes.Contains("STUDENT") && IsStudentTransportRequest(context.Request.Method, path);
+            // Customer discovery is self-service for existing authenticated
+            // college users. It must remain GET-only; checkout/order writes
+            // continue through their normal permission and ownership checks.
+            var customerCanteenRead = HttpMethods.IsGet(context.Request.Method) &&
+                roleCodes.Any(code => code is "STUDENT" or "FACULTY" or "NON_TEACHING") &&
+                module is "canteen-outlets" or "canteen-menu" or "canteen-categories";
+            var granted = customerCanteenRead ? 1 : 0;
             var permissionSql = $"""
                 SELECT COALESCE(MAX(CASE
                     WHEN scoped.role_permission_id IS NOT NULL THEN scoped.{column}
@@ -326,7 +333,8 @@ public sealed class ModulePermissionMiddleware
                   AND (pm.module_key IS NOT NULL OR LOWER(@module) LIKE 'canteen-%');
                 """;
             dependency = "role-permissions/permission_modules+role_permissions";
-            var granted = await connection.ExecuteScalarAsync<int>(new CommandDefinition(permissionSql, new { userId, module, collegeId, studentPlacementView, studentTransportView }, cancellationToken: context.RequestAborted));
+            if (!customerCanteenRead)
+                granted = await connection.ExecuteScalarAsync<int>(new CommandDefinition(permissionSql, new { userId, module, collegeId, studentPlacementView, studentTransportView }, cancellationToken: context.RequestAborted));
             dependency = "user-permissions/user_module_permissions";
             var userOverride = await connection.ExecuteScalarAsync<int?>(new CommandDefinition(
                 $"SELECT {column} FROM user_module_permissions WHERE user_id=@userId AND college_id=@collegeId AND module_key=@module",
