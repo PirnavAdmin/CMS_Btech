@@ -1,7 +1,7 @@
 import { sectionAssignmentNotice } from './studentAcademicStatus.js'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { FiCalendar, FiCheckCircle, FiArrowRight, FiBookOpen, FiClipboard, FiFileText, FiCreditCard } from 'react-icons/fi'
+import { FiCalendar, FiCheckCircle, FiArrowRight, FiBookOpen, FiClipboard, FiFileText, FiCreditCard, FiCoffee } from 'react-icons/fi'
 import {
   API_BASE_URL, authenticatedRequest, profileApi, studentAnnouncementsApi,
   studentExaminationApi, studentFeePortalApi, timetableManagementApi,
@@ -277,6 +277,8 @@ export default function LiveStudentDashboard() {
       <Summary icon={FiBookOpen} title="Subjects" tone="purple" value={subjects?.rows?.length ?? '—'}
         description={subjects?.rows ? 'Assigned subjects' : subjects?.sectionPending ? 'Awaiting section assignment' : subjects?.failed ? 'Could not load subjects' : 'Loading subjects…'}
         to="/student-portal/subjects" />
+      <Summary icon={FiCoffee} title="Campus Canteen" tone="green" value="Order food"
+        description="Browse the menu and track your orders" to="/student-portal/canteen" />
     </section>
 
     <div className="so-columns">
