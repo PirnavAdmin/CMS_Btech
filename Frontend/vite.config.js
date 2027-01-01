@@ -173,6 +173,16 @@ export default defineConfig(({ mode }) => {
           },
         },
 
+        '/hubs': {
+          target: baseUrl,
+          changeOrigin: true,
+          ws: true,
+          secure: secureApiProxy,
+          headers: {
+            'ngrok-skip-browser-warning': 'true',
+          },
+        },
+
         '/uploads': {
           target: baseUrl,
           changeOrigin: true,
