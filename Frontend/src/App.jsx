@@ -39,6 +39,10 @@ import PortalLayout from './layouts/PortalLayout.jsx'
 function FacultyCanteenRoute() {
   return <PortalLayout title="Campus Canteen"><CustomerCanteenRoutes /></PortalLayout>
 }
+
+function StudentCanteenRoute() {
+  return <PortalLayout title="Campus Canteen"><CustomerCanteenRoutes /></PortalLayout>
+}
 const AcademicPortal = lazy(() => import('./pages/portals/AcademicPortal.jsx'))
 const StaffPortal = lazy(() => import('./pages/staff-portal/StaffPortal.jsx'))
 const PlacementCoordinatorPortal = lazy(() => import('./pages/placement/PlacementCoordinatorPortal.jsx'))
@@ -236,7 +240,7 @@ export default function App() {
             <Route path="/faculty-portal/:screen?" element={<FacultyScreenBoundary><FacultyWorkspacePage /></FacultyScreenBoundary>} />
           </Route>
           <Route element={<PortalRoute roles={[ROLES.STUDENT]} />}>
-            <Route path="/student-portal/canteen/*" element={<CustomerCanteenRoutes />} />
+            <Route path="/student-portal/canteen/*" element={<StudentCanteenRoute />} />
             <Route path="/student-portal/:screen?" element={<AcademicPortal role="student" />} />
           </Route>
           <Route element={<PortalRoute roles={[ROLES.STAFF]} />}>
