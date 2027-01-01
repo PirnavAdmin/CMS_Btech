@@ -56,6 +56,15 @@ internal static class HodSql
             s.email,s.mobile,s.gender,s.date_of_birth AS dateOfBirth,
             s.branch_id AS branchId,b.branch_name AS branchName,
             s.academic_year_id AS academicYearId,ay.academic_year_name AS academicYearName,
+            COALESCE(sec.semester_id, sem.semester_id) AS semesterId,
+            COALESCE(sem.semester_name, CASE WHEN sec.semester > 0 THEN CONCAT('Semester ', sec.semester) END) AS semesterName,
+            (SELECT ROUND(100.0 * SUM(CASE WHEN d.attendance_status IN ('PRESENT','LATE') THEN 1 ELSE 0 END)
+              / NULLIF(COUNT(d.attendance_detail_id), 0), 2)
+             FROM student_attendance_details d
+             JOIN student_attendance a ON a.attendance_session_id=d.attendance_session_id
+             WHERE d.student_id=s.student_id AND a.college_id=s.college_id
+               AND a.session_status<>'CANCELLED'
+               AND (@AcademicYearId IS NULL OR a.academic_year_id=@AcademicYearId)) AS attendancePercentage,
             (SELECT COUNT(*) FROM student_backlogs sb WHERE sb.student_id=s.student_id
               AND sb.deleted_at IS NULL AND sb.status=1
               AND sb.backlog_status IN ('PENDING','REGISTERED','REAPPEARED')) AS backlogCount,
@@ -72,6 +81,16 @@ internal static class HodSql
                     AND er.status=1 AND er.deleted_at IS NULL)) AS credits
         FROM students s JOIN branches b ON b.branch_id=s.branch_id AND b.course_id=s.course_id
         LEFT JOIN academicyears ay ON ay.academic_year_id=s.academic_year_id AND ay.college_id=s.college_id
+        LEFT JOIN studentadmissions sa ON sa.AdmissionId=s.admission_id
+        LEFT JOIN student_section_assignments ssa ON ssa.student_section_assignment_id=(
+            SELECT MAX(ssa2.student_section_assignment_id)
+            FROM student_section_assignments ssa2
+            WHERE ssa2.student_id=s.student_id
+              AND (ssa2.academic_year_id=COALESCE(s.academic_year_id, sa.AcademicYearId)
+                   OR COALESCE(s.academic_year_id, sa.AcademicYearId) IS NULL)
+              AND ssa2.status=1 AND ssa2.removed_at IS NULL)
+        LEFT JOIN sections sec ON sec.section_id=COALESCE(ssa.section_id, sa.SectionId) AND sec.deleted_at IS NULL
+        LEFT JOIN semesters sem ON sem.semester_id=sec.semester_id
         WHERE s.college_id=@CollegeId AND b.department_id=@DepartmentId AND b.deleted_at IS NULL
           AND s.status=1 AND s.deleted_at IS NULL
           AND EXISTS (SELECT 1 FROM users hu WHERE hu.user_id=@UserId AND hu.college_id=@CollegeId
