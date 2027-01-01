@@ -1,7 +1,7 @@
 import NavigationIcon from '../../config/NavigationIcon.jsx'
 import ThemeColorPicker from '../../components/ThemeColorPicker'
 import { getAuthStorage, getUserCollegeId, getUserRoleDisplayName, signOut } from '../../auth/auth'
-import { profileApi } from '../../api/apiEndpoints.js'
+import { profileApi, transportApi } from '../../api/apiEndpoints.js'
 import { fetchCollegeLogo, getCollegeLogoUrl, isBackendCollegeLogo } from '../../auth/collegeApi.js'
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
@@ -195,7 +195,17 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
   const [sidebarDropdowns, setSidebarDropdowns] = useState({})
   const [passwordOpen, setPasswordOpen] = useState(false)
   const [logoutOpen, setLogoutOpen] = useState(false)
+  const [isTransportStaff, setIsTransportStaff] = useState(false)
   const menuRef = useRef(null)
+
+  useEffect(() => {
+    let active = true
+    if (!navigation.some(item => item.key === 'transport-duty')) return () => { active = false }
+    transportApi.getStaffDuty()
+      .then(res => { if (active) setIsTransportStaff(Boolean(res?.isTransportStaff)) })
+      .catch(() => { if (active) setIsTransportStaff(false) })
+    return () => { active = false }
+  }, [navigation])
 
   useEffect(() => {
     if (!accountantWorkspace || !routeAccountantSection) return
@@ -251,11 +261,12 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
     })
   }
 
-  const sidebarNavigation = labAssistantWorkspace
+  const sidebarNavigation = (labAssistantWorkspace
     ? navigation.filter(item => !item.sidebarHidden)
     : accountantWorkspace
       ? accountantSidebarOrder.map(key => navigation.find(item => item.key === key)).filter(Boolean)
-      : navigation.filter(item => item.key !== 'my-profile' && item.key !== 'notices')
+      : navigation.filter(item => item.key !== 'my-profile' && item.key !== 'notices'))
+    .filter(item => item.key !== 'transport-duty' || isTransportStaff || routeScreen === 'transport-duty')
   const filteredModules = query.trim()
     ? sidebarNavigation.filter(item =>
         item.label.toLowerCase().includes(query.trim().toLowerCase()) ||

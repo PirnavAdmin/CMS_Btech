@@ -115,6 +115,14 @@ const portalModules = {
   'placement-reports': 'placement',
   transport: 'transport',
   'transport-duty': 'transport',
+  'transport-routes': 'transport',
+  'transport-vehicles': 'transport',
+  'transport-drivers': 'transport',
+  'transport-assignments': 'transport',
+  'transport-students': 'transport',
+  'transport-trips': 'transport',
+  'transport-maintenance': 'transport',
+  'transport-reports': 'transport',
   settings: 'academic_settings',
 }
 export const additionalScreens = [

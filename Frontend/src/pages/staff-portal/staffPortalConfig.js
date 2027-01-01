@@ -4,7 +4,7 @@ import { FiActivity, FiBookOpen, FiCalendar, FiClipboard, FiPackage, FiUserCheck
 import { isLabAssistantIdentity } from '../../auth/labAssistantRole.js'
 import { resolveLocalStaffEmployee } from './staffLocalAttendanceService.js'
 import { STAFF_NAVIGATION, LAB_ASSISTANT_NAVIGATION } from './StaffPortalLayout.jsx'
-import { Award, BedDouble, BellRing, BookOpenCheck, BookMarked, BriefcaseBusiness, Building2, CalendarCheck, CalendarDays, ChartNoAxesCombined, ClipboardCheck, ClipboardList, DoorOpen, FileBarChart2, FileOutput, GraduationCap, IndianRupee, LibraryBig, LayoutDashboard, MessageSquareText, NotebookTabs, Package, Presentation, Send, ShieldCheck, UsersRound, UtensilsCrossed, WalletCards, Wrench } from 'lucide-react'
+import { Award, BedDouble, BellRing, BookOpenCheck, BookMarked, BriefcaseBusiness, Building2, Bus, CalendarCheck, CalendarDays, ChartNoAxesCombined, ClipboardCheck, ClipboardList, DoorOpen, FileBarChart2, FileOutput, GraduationCap, IndianRupee, LibraryBig, LayoutDashboard, MapPin, MessageSquareText, Navigation, NotebookTabs, Package, Presentation, Send, ShieldCheck, Truck, UsersRound, UtensilsCrossed, WalletCards, Wrench } from 'lucide-react'
 
 const designationGroups = [
   { match: /librarian/i, keys: ['library-management', 'book-inventory', 'book-issue-return', 'maintenance-requests'] },
@@ -113,6 +113,26 @@ export const HOSTEL_HEAD_NAVIGATION = [
   { ...STAFF_NAVIGATION[3], icon: CalendarDays, tone: 'orange', label: 'Leave Management', section: 'MY ACCOUNT' },
 ]
 
+export const isTransportManager = identity => /transport\s*(?:management\s*)?(?:manager|head|incharge|officer|coordinator|supervisor|admin)/i.test(
+  `${identity?.designation || ''} ${identity?.assignedRole || ''} ${identity?.roleDisplayName || getUserRoleDisplayName() || ''}`,
+)
+
+export const TRANSPORT_MANAGER_NAVIGATION = [
+  { ...STAFF_NAVIGATION[0], label: 'Transport Dashboard', icon: LayoutDashboard, tone: 'blue', section: 'OVERVIEW', desc: 'Fleet KPIs, active vehicle deployments, and transport fee summary.' },
+  { key: 'transport-routes', label: 'Routes & Stops', path: '/staff-portal/transport-routes', icon: MapPin, tone: 'teal', section: 'TRANSPORT SETUP', desc: 'Manage bus routes, distance slabs, and pickup/drop stops.' },
+  { key: 'transport-vehicles', label: 'Vehicles', path: '/staff-portal/transport-vehicles', icon: Bus, tone: 'blue', section: 'TRANSPORT SETUP', desc: 'Manage campus buses, seating capacity, and compliance dates.' },
+  { key: 'transport-drivers', label: 'Drivers & Attendants', path: '/staff-portal/transport-drivers', icon: UsersRound, tone: 'purple', section: 'TRANSPORT SETUP', desc: 'Sync drivers and bus attendants from the staff directory.' },
+  { key: 'transport-assignments', label: 'Vehicle Assignments', path: '/staff-portal/transport-assignments', icon: Truck, tone: 'orange', section: 'TRANSPORT OPERATIONS', desc: 'Deploy vehicles, drivers, and attendants onto active routes.' },
+  { key: 'transport-students', label: 'Student Pass & Fees', path: '/staff-portal/transport-students', icon: IndianRupee, tone: 'green', section: 'TRANSPORT OPERATIONS', desc: 'Allocate student passes, generate period fees, and print bus passes.' },
+  { key: 'transport-trips', label: 'Daily Trips & Attendance', path: '/staff-portal/transport-trips', icon: CalendarCheck, tone: 'teal', section: 'TRANSPORT OPERATIONS', desc: 'Schedule morning/evening trips and track student boarding attendance.' },
+  { key: 'transport-maintenance', label: 'Maintenance Logs', path: '/staff-portal/transport-maintenance', icon: Wrench, tone: 'pink', section: 'TRANSPORT OPERATIONS', desc: 'Track bus servicing, repair costs, and service due alerts.' },
+  { key: 'transport-reports', label: 'Reports & Live GPS', path: '/staff-portal/transport-reports', icon: Navigation, tone: 'gold', section: 'REPORTS & TRACKING', desc: 'Seat occupancy, cost reports, live GPS map, and SignalR alerts.' },
+  { ...STAFF_NAVIGATION[1], icon: ClipboardList, tone: 'purple', label: 'My Profile', section: 'MY ACCOUNT' },
+  { ...STAFF_NAVIGATION[2], icon: CalendarCheck, tone: 'green', label: 'My Attendance', section: 'MY ACCOUNT' },
+  { ...STAFF_NAVIGATION[3], icon: CalendarDays, tone: 'orange', label: 'Leave Management', section: 'MY ACCOUNT' },
+  { ...STAFF_NAVIGATION[9], label: 'My Documents', section: 'MY ACCOUNT' },
+]
+
 export function getStaffEmployeeIdentity() {
   const storage = getAuthStorage()
   const read = key => storage?.getItem(key)?.trim() || ''
@@ -171,6 +191,7 @@ export function getStaffPortalNavigation(identity = getStaffEmployeeIdentity(), 
   if (isHodStaff(identity)) return HOD_NAVIGATION
   if (isHostelHead(identity)) return HOSTEL_HEAD_NAVIGATION
   if (isPlacementStaff(identity)) return PLACEMENT_COORDINATOR_NAVIGATION
+  if (isTransportManager(identity)) return TRANSPORT_MANAGER_NAVIGATION
   // Identity determines navigation presentation for the role; route boundaries
   // continue to enforce the backend effective-access response.
   const examinationHead = isExaminationHead(identity) || canViewExamManagement

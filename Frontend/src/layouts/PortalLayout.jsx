@@ -4,7 +4,7 @@ import { additionalScreens } from '../auth/screenPermissions.js'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { FiAward, FiBell, FiBarChart2, FiBriefcase, FiBook, FiBookOpen, FiCalendar, FiCheckSquare, FiChevronDown, FiChevronLeft, FiChevronRight, FiClipboard, FiClock, FiCoffee, FiCreditCard, FiEdit3, FiFileText, FiFolder, FiGrid, FiLayers, FiLock, FiLogOut, FiMenu, FiMessageSquare, FiMonitor, FiSearch, FiSend, FiSettings, FiShield, FiTruck, FiUser, FiUsers, FiX } from 'react-icons/fi'
-import { API_BASE_URL, profileApi } from '../api/apiEndpoints.js'
+import { API_BASE_URL, profileApi, transportApi } from '../api/apiEndpoints.js'
 import { getAuthStorage, getUserCollegeId, getUserRole, getUserRoleDisplayName, signOut } from '../auth/auth.js'
 import { facultyNavigation, studentNavigation, facultySidebarKeys } from '../components/portals/portalNavigation.js'
 import FacultySidebarIcon from '../components/portals/FacultySidebarIcon.jsx'
@@ -76,12 +76,21 @@ export default function PortalLayout({ children, title, screen }) {
   const [query, setQuery] = useState('')
   const [studentGroupsOpen, setStudentGroupsOpen] = useState({})
   const [studentProfile, setStudentProfile] = useState(null)
+  const [studentHasTransport, setStudentHasTransport] = useState(false)
   const assignedCollegeName = useAssignedCollegeName(['staff', 'faculty'].includes(role))
   const staffCollegeName = role === 'staff' ? assignedCollegeName : ''
   const facultyCollegeName = role === 'faculty' ? assignedCollegeName : ''
   const base = role === 'admin' ? '/roles-designations' : `/${role}-portal`
   const destination = key => key.startsWith('/') ? key : role === 'admin' ? base : `${base}/${key}`
   useEffect(() => { let active = true; if (role === 'student' && !isPortalPreview()) profileApi.getProfile().then(row => { if (active) setStudentProfile(row) }).catch(() => {}); return () => { active = false } }, [role])
+  useEffect(() => {
+    let active = true
+    if (role !== 'student' || isPortalPreview()) return () => { active = false }
+    transportApi.getStudentDetails()
+      .then(res => { if (active) setStudentHasTransport(Boolean(res?.hasTransport)) })
+      .catch(() => { if (active) setStudentHasTransport(false) })
+    return () => { active = false }
+  }, [role])
   useEffect(() => {
     const closeOnOutsideClick = event => { if (accountMenuRef.current && !accountMenuRef.current.contains(event.target)) accountMenuRef.current.removeAttribute('open') }
     const closeOnEscape = event => { if (event.key === 'Escape') accountMenuRef.current?.removeAttribute('open') }
@@ -91,7 +100,11 @@ export default function PortalLayout({ children, title, screen }) {
   }, [])
   const allNav = role === 'faculty' ? facultyNavigation : role === 'student' ? studentNavigation.filter(([key]) => key !== 'settings') : role === 'staff' ? [['dashboard', 'Dashboard'], ['canteen', 'Campus Canteen'], ['profile', 'My Profile']] : [['users', 'Permissions']]
   const nav = [...allNav.filter(([key]) => canView(`/${role}-portal/${key}`)), ...(['faculty', 'staff'].includes(role) ? additionalScreens.filter(([path]) => canView(path)) : [])]
-  const sidebarNav = nav.filter(([key]) => role === 'faculty' ? facultySidebarKeys.has(key) : role === 'student' ? key !== 'profile' : key !== 'notifications')
+  const sidebarNav = nav.filter(([key]) => (role === 'faculty'
+    ? facultySidebarKeys.has(key)
+    : role === 'student'
+      ? key !== 'profile' && (key !== 'transport' || studentHasTransport || location.pathname.startsWith('/student-portal/transport'))
+      : key !== 'notifications'))
   const sidebarMenuSignature = sidebarNav.map(([key]) => key).join('|')
   const activeStudentGroup = role === 'student'
     ? studentNavigationGroups.find(group => group.keys.some(key => sidebarNav.some(([navKey]) => navKey === key) && location.pathname.replace(/\/+$/, '') === destination(key).replace(/\/+$/, '')))?.id

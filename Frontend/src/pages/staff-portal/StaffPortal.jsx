@@ -17,9 +17,10 @@ import StaffMeetings from './StaffMeetings.jsx'
 import StaffDocuments from './StaffDocuments.jsx'
 import StaffPayroll from './StaffPayroll.jsx'
 import StaffTransportDuty from './StaffTransportDuty.jsx'
+import TransportManagement from '../campus/TransportManagement.jsx'
 import LibrarianPortal from '../librarian/LibrarianPortal.jsx'
 import LabAssistantOperations from './LabAssistantOperations.jsx'
-import { getStaffEmployeeIdentity, getStaffPortalNavigation, isAccountantStaff, isHodStaff, isHostelHead, isLabStaff, isPlacementStaff } from './staffPortalConfig.js'
+import { getStaffEmployeeIdentity, getStaffPortalNavigation, isAccountantStaff, isHodStaff, isHostelHead, isLabStaff, isPlacementStaff, isTransportManager } from './staffPortalConfig.js'
 import HostelPortal from './hostel/HostelPortal.jsx'
 import HodWorkspace from './HodWorkspace.jsx'
 import HodTeachingScreen, { HOD_TEACHING_KEYS } from './HodTeachingScreen.jsx'
@@ -119,6 +120,7 @@ function StaffPortalWorkspace({ screen, search = '' }) {
   const isHod = isHodStaff(identity)
   const isHostel = isHostelHead(identity)
   const isPlacement = isPlacementStaff(identity)
+  const isTransportMgr = isTransportManager(identity)
   const canViewExamManagement = !loading && canView('/staff-portal/exam-management')
   const canViewPlacement = !loading && canView('/placement')
   const navigation = getStaffPortalNavigation(identity, canViewExamManagement, canViewPlacement)
@@ -163,6 +165,32 @@ function StaffPortalWorkspace({ screen, search = '' }) {
             : currentNav.key === 'leave' ? <StaffLeave />
               : currentNav.key === 'notices' ? <StaffNotices />
                 : currentNav.key === 'meetings-events' ? <StaffMeetings /> : <PlacementCoordinatorPortal screen="dashboard" identity={identity} />}
+    </StaffPortalLayout>
+  }
+
+  if (isTransportMgr) {
+    const transportScreen = screen === 'profile' ? 'my-profile' : screen === 'attendance' ? 'my-attendance' : screen
+    const currentNav = navigation.find(item => item.key === transportScreen) || navigation[0]
+    const tabMap = {
+      dashboard: 'overview',
+      'transport-routes': 'routes',
+      'transport-vehicles': 'vehicles',
+      'transport-drivers': 'drivers',
+      'transport-assignments': 'assignments',
+      'transport-students': 'students',
+      'transport-trips': 'trips',
+      'transport-maintenance': 'maintenance',
+      'transport-reports': 'reports',
+    }
+    const forcedTab = tabMap[currentNav.key]
+    return <StaffPortalLayout currentScreen={currentNav.key} title={currentNav.label} subtitle={currentNav.desc} navigation={navigation} roleLabelOverride="Transport Manager">
+      {forcedTab
+        ? <TransportManagement embedded forcedTab={forcedTab} />
+        : currentNav.key === 'my-profile' ? <StaffProfile />
+          : currentNav.key === 'my-attendance' ? <StaffAttendance />
+            : currentNav.key === 'leave' ? <StaffLeave />
+              : currentNav.key === 'documents' ? <StaffDocuments />
+                : <TransportManagement embedded forcedTab="overview" />}
     </StaffPortalLayout>
   }
 
