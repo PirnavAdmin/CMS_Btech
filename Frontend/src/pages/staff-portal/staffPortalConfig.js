@@ -63,7 +63,7 @@ export const HOD_NAVIGATION = [
   { key: 'hod-materials', label: 'Study Materials', path: '/staff-portal/hod-materials', icon: BookOpenCheck, iconModule: 'courses', tone: 'purple', desc: 'Teaching and study materials shared with students.' },
   { ...STAFF_NAVIGATION[3], icon: CalendarDays, iconModule: 'faculty_leaves', desc: 'Review your leave balance and requests.' },
   { key: 'hod-payslips', label: 'My Payslips', path: '/staff-portal/hod-payslips', icon: WalletCards, iconModule: 'faculty_payroll', tone: 'green', desc: 'View your salary records and payslips.' },
-  { ...STAFF_NAVIGATION[7], iconModule: 'meetings_events', label: 'Meetings & Events', desc: 'Department meetings, academic events and schedules.' },
+  { ...STAFF_NAVIGATION[8], iconModule: 'meetings_events', label: 'Meetings & Events', desc: 'Department meetings, academic events and schedules.' },
   { ...STAFF_NAVIGATION[1], icon: ClipboardCheck, iconModule: 'my_profile', iconName: 'user-round', label: 'My Profile' },
 ]
 
