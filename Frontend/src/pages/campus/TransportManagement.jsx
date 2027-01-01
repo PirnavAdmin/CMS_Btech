@@ -69,10 +69,12 @@ const downloadCsv = (filename, headers, rows) => {
   URL.revokeObjectURL(url)
 }
 
-export default function TransportManagement() {
+export default function TransportManagement({ embedded = false, forcedTab = null } = {}) {
   const { selectedCollegeId, selectedAcademicYearId } = useAcademic()
   const [params, setParams] = useSearchParams()
-  const activeTab = TABS.some(t => t.id === params.get('tab')) ? params.get('tab') : 'overview'
+  const activeTab = forcedTab && TABS.some(t => t.id === forcedTab)
+    ? forcedTab
+    : (TABS.some(t => t.id === params.get('tab')) ? params.get('tab') : 'overview')
 
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -285,9 +287,10 @@ export default function TransportManagement() {
     [fees, q, feeStatusFilter]
   )
 
-  return (
-    <DashboardLayout>
-      <div className="tm-shell">
+  const content = (
+    <>
+    <div className="tm-shell">
+      {!embedded && (
         <PageHeader
           title="Transport Management"
           subtitle="Manage campus bus routes, pickup points, vehicles, staff-synced drivers & attendants, student allocations, and transport fees."
@@ -297,10 +300,20 @@ export default function TransportManagement() {
             </button>
           }
         />
+      )}
 
-        {error && <div className="tm-banner error">{error}</div>}
-        {notice && <div className="tm-banner success">{notice}</div>}
+      {embedded && (
+        <div className="tm-toolbar" style={{ justifyContent: 'flex-end', marginBottom: '-0.25rem' }}>
+          <button type="button" className="tm-btn" onClick={loadAll} disabled={loading}>
+            <FiRefreshCw /> {loading ? 'Refreshing...' : 'Refresh'}
+          </button>
+        </div>
+      )}
 
+      {error && <div className="tm-banner error">{error}</div>}
+      {notice && <div className="tm-banner success">{notice}</div>}
+
+      {!forcedTab && (
         <div className="tm-tabs" role="tablist">
           {TABS.map(tab => {
             const Icon = tab.icon
@@ -318,6 +331,7 @@ export default function TransportManagement() {
             )
           })}
         </div>
+      )}
 
         {activeTab === 'overview' && (
           <>
@@ -2125,6 +2139,8 @@ export default function TransportManagement() {
           </div>
         </div>
       )}
-    </DashboardLayout>
+    </>
   )
+
+  return embedded ? content : <DashboardLayout>{content}</DashboardLayout>
 }

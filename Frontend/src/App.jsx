@@ -246,6 +246,7 @@ export default function App() {
           <Route element={<PortalRoute roles={[ROLES.STAFF]} />}>
             <Route path="/staff-portal/canteen/*" element={<CustomerCanteenRoutes />} />
             <Route path="/staff-portal/:screen?" element={<StaffPortal />} />
+            <Route path="/transport-manager/:screen?" element={<StaffPortal />} />
           </Route>
           <Route element={<PortalRoute roles={[ROLES.STAFF, ROLES.FACULTY]} permissionCheckedByChild />}>
             <Route path="/placement-coordinator/:screen?" element={<PlacementCoordinatorEntry />} />
