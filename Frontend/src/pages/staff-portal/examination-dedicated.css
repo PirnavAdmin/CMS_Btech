@@ -801,11 +801,179 @@
 .exam-dedicated--embedded { gap: 12px; }
 .exam-dedicated--embedded > .exam-dedicated__heading { min-height: 44px; }
 
+.exam-dedicated__incident-form > .exam-dedicated__notice {
+  margin: 14px 16px 0;
+  padding: 10px 12px;
+}
+
+.exam-dedicated__incident-form-body {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+}
+
+.exam-dedicated__form-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.exam-dedicated__form-grid label,
+.exam-dedicated__incident-details label {
+  display: grid;
+  grid-column: span 2;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: .76rem;
+  font-weight: 700;
+}
+
+.exam-dedicated__form-grid label :is(input, select),
+.exam-dedicated__incident-details textarea {
+  width: 100%;
+  min-height: 40px;
+  border: 1px solid var(--exam-border);
+  border-radius: 7px;
+  background: var(--exam-input);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: .82rem;
+}
+
+.exam-dedicated__form-grid label :is(input, select) {
+  padding: 8px 10px;
+}
+
+.exam-dedicated__incident-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.exam-dedicated__incident-details textarea {
+  min-height: 82px;
+  padding: 9px 10px;
+  resize: vertical;
+  line-height: 1.45;
+}
+
+.exam-dedicated__incident-form-body :is(input, select, textarea):focus {
+  border-color: var(--brand);
+  outline: 0;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 16%, transparent);
+}
+
+.exam-dedicated__incident-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.exam-dedicated__incident-actions button {
+  min-height: 38px;
+  padding: 8px 14px;
+  border: 1px solid var(--exam-border);
+  border-radius: 7px;
+  background: var(--exam-surface);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: .78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.exam-dedicated__incident-actions button[type="submit"] {
+  border-color: var(--brand-solid);
+  background: var(--brand-solid);
+  color: var(--text-on-brand);
+}
+
+.exam-dedicated__records-heading {
+  justify-content: space-between;
+}
+
+.exam-dedicated__records-search {
+  display: flex;
+  align-items: center;
+  width: min(280px, 42%);
+  min-height: 38px;
+  gap: 8px;
+  padding: 0 10px;
+  border: 1px solid var(--exam-border);
+  border-radius: 7px;
+  background: var(--exam-input);
+  color: var(--text-muted);
+}
+
+.exam-dedicated__records-search input {
+  width: 100%;
+  min-height: 36px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: .82rem;
+}
+
+.exam-dedicated__incident-table table {
+  min-width: 980px;
+}
+
+.exam-dedicated__incident-table td:nth-child(6) {
+  min-width: 280px;
+  max-width: 380px;
+  white-space: normal;
+  line-height: 1.45;
+}
+
+.exam-dedicated__row-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.exam-dedicated__row-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.exam-dedicated__row-actions button.is-danger {
+  color: var(--danger);
+}
+
+.exam-dedicated__status.is-open,
+.exam-dedicated__status.is-low {
+  border-color: var(--info-border);
+  background: var(--info-soft);
+  color: var(--info);
+}
+
+.exam-dedicated__status.is-medium {
+  border-color: var(--warning-border);
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.exam-dedicated__status.is-high,
+.exam-dedicated__status.is-critical,
+.exam-dedicated__status.is-dismissed {
+  border-color: var(--danger-border);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
 @media (max-width: 760px) {
   .exam-dedicated { gap: 12px; }
   .exam-dedicated__toolbar { align-items: stretch; }
   .exam-dedicated__toolbar label { flex: 1 1 160px; }
   .exam-dedicated__search { flex-basis: 100%; }
+  .exam-dedicated__form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .exam-dedicated__form-grid label { grid-column: span 1; }
+  .exam-dedicated__records-heading { align-items: stretch; flex-direction: column; }
+  .exam-dedicated__records-search { width: 100%; }
   .exam-dedicated__date-nav { flex-wrap: wrap; }
   .exam-dedicated__date-nav strong { min-width: 0; flex: 1; }
   .exam-calendar { grid-template-columns: repeat(7, minmax(96px, 1fr)); }
@@ -817,6 +985,11 @@
   .exam-dedicated__heading { min-height: 0; }
   .exam-dedicated__toolbar label,
   .exam-dedicated__search { flex-basis: 100%; width: 100%; min-width: 0 !important; }
+  .exam-dedicated__form-grid,
+  .exam-dedicated__incident-details { grid-template-columns: 1fr; }
+  .exam-dedicated__form-grid label { grid-column: 1; }
+  .exam-dedicated__incident-actions { align-items: stretch; flex-direction: column-reverse; }
+  .exam-dedicated__incident-actions button { width: 100%; }
   .exam-dashboard__cards { grid-template-columns: 1fr; }
   .exam-dedicated__empty-state { flex-direction: column; padding: 18px; }
 }

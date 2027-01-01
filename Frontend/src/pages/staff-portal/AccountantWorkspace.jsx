@@ -163,7 +163,7 @@ export default function AccountantWorkspace({ screen: requestedScreen = 'dashboa
   const feeLoadSequence = useRef(0)
   const isStaffSection = useStaffFinanceMode() === 'staff'
   const canonicalScreen = payrollScreens.has(screen) ? 'staff-accounts' : screenAliases[screen] || screen
-  const activeWorkflowKey = payrollScreens.has(screen) ? 'payroll-register' : staffFinanceScreens.has(screen) ? 'staff-accounts' : screen === 'vendors' ? 'vendors' : expenseFinanceScreens.has(screen) ? 'budgets' : ['audit-findings', 'documents'].includes(screen) ? screen : canonicalScreen
+  const activeWorkflowKey = payrollScreens.has(screen) ? 'payroll-register' : staffFinanceScreens.has(screen) ? 'staff-accounts' : workflowTabs[canonicalScreen]?.some(([key]) => key === screen) ? screen : screen === 'vendors' ? 'vendors' : expenseFinanceScreens.has(screen) ? 'budgets' : ['audit-findings', 'documents'].includes(screen) ? screen : canonicalScreen
   const title = screen === 'dashboard' && isStaffSection ? 'Staff finance overview' : payrollScreens.has(screen) ? 'Payroll & Payslips' : expenseFinanceScreens.has(screen) ? 'Budgets & ledger' : ['cashbook', 'investments'].includes(screen) ? 'Cash book & fixed deposits' : screenContent[staffFinanceScreens.has(screen) ? 'staff-accounts' : screen] || 'Finance overview'
   const workflow = workflowTabs[canonicalScreen]?.filter(([key]) =>
     !adminView || !['fee-collection', 'staff-accounts', 'payroll'].includes(key))
@@ -286,8 +286,12 @@ export default function AccountantWorkspace({ screen: requestedScreen = 'dashboa
         }
       }
       if (staffFinanceScreens.has(screen)) {
+        // The employee directory endpoint is part of Faculty Payroll access too.
+        // Avoid a guaranteed 403 (and a misleading page-level error banner) for
+        // accountants whose college has not granted that module.
         const [salaryResult, directoryResult, claimsResult] = await Promise.allSettled([
-          accountantApi.salaryRecords({ month: payrollMonth }), accountantApi.payrollEmployees(),
+          rights.payroll ? accountantApi.salaryRecords({ month: payrollMonth }) : Promise.resolve([]),
+          rights.payroll ? accountantApi.payrollEmployees() : Promise.resolve([]),
           accountantApi.staffFinanceRequests({ search: feeQuery || undefined, requestType: staffFinanceFilter === 'ALL' ? undefined : staffFinanceFilter }),
         ])
         if (!isCurrentRequest()) return
@@ -581,13 +585,13 @@ export default function AccountantWorkspace({ screen: requestedScreen = 'dashboa
           <a href="#acct-staff-compensation">Salary &amp; deductions</a>
         </nav>
         <section className="acct-staff-section" id="acct-staff-directory">
-        <div className="acct-metrics acct-metrics--three acct-staff-metrics"><Metric label="Staff records" value={staffRows.length} icon={Users} note={`Payroll ${monthLabel}`} /><Metric label="Gross salary" value={money(gross)} icon={BadgeIndianRupee} tone="blue" note={`Payroll ${monthLabel}`} /><Metric label="Payroll deductions" value={money(deductions)} icon={ArrowDownToLine} tone="amber" note="Current payroll" /></div>
+        <div className="acct-metrics acct-metrics--three acct-staff-metrics"><Metric label="Staff records" value={rights.payroll ? staffRows.length : '—'} icon={Users} note={rights.payroll ? `Payroll ${monthLabel}` : 'Access required'} /><Metric label="Gross salary" value={rights.payroll ? money(gross) : '—'} icon={BadgeIndianRupee} tone="blue" note={rights.payroll ? `Payroll ${monthLabel}` : 'Access required'} /><Metric label="Payroll deductions" value={rights.payroll ? money(deductions) : '—'} icon={ArrowDownToLine} tone="amber" note={rights.payroll ? 'Current payroll' : 'Access required'} /></div>
         <Panel className="acct-staff-directory-panel" title="Staff Accounts" subtitle={`Employee directory & salary summary · ${monthLabel}`} icon={Users} action={<div className="acct-toolbar"><SearchBox value={staffQuery} onChange={setStaffQuery} placeholder="Search name, ID or dept" /></div>}>
           <PaginatedTableRows rows={visibleStaff}><div className="acct-table-wrap"><table className="acct-table"><thead><tr><th>Employee name</th><th>Employee ID</th><th>Department</th><th>Designation</th><th className="is-num">Gross salary</th><th className="is-num">Deductions</th><th className="is-num">Net salary</th><th>Status</th></tr></thead><tbody>{visibleStaff.map(row => {
             const rawEmpId = String(row.employeeId || '')
             const shortEmpId = /^[0-9a-f]{24,}$/i.test(rawEmpId) ? `${rawEmpId.slice(0, 8)}…` : (rawEmpId || '—')
             return <tr key={row.payrollId || row.facultyId || row.employeeId}><td><strong>{row.fullName}</strong></td><td title={rawEmpId || undefined}>{shortEmpId}</td><td>{row.department || '—'}</td><td>{row.designation || '—'}</td><td className="is-num">{money(row.grossSalary)}</td><td className="is-num">{money(row.deductions)}</td><td className="is-num"><strong>{money(row.netSalary)}</strong></td><td><Status value={row.employmentStatus || row.status || 'Active'} /></td></tr>
-          })}</tbody></table>{!visibleStaff.length && <Empty>{staffRows.length ? 'No staff match this search.' : 'No staff directory records were returned.'}</Empty>}</div></PaginatedTableRows>
+          })}</tbody></table>{!visibleStaff.length && <Empty>{!rights.payroll ? 'Faculty Payroll access is not enabled for this college. Ask a college administrator to grant view access.' : staffRows.length ? 'No staff match this search.' : 'No staff directory records were returned.'}</Empty>}</div></PaginatedTableRows>
         </Panel>
         </section>
         <section className="acct-staff-section" id="acct-staff-compensation">

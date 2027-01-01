@@ -109,6 +109,28 @@ public sealed class CampusWorkspaceMiddleware(RequestDelegate next, IConfigurati
                 await next(context);
                 return;
             }
+            if (!admin)
+            {
+                var staffCollegeId = CollegeDataScope.Resolve(context, required: false);
+                var actorId = CollegeDataScope.Actor(context);
+                if (staffCollegeId is > 0 && actorId > 0)
+                {
+                    await using var staffDb = tenantConnections.CreateConnection();
+                    await staffDb.OpenAsync(context.RequestAborted);
+                    var resolvedCampusId = await staffDb.ExecuteScalarAsync<long?>(new CommandDefinition("""
+                        SELECT COALESCE(
+                            (SELECT s.campus_id FROM students s WHERE s.user_id=@actorId AND s.college_id=@collegeId AND s.deleted_at IS NULL LIMIT 1),
+                            (SELECT c.campus_id FROM campuses c WHERE c.college_id=@collegeId AND c.status=1 AND c.deleted_at IS NULL ORDER BY c.campus_id LIMIT 1)
+                        )
+                        """, new { actorId, collegeId = staffCollegeId.Value }, cancellationToken: context.RequestAborted));
+                    if (resolvedCampusId is > 0)
+                    {
+                        context.Items[typeof(CampusWorkspaceScope)] = new CampusWorkspaceScope(staffCollegeId.Value, resolvedCampusId.Value);
+                        await next(context);
+                        return;
+                    }
+                }
+            }
             throw new ContractException(400, "CAMPUS_REQUIRED", "Send X-Campus-Id for this campus workspace request.");
         }
         if (!hasHeader)

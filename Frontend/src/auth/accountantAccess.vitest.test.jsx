@@ -251,6 +251,24 @@ function workspace(path = 'fee-collection') {
   </Routes></AcademicProvider></MemoryRouter>)
 }
 
+test.each([
+  ['Accounts', 'student-accounts'],
+  ['Outstanding & fines', 'pending-fees'],
+  ['Record payment', 'fee-collection'],
+  ['Receipts', 'payment-receipts'],
+  ['Student ledger', 'student-ledger'],
+  ['Fee plans', 'fee-structures'],
+  ['Instalments', 'payment-plans'],
+  ['Scholarships', 'scholarships'],
+  ['Refunds', 'refunds'],
+])('fee workflow tab %s selects its screen', async (label, path) => {
+  setup()
+  workspace('student-accounts')
+  fireEvent.click(await screen.findByRole('button', { name: label }))
+  await waitFor(() => expect(document.querySelector('.acct-workflow-tabs button[aria-current="page"]')?.textContent).toBe(label))
+  expect(document.querySelector('.acct-workflow-tabs button.is-active')?.textContent).toBe(label)
+})
+
 test('collector supplements staff only and retains student and unknown-role restrictions', () => {
   expect(resolveRoleList(roles)).toBe('staff')
   expect(resolveRoleList([...roles].reverse())).toBe('staff')

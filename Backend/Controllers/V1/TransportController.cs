@@ -1,11 +1,13 @@
 using System.Collections.Concurrent;
 using BTech.DTOs.Transport;
+using BTech.Hubs;
 using BTech.Middleware;
 using BTech.MultiTenancy;
 using BTech.Services;
 using Dapper;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.SignalR;
 using MySqlConnector;
 
 namespace BTech.Controllers.V1;
@@ -13,7 +15,7 @@ namespace BTech.Controllers.V1;
 [ApiController]
 [Authorize]
 [Route("api/v1/transport")]
-public sealed class TransportController(ITenantConnectionFactory connections) : ControllerBase
+public sealed class TransportController(ITenantConnectionFactory connections, IHubContext<TransportHub> transportHub) : ControllerBase
 {
     private static readonly ConcurrentDictionary<string, bool> SeededPermissionDbs = new(StringComparer.OrdinalIgnoreCase);
 
@@ -1128,6 +1130,34 @@ public sealed class TransportController(ITenantConnectionFactory connections) : 
             ORDER BY f.due_date DESC, f.transport_fee_id DESC
             """, new { StudentId = studentId.Value, CollegeId = collegeId }, cancellationToken: ct))).ToList();
 
+        TransportGpsDto? latestGps = null;
+        if (assignment?.VehicleAssignmentId is > 0)
+        {
+            latestGps = await db.QueryFirstOrDefaultAsync<TransportGpsDto>(new CommandDefinition("""
+                SELECT g.gps_log_id AS GpsLogId, g.vehicle_id AS VehicleId, v.vehicle_number AS VehicleNumber, v.gps_device_id AS GpsDeviceId,
+                       g.trip_id AS TripId, r.route_number AS RouteNumber, r.route_name AS RouteName, d.driver_name AS DriverName,
+                       g.latitude AS Latitude, g.longitude AS Longitude, g.speed_kmh AS SpeedKmh,
+                       g.location_label AS LocationLabel, g.recorded_at AS RecordedAt
+                FROM transport_vehicle_assignments va
+                JOIN transport_vehicles v ON v.vehicle_id = va.vehicle_id
+                JOIN transport_routes r ON r.route_id = va.route_id
+                JOIN transport_drivers d ON d.driver_id = va.driver_id
+                JOIN transport_gps_logs g ON g.vehicle_id = va.vehicle_id AND g.college_id = va.college_id
+                WHERE va.assignment_id = @AssignmentId AND va.college_id = @CollegeId
+                ORDER BY g.recorded_at DESC, g.gps_log_id DESC
+                LIMIT 1
+                """, new { AssignmentId = assignment.VehicleAssignmentId.Value, CollegeId = collegeId }, cancellationToken: ct));
+        }
+
+        var notifications = (await db.QueryAsync<TransportNotificationDto>(new CommandDefinition("""
+            SELECT notification_id AS NotificationId, student_id AS StudentId, trip_id AS TripId,
+                   title AS Title, message AS Message, event_type AS EventType, is_read AS IsRead, created_at AS CreatedAt
+            FROM transport_notifications
+            WHERE college_id = @CollegeId AND (student_id = @StudentId OR student_id IS NULL)
+            ORDER BY notification_id DESC
+            LIMIT 15
+            """, new { CollegeId = collegeId, StudentId = studentId.Value }, cancellationToken: ct))).ToList();
+
         return Ok(new
         {
             success = true,
@@ -1138,7 +1168,9 @@ public sealed class TransportController(ITenantConnectionFactory connections) : 
                 Fees = fees,
                 TotalFee = fees.Sum(x => x.Amount),
                 PaidFee = fees.Sum(x => x.PaidAmount),
-                DueFee = fees.Sum(x => x.BalanceAmount)
+                DueFee = fees.Sum(x => x.BalanceAmount),
+                LatestGps = latestGps,
+                Notifications = notifications
             }
         });
     }
@@ -1254,6 +1286,25 @@ public sealed class TransportController(ITenantConnectionFactory connections) : 
         }, cancellationToken: ct));
 
         if (affected == 0) return NotFound(new { success = false, message = "Trip not found." });
+
+        var nextStatus = string.IsNullOrWhiteSpace(req.Status) ? "In Progress" : req.Status.Trim();
+        var title = $"Bus Trip {nextStatus}";
+        var message = $"Trip #{tripId} is now {nextStatus}.";
+        await db.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO transport_notifications (college_id, trip_id, title, message, event_type)
+            VALUES (@CollegeId, @TripId, @Title, @Message, 'TRIP_STATUS')
+            """, new { CollegeId = cid, TripId = tripId, Title = title, Message = message }, cancellationToken: ct));
+
+        await transportHub.Clients.Group($"transport-college-{cid}").SendAsync("TransportNotification", new
+        {
+            collegeId = cid,
+            tripId,
+            title,
+            message,
+            eventType = "TRIP_STATUS",
+            createdAt = DateTime.UtcNow
+        }, ct);
+
         return Ok(new { success = true, message = "Trip status updated." });
     }
 
@@ -1365,6 +1416,37 @@ public sealed class TransportController(ITenantConnectionFactory connections) : 
             new { Count = presentCount, UserId = CollegeDataScope.Actor(HttpContext), TripId = tripId, CollegeId = cid }, transaction: tx, cancellationToken: ct));
 
         await tx.CommitAsync(ct);
+
+        var markedCount = req.Items.Count(x => x.Status is "Boarded" or "Dropped" or "Present");
+        if (markedCount > 0)
+        {
+            var title = "Boarding Attendance Updated";
+            var msg = $"{markedCount} student(s) marked Boarded/Dropped on Trip #{tripId}.";
+            foreach (var item in req.Items.Where(x => x.Status is "Boarded" or "Dropped" or "Present"))
+            {
+                await db.ExecuteAsync(new CommandDefinition("""
+                    INSERT INTO transport_notifications (college_id, student_id, trip_id, title, message, event_type)
+                    VALUES (@CollegeId, @StudentId, @TripId, @Title, @Message, 'BOARDING')
+                    """, new
+                {
+                    CollegeId = cid,
+                    item.StudentId,
+                    TripId = tripId,
+                    Title = $"Bus {item.Status}",
+                    Message = $"You were marked {item.Status} on Trip #{tripId}."
+                }, cancellationToken: ct));
+            }
+            await transportHub.Clients.Group($"transport-college-{cid}").SendAsync("TransportNotification", new
+            {
+                collegeId = cid,
+                tripId,
+                title,
+                message = msg,
+                eventType = "BOARDING",
+                createdAt = DateTime.UtcNow
+            }, ct);
+        }
+
         return Ok(new { success = true, data = new { tripId, studentsPresent = presentCount } });
     }
 
@@ -1586,5 +1668,100 @@ public sealed class TransportController(ITenantConnectionFactory connections) : 
                 Trips = trips
             }
         });
+    }
+
+    // -------------------------------------------------------------------------
+    // Phase 3B: Live GPS Tracking & SignalR Real-Time Notifications
+    // -------------------------------------------------------------------------
+    [HttpPost("gps/ping")]
+    public async Task<IActionResult> PostGpsPing([FromBody] TransportGpsPingRequest req, [FromQuery] long? collegeId, CancellationToken ct)
+    {
+        var cid = CollegeDataScope.Resolve(HttpContext, required: true)!.Value;
+        if (req.VehicleId <= 0)
+            return BadRequest(new { success = false, message = "VehicleId is required." });
+
+        await using var db = await OpenScopedAsync(cid, ct);
+        var pingId = await db.ExecuteScalarAsync<long>(new CommandDefinition("""
+            INSERT INTO transport_gps_logs (college_id, vehicle_id, trip_id, latitude, longitude, speed_kmh, location_label, recorded_by)
+            VALUES (@CollegeId, @VehicleId, @TripId, @Latitude, @Longitude, @SpeedKmh, @LocationLabel, @Actor);
+            SELECT LAST_INSERT_ID();
+            """, new
+        {
+            CollegeId = cid,
+            req.VehicleId,
+            req.TripId,
+            req.Latitude,
+            req.Longitude,
+            req.SpeedKmh,
+            LocationLabel = string.IsNullOrWhiteSpace(req.LocationLabel) ? "Live GPS Ping" : req.LocationLabel.Trim(),
+            Actor = CollegeDataScope.Actor(HttpContext)
+        }, cancellationToken: ct));
+
+        var payload = await db.QueryFirstOrDefaultAsync<TransportGpsDto>(new CommandDefinition("""
+            SELECT g.gps_log_id AS GpsLogId, g.vehicle_id AS VehicleId, v.vehicle_number AS VehicleNumber, v.gps_device_id AS GpsDeviceId,
+                   g.trip_id AS TripId, r.route_number AS RouteNumber, r.route_name AS RouteName, d.driver_name AS DriverName,
+                   g.latitude AS Latitude, g.longitude AS Longitude, g.speed_kmh AS SpeedKmh,
+                   g.location_label AS LocationLabel, g.recorded_at AS RecordedAt
+            FROM transport_gps_logs g
+            JOIN transport_vehicles v ON v.vehicle_id = g.vehicle_id
+            LEFT JOIN transport_trips t ON t.trip_id = g.trip_id
+            LEFT JOIN transport_routes r ON r.route_id = t.route_id
+            LEFT JOIN transport_drivers d ON d.driver_id = t.driver_id
+            WHERE g.gps_log_id = @PingId
+            """, new { PingId = pingId }, cancellationToken: ct));
+
+        if (payload != null)
+        {
+            await transportHub.Clients.Group($"transport-college-{cid}").SendAsync("TransportLocationUpdated", payload, ct);
+            if (req.TripId is > 0)
+                await transportHub.Clients.Group($"transport-trip-{req.TripId.Value}").SendAsync("TransportLocationUpdated", payload, ct);
+        }
+
+        return Ok(new { success = true, data = payload });
+    }
+
+    [HttpGet("gps/live")]
+    public async Task<IActionResult> GetLiveGps([FromQuery] long? collegeId, CancellationToken ct)
+    {
+        var cid = CollegeDataScope.Resolve(HttpContext, required: true)!.Value;
+        await using var db = await OpenScopedAsync(cid, ct);
+        var rows = await db.QueryAsync<TransportGpsDto>(new CommandDefinition("""
+            SELECT g.gps_log_id AS GpsLogId, g.vehicle_id AS VehicleId, v.vehicle_number AS VehicleNumber, v.gps_device_id AS GpsDeviceId,
+                   g.trip_id AS TripId, r.route_number AS RouteNumber, r.route_name AS RouteName, d.driver_name AS DriverName,
+                   g.latitude AS Latitude, g.longitude AS Longitude, g.speed_kmh AS SpeedKmh,
+                   g.location_label AS LocationLabel, g.recorded_at AS RecordedAt
+            FROM transport_gps_logs g
+            JOIN (
+                SELECT vehicle_id, MAX(gps_log_id) AS max_id
+                FROM transport_gps_logs
+                WHERE college_id = @CollegeId
+                GROUP BY vehicle_id
+            ) latest ON latest.max_id = g.gps_log_id
+            JOIN transport_vehicles v ON v.vehicle_id = g.vehicle_id
+            LEFT JOIN transport_trips t ON t.trip_id = g.trip_id
+            LEFT JOIN transport_routes r ON r.route_id = t.route_id
+            LEFT JOIN transport_drivers d ON d.driver_id = t.driver_id
+            WHERE g.college_id = @CollegeId
+            ORDER BY g.recorded_at DESC
+            """, new { CollegeId = cid }, cancellationToken: ct));
+
+        return Ok(new { success = true, data = rows });
+    }
+
+    [HttpGet("notifications")]
+    public async Task<IActionResult> GetNotifications([FromQuery] long? collegeId, CancellationToken ct)
+    {
+        var cid = CollegeDataScope.Resolve(HttpContext, required: true)!.Value;
+        await using var db = await OpenScopedAsync(cid, ct);
+        var rows = await db.QueryAsync<TransportNotificationDto>(new CommandDefinition("""
+            SELECT notification_id AS NotificationId, student_id AS StudentId, trip_id AS TripId,
+                   title AS Title, message AS Message, event_type AS EventType, is_read AS IsRead, created_at AS CreatedAt
+            FROM transport_notifications
+            WHERE college_id = @CollegeId
+            ORDER BY notification_id DESC
+            LIMIT 30
+            """, new { CollegeId = cid }, cancellationToken: ct));
+
+        return Ok(new { success = true, data = rows });
     }
 }

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { FiAlertCircle, FiSearch } from 'react-icons/fi'
+import { FiAlertCircle, FiEdit2, FiSearch, FiTrash2 } from 'react-icons/fi'
+import { examAttendanceApi, examIncidentsApi } from '../../api/apiEndpoints'
 import { Link } from 'react-router-dom'
 import { useAcademic } from '../../context/AcademicContext'
 import { useScreenAccess } from '../../auth/ScreenAccess.jsx'
@@ -410,46 +411,664 @@ export function ExaminationDutyScheduleScreen() {
 }
 
 export function ExamAttendanceScreen() {
+  const [schedules, setSchedules] = useState([])
+  const [selectedId, setSelectedId] = useState('')
+  const [students, setStudents] = useState([])
+  const [loading, setLoading] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+
+  const loadSchedules = async () => {
+    try {
+      setLoading(true)
+      setError('')
+      const result = await examAttendanceApi.getSchedules()
+      const rows = Array.isArray(result) ? result : result?.data || []
+      setSchedules(rows)
+      if (rows.length && !selectedId) {
+       setSelectedId(String(rows[0].exam_schedule_id ?? rows[0].scheduleId ?? rows[0].examScheduleId))
+      }
+    } catch (err) {
+      setError(err.message || 'Unable to load examination schedules')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const loadStudents = async (id) => {
+    if (!id) return
+    try {
+      setLoading(true)
+      setError('')
+      const result = await examAttendanceApi.getBySchedule(id)
+      setStudents(Array.isArray(result) ? result : result?.data || [])
+    } catch (err) {
+      setError(err.message || 'Unable to load attendance')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    loadSchedules()
+  }, [])
+
+  useEffect(() => {
+    if (selectedId) loadStudents(selectedId)
+  }, [selectedId])
+
+  const updateStudent = (studentId, field, value) => {
+    setStudents(current => current.map(student =>
+      Number(student.studentId) === Number(studentId)
+        ? { ...student, [field]: value }
+        : student
+    ))
+  }
+
+  const saveAttendance = async () => {
+    try {
+      setSaving(true)
+      setError('')
+      await examAttendanceApi.saveBySchedule(selectedId, {
+        attendance: students.map(student => ({
+          studentId: student.studentId,
+          attendanceStatus: student.attendanceStatus || 'NOT_MARKED',
+          remarks: student.remarks || ''
+        }))
+      })
+      await loadStudents(selectedId)
+      alert('Exam attendance saved successfully')
+    } catch (err) {
+      setError(err.message || 'Unable to save attendance')
+    } finally {
+      setSaving(false)
+    }
+  }
+
   return (
     <main className="exam-dedicated">
-      <Heading eyebrow="EXAMINATION OPERATIONS" title="Exam Attendance & Absentees" subtitle="Review examination attendance and absentee information." />
-      <section className="exam-dedicated__panel"><div className="exam-dedicated__empty-state"><span className="exam-dedicated__empty-icon"><FiAlertCircle aria-hidden="true" /></span><div><h2>Attendance service unavailable</h2><p>The connected examination APIs do not expose attendance records or attendance updates. No sample attendance is shown here.</p></div></div></section>
+      <Heading eyebrow="EXAMINATION OPERATIONS" title="Exam Attendance & Absentees"
+        subtitle="Review and update examination attendance." />
+
+      <section className="exam-dedicated__panel">
+        <label>Examination schedule</label>
+        <select value={selectedId} onChange={e => setSelectedId(e.target.value)}>
+          <option value="">Select examination</option>
+          {schedules.map(item => {
+            const id = item.exam_schedule_id ?? item.scheduleId ?? item.examScheduleId
+            return <option key={id} value={id}>
+              {item.exam_name || item.examName || item.name || `Schedule ${id}`}
+            </option>
+          })}
+        </select>
+
+        {loading && <p>Loading...</p>}
+        {error && <p className="exam-dedicated__state">{error}</p>}
+
+        {students.length > 0 && (
+          <>
+            <div className="exam-dedicated__table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Student</th>
+                    <th>Attendance</th>
+                    <th>Remarks</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {students.map(student => (
+                    <tr key={student.studentId}>
+                      <td>{student.fullName || student.name || student.studentCode}</td>
+                      <td>
+                        <select
+                          value={student.attendanceStatus || 'NOT_MARKED'}
+                          onChange={e => updateStudent(student.studentId, 'attendanceStatus', e.target.value)}
+                        >
+                          <option value="NOT_MARKED">Not marked</option>
+                          <option value="PRESENT">Present</option>
+                          <option value="ABSENT">Absent</option>
+                          <option value="LATE">Late</option>
+                        </select>
+                      </td>
+                      <td>
+                        <input
+                          value={student.remarks || ''}
+                          onChange={e => updateStudent(student.studentId, 'remarks', e.target.value)}
+                          placeholder="Remarks"
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <button type="button" onClick={saveAttendance} disabled={saving || !selectedId}>
+              {saving ? 'Saving...' : 'Save Attendance'}
+            </button>
+          </>
+        )}
+
+        {!loading && selectedId && !students.length && <p>No students found.</p>}
+      </section>
     </main>
   )
 }
+
 
 export function ExamMonitoringScreen() {
+  const { collegeId } = useScreenAccess()
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('all')
-  const { schedules, halls, loading, error, retry, demo } = useExaminationData(['schedules', 'halls'])
-  const filtered = useMemo(() => schedules.filter(item => matches(item, query, ['examName', 'roomName', 'classroomName', 'subjectName', 'status'])
-    && (status === 'all' || statusKey(item.status || 'upcoming') === status)), [schedules, query, status])
-  const statuses = useMemo(() => statusOptions(schedules.map(item => item.status || 'Scheduled')), [schedules])
+  const [incidents, setIncidents] = useState([])
+  const [incidentLoading, setIncidentLoading] = useState(true)
+  const [incidentError, setIncidentError] = useState('')
+
+  const { schedules, halls, loading, error, retry, demo } =
+    useExaminationData(['schedules', 'halls'])
+
+  const loadIncidents = async () => {
+    try {
+      setIncidentLoading(true)
+      setIncidentError('')
+      const data = await examIncidentsApi.getAll({ collegeId })
+      setIncidents(Array.isArray(data) ? data : [])
+    } catch (err) {
+      setIncidentError(err.message || 'Unable to load examination incidents.')
+    } finally {
+      setIncidentLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    loadIncidents()
+  }, [collegeId])
+
+  const filtered = useMemo(
+    () =>
+      schedules.filter(
+        item =>
+          matches(item, query, [
+            'examName',
+            'roomName',
+            'classroomName',
+            'subjectName',
+            'status',
+          ]) &&
+          (status === 'all' ||
+            statusKey(item.status || 'upcoming') === status),
+      ),
+    [schedules, query, status],
+  )
+
+  const statuses = useMemo(
+    () => statusOptions(schedules.map(item => item.status || 'Scheduled')),
+    [schedules],
+  )
+
   return (
     <main className="exam-dedicated">
-      <Heading eyebrow="EXAMINATION OPERATIONS" title="Exam Day Monitoring" subtitle="Monitor scheduled sessions and operational status." />
+      <Heading
+        eyebrow="EXAMINATION OPERATIONS"
+        title="Exam Day Monitoring"
+        subtitle="Monitor scheduled sessions and operational status."
+      />
+
       {demo && <DemoNote />}
-      <FilterBar query={query} setQuery={setQuery} status={status} setStatus={setStatus} placeholder="Search examination or hall" statuses={statuses} />
+
+      <FilterBar
+        query={query}
+        setQuery={setQuery}
+        status={status}
+        setStatus={setStatus}
+        placeholder="Search examination or hall"
+        statuses={statuses}
+      />
+
       <section className="exam-dedicated__monitor-grid">
-        {[['Sessions', schedules.length], ['Hall allocations', halls.length], ['Unassigned invigilators', schedules.filter(item => !(item.invigilatorFacultyId || item.facultyId || item.invigilatorName)).length]].map(([label, value]) => <article key={label}><span>{label}</span><strong>{loading ? 'Loading…' : error ? 'Unavailable' : value}</strong></article>)}
+        {[
+          ['Sessions', schedules.length],
+          ['Hall allocations', halls.length],
+          ['Unassigned invigilators', schedules.filter(item => !(item.invigilatorFacultyId || item.facultyId || item.invigilatorName)).length],
+          ['Reported incidents', incidents.length],
+          ['Open incidents', incidents.filter(item => String(item.status || '').toUpperCase() === 'OPEN').length],
+        ].map(([label, value]) => (
+          <article key={label}>
+            <span>{label}</span>
+            <strong>
+              {loading || incidentLoading
+                ? 'Loading…'
+                : error || incidentError
+                  ? 'Unavailable'
+                  : value}
+            </strong>
+          </article>
+        ))}
       </section>
-      <section className="exam-dedicated__panel"><PaginatedTableRows><div className="exam-dedicated__table-wrap"><table><thead><tr><th>Examination</th><th>Subject</th><th>Hall</th><th>Start</th><th>End</th><th>Status</th></tr></thead><tbody>{filtered.map(item => <tr key={item.scheduleId ?? item.examScheduleId}><td>{display(item.examName)}</td><td>{display(item.subjectName || item.subjectCode)}</td><td>{display(item.roomName || item.classroomName || item.classroomId)}</td><td>{display(item.startTime)}</td><td>{display(item.endTime)}</td><td><StatusPill value={item.status || 'Scheduled'} /></td></tr>)}</tbody></table></div></PaginatedTableRows>
+
+      <section className="exam-dedicated__panel">
+        <h3>Examination sessions</h3>
+        <PaginatedTableRows>
+          <div className="exam-dedicated__table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Examination</th>
+                  <th>Subject</th>
+                  <th>Hall</th>
+                  <th>Start</th>
+                  <th>End</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map(item => (
+                  <tr key={item.scheduleId ?? item.examScheduleId}>
+                    <td>{display(item.examName)}</td>
+                    <td>{display(item.subjectName || item.subjectCode)}</td>
+                    <td>{display(item.roomName || item.classroomName || item.classroomId)}</td>
+                    <td>{display(item.startTime)}</td>
+                    <td>{display(item.endTime)}</td>
+                    <td><StatusPill value={item.status || 'Scheduled'} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </PaginatedTableRows>
+
         <DataState loading={loading} error={error} label="monitoring records" onRetry={retry} />
-        {!loading && !error && !filtered.length && <p className="exam-dedicated__state">No examination sessions match the current filters.</p>}
-        {!demo && <Unavailable dependency="Incident status and live exam-day check-ins are not exposed by the available frontend API. Session and hall data above comes from saved schedules." />}
+
+        {incidentLoading && <p>Loading incident records…</p>}
+        {!incidentLoading && incidentError && (
+          <p className="exam-dedicated__state">{incidentError}</p>
+        )}
+        {!incidentLoading && !incidentError && (
+          <div className="exam-dedicated__table-wrap">
+            <h3>Reported incidents</h3>
+            <table>
+              <thead>
+                <tr>
+                  <th>Incident type</th>
+                  <th>Severity</th>
+                  <th>Description</th>
+                  <th>Action taken</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {incidents.map((item, index) => (
+                  <tr key={item.incidentId ?? item.id ?? index}>
+                    <td>{display(item.incidentType)}</td>
+                    <td>{display(item.severity)}</td>
+                    <td>{display(item.description)}</td>
+                    <td>{display(item.actionTaken)}</td>
+                    <td><StatusPill value={item.status || 'OPEN'} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {!incidents.length && <p>No reported incidents found.</p>}
+          </div>
+        )}
+
+        {!loading && !error && !filtered.length && (
+          <p className="exam-dedicated__state">
+            No examination sessions match the current filters.
+          </p>
+        )}
       </section>
     </main>
   )
 }
 
+
+
 export function ExamIncidentsScreen() {
+  const { collegeId } = useScreenAccess()
+
+  const [incidents, setIncidents] = useState([])
+  const [schedules, setSchedules] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const [editingId, setEditingId] = useState(null)
+
+  const emptyForm = {
+    examScheduleId: '',
+    studentId: '',
+    incidentType: 'MALPRACTICE',
+    severity: 'MEDIUM',
+    description: '',
+    actionTaken: '',
+    status: 'OPEN',
+  }
+
+  const [form, setForm] = useState(emptyForm)
+  const [search, setSearch] = useState('')
+
+  const loadData = async () => {
+    try {
+      setLoading(true)
+      setError('')
+
+      const [scheduleData, incidentData] = await Promise.all([
+        examAttendanceApi.getSchedules(),
+        examIncidentsApi.getAll({ collegeId }),
+      ])
+
+      setSchedules(Array.isArray(scheduleData) ? scheduleData : [])
+      setIncidents(Array.isArray(incidentData) ? incidentData : [])
+    } catch (err) {
+      setError(err.message || 'Unable to load examination incidents.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    if (collegeId) loadData()
+  }, [collegeId])
+
+  const filteredIncidents = useMemo(() => {
+    const term = search.trim().toLowerCase()
+
+    if (!term) return incidents
+
+    return incidents.filter(item =>
+      [
+        item.studentName,
+        item.examName,
+        item.incidentType,
+        item.severity,
+        item.status,
+        item.description,
+      ].some(value => String(value || '').toLowerCase().includes(term))
+    )
+  }, [incidents, search])
+
+  const handleSubmit = async event => {
+    event.preventDefault()
+
+    if (!form.examScheduleId || !form.description.trim()) {
+      setError('Select an examination schedule and enter the incident description.')
+      return
+    }
+
+    try {
+      setSaving(true)
+      setError('')
+
+      const payload = {
+        examScheduleId: Number(form.examScheduleId),
+        studentId: form.studentId ? Number(form.studentId) : null,
+        incidentType: form.incidentType,
+        severity: form.severity,
+        description: form.description.trim(),
+        actionTaken: form.actionTaken.trim() || null,
+        status: form.status,
+      }
+
+      if (editingId) {
+        await examIncidentsApi.update(editingId, payload, collegeId)
+      } else {
+        await examIncidentsApi.create(payload, collegeId)
+      }
+
+      setForm(emptyForm)
+      setEditingId(null)
+      await loadData()
+    } catch (err) {
+      setError(err.message || 'Unable to save the incident.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleEdit = incident => {
+    setEditingId(incident.incidentId)
+
+    setForm({
+      examScheduleId: String(incident.examScheduleId || ''),
+      studentId: incident.studentId ? String(incident.studentId) : '',
+      incidentType: incident.incidentType || 'MALPRACTICE',
+      severity: incident.severity || 'MEDIUM',
+      description: incident.description || '',
+      actionTaken: incident.actionTaken || '',
+      status: incident.status || 'OPEN',
+    })
+
+    setError('')
+  }
+
+  const handleDelete = async incidentId => {
+    if (!window.confirm('Are you sure you want to delete this incident?')) return
+
+    try {
+      setError('')
+      await examIncidentsApi.delete(incidentId, collegeId)
+      await loadData()
+    } catch (err) {
+      setError(err.message || 'Unable to delete the incident.')
+    }
+  }
+
+  const updateField = (field, value) => {
+    setForm(previous => ({ ...previous, [field]: value }))
+  }
+
   return (
     <main className="exam-dedicated">
-      <Heading eyebrow="EXAMINATION OPERATIONS" title="Incident & Malpractice Records" subtitle="Review and track examination incidents." />
-      <section className="exam-dedicated__panel"><div className="exam-dedicated__empty-state"><span className="exam-dedicated__empty-icon"><FiAlertCircle aria-hidden="true" /></span><div><h2>Incident service unavailable</h2><p>The current API set does not include incident or malpractice records. Incident creation is unavailable until that service is connected.</p></div></div></section>
+      <Heading
+        eyebrow="EXAMINATION OPERATIONS"
+        title="Incident & Malpractice Records"
+        subtitle="Create, review and track examination incidents."
+      />
+
+      <section className="exam-dedicated__panel exam-dedicated__incident-form">
+        <header className="exam-dedicated__panel-heading">
+          <div>
+            <p className="exam-dedicated__eyebrow">INCIDENT REPORTING</p>
+            <h2>{editingId ? 'Update Incident' : 'Report New Incident'}</h2>
+          </div>
+        </header>
+
+        {error && <p className="exam-dedicated__notice is-error" role="alert">{error}</p>}
+
+        <form className="exam-dedicated__incident-form-body" onSubmit={handleSubmit}>
+          <div className="exam-dedicated__form-grid">
+            <label>
+              Examination Schedule *
+              <select
+                value={form.examScheduleId}
+                onChange={event => updateField('examScheduleId', event.target.value)}
+                required
+              >
+                <option value="">Select examination</option>
+                {schedules.map(schedule => {
+                  const id = schedule.exam_schedule_id ?? schedule.examScheduleId
+                  const name = schedule.exam_name ?? schedule.examName ?? `Schedule ${id}`
+
+                  return (
+                    <option key={id} value={id}>
+                      {name} — {schedule.exam_date ?? schedule.examDate ?? ''}
+                    </option>
+                  )
+                })}
+              </select>
+            </label>
+
+            <label>
+              Student ID (optional)
+              <input
+                type="number"
+                min="1"
+                value={form.studentId}
+                onChange={event => updateField('studentId', event.target.value)}
+                placeholder="Enter student ID"
+              />
+            </label>
+
+            <label>
+              Incident Type
+              <select
+                value={form.incidentType}
+                onChange={event => updateField('incidentType', event.target.value)}
+              >
+                <option value="MALPRACTICE">Malpractice</option>
+                <option value="MISCONDUCT">Misconduct</option>
+                <option value="UNFAIR_MEANS">Unfair Means</option>
+                <option value="OTHER">Other</option>
+              </select>
+            </label>
+
+            <label>
+              Severity
+              <select
+                value={form.severity}
+                onChange={event => updateField('severity', event.target.value)}
+              >
+                <option value="LOW">Low</option>
+                <option value="MEDIUM">Medium</option>
+                <option value="HIGH">High</option>
+                <option value="CRITICAL">Critical</option>
+              </select>
+            </label>
+
+            <label>
+              Status
+              <select
+                value={form.status}
+                onChange={event => updateField('status', event.target.value)}
+              >
+                <option value="OPEN">Open</option>
+                <option value="UNDER_REVIEW">Under Review</option>
+                <option value="RESOLVED">Resolved</option>
+                <option value="DISMISSED">Dismissed</option>
+              </select>
+            </label>
+          </div>
+
+          <div className="exam-dedicated__incident-details">
+            <label>
+              Incident Description *
+              <textarea
+                value={form.description}
+                onChange={event => updateField('description', event.target.value)}
+                required
+                maxLength={2000}
+                rows={3}
+                placeholder="Describe the examination incident..."
+              />
+            </label>
+
+            <label>
+              Action Taken
+              <textarea
+                value={form.actionTaken}
+                onChange={event => updateField('actionTaken', event.target.value)}
+                maxLength={2000}
+                rows={3}
+                placeholder="Enter action taken..."
+              />
+            </label>
+          </div>
+
+          <div className="exam-dedicated__incident-actions">
+            <button type="submit" disabled={saving}>
+              {saving ? 'Saving...' : editingId ? 'Update Incident' : 'Report Incident'}
+            </button>
+
+            {editingId && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingId(null)
+                  setForm(emptyForm)
+                  setError('')
+                }}
+              >
+                Cancel
+              </button>
+            )}
+          </div>
+        </form>
+      </section>
+
+      <section className="exam-dedicated__panel exam-dedicated__incident-records">
+        <header className="exam-dedicated__panel-heading exam-dedicated__records-heading">
+          <div>
+            <p className="exam-dedicated__eyebrow">DOCUMENTED EVENTS</p>
+            <h2>Incident Records</h2>
+          </div>
+          <label className="exam-dedicated__records-search">
+            <FiSearch aria-hidden="true" />
+            <input
+              type="search"
+              value={search}
+              onChange={event => setSearch(event.target.value)}
+              placeholder="Search incidents..."
+              aria-label="Search incidents"
+            />
+          </label>
+        </header>
+
+        {loading ? (
+          <p>Loading incident records...</p>
+        ) : filteredIncidents.length === 0 ? (
+          <div className="exam-dedicated__empty-state">
+            <span className="exam-dedicated__empty-icon">
+              <FiAlertCircle aria-hidden="true" />
+            </span>
+            <div>
+              <h2>No incident records found</h2>
+              <p>Report a new incident using the form above.</p>
+            </div>
+          </div>
+        ) : (
+          <div className="exam-dedicated__table-wrap exam-dedicated__incident-table">
+            <table>
+              <thead>
+                <tr>
+                  <th>Examination</th>
+                  <th>Student</th>
+                  <th>Incident</th>
+                  <th>Severity</th>
+                  <th>Status</th>
+                  <th>Description</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredIncidents.map(incident => (
+                  <tr key={incident.incidentId}>
+                    <td>{incident.examName || '—'}</td>
+                    <td>{incident.studentName || incident.studentId || 'Not specified'}</td>
+                    <td>{String(incident.incidentType || '').replace(/_/g, ' ')}</td>
+                    <td><StatusPill value={incident.severity} /></td>
+                    <td><StatusPill value={incident.status} /></td>
+                    <td>{incident.description}</td>
+                    <td>
+                      <div className="exam-dedicated__row-actions">
+                        <button type="button" onClick={() => handleEdit(incident)} aria-label={`Edit ${incident.examName || 'incident'}`}>
+                          <FiEdit2 aria-hidden="true" /> Edit
+                        </button>
+                        <button className="is-danger" type="button" onClick={() => handleDelete(incident.incidentId)} aria-label={`Delete ${incident.examName || 'incident'}`}>
+                          <FiTrash2 aria-hidden="true" /> Delete
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
     </main>
   )
 }
+
 
 export function ExamEvaluationScreen() {
   const [query, setQuery] = useState('')

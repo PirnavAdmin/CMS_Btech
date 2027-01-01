@@ -196,7 +196,13 @@ internal static class Cases
            await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM academic_fee_plan_audit WHERE fee_structure_id=1 AND actor_id=90")!=1)
             throw new Exception("Plan approval missing");
         await api("POST","academic-fee-plans/1/approve?collegeId=118",409,new {expectedRevision=2});
-        await api("GET",payroll+"employees",200);
+        var employees=await api("GET",payroll+"employees",200);
+        if(employees.GetArrayLength()!=1 || employees[0].GetProperty("facultyId").GetInt64()!=5 ||
+           employees[0].GetProperty("employeeId").GetString()!="F5" ||
+           employees[0].GetProperty("fullName").GetString()!="Test" ||
+           employees[0].GetProperty("department").GetString()!="Accounts" ||
+           employees[0].GetProperty("employmentStatus").GetString()!="Active")
+            throw new Exception("Payroll employee directory fields or college scope are incomplete: "+employees);
         await api("GET","faculty-payroll?month=2026-01",200);
         await api("GET",salary+"?month=2026-01",200);
         await api("GET",payroll+"export?month=2026-01",200);

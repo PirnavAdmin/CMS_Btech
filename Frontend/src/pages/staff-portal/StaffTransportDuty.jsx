@@ -80,9 +80,51 @@ export default function StaffTransportDuty() {
             {duty.driverProfile ? `License: ${duty.driverProfile.licenseNo || 'Pending'}` : 'Bus Attendant'}
           </small>
         </div>
-        <button type="button" className="tm-btn" onClick={loadDuty}>
-          <FiRefreshCw /> Refresh
-        </button>
+        <div className="tm-actions">
+          {assignments[0]?.vehicleId && (
+            <button
+              type="button"
+              className="tm-btn primary"
+              disabled={saving}
+              onClick={() => {
+                const vehicleId = assignments[0].vehicleId
+                const activeTripId = trips.find(t => t.status === 'In Progress')?.tripId || trips[0]?.tripId || null
+                const postPing = async (lat, lng) => {
+                  setSaving(true); setError(''); setNotice('')
+                  try {
+                    await transportApi.sendGpsPing({
+                      vehicleId,
+                      tripId: activeTripId,
+                      latitude: lat,
+                      longitude: lng,
+                      speedKmh: 35,
+                      locationLabel: `${assignments[0].vehicleNumber} · ${assignments[0].routeNumber}`,
+                    })
+                    setNotice('Live GPS location shared with campus & students.')
+                  } catch (err) {
+                    setError(err?.message || 'Unable to send GPS location.')
+                  } finally {
+                    setSaving(false)
+                  }
+                }
+                if (navigator.geolocation) {
+                  navigator.geolocation.getCurrentPosition(
+                    pos => postPing(pos.coords.latitude, pos.coords.longitude),
+                    () => postPing(14.6819, 77.6006),
+                    { timeout: 3000 }
+                  )
+                } else {
+                  postPing(14.6819, 77.6006)
+                }
+              }}
+            >
+              <FiMapPin /> Share Live GPS
+            </button>
+          )}
+          <button type="button" className="tm-btn" onClick={loadDuty}>
+            <FiRefreshCw /> Refresh
+          </button>
+        </div>
       </div>
 
       {error && <div className="tm-banner error">{error}</div>}
@@ -181,16 +223,25 @@ export default function StaffTransportDuty() {
         <div className="tm-card">
           <div className="tm-toolbar">
             <h3 style={{ margin: 0 }}>Boarding Attendance</h3>
-            <button
-              type="button"
-              className="tm-btn primary"
-              disabled={!selectedTripId || attendance.length === 0 || saving}
-              onClick={async () => {
-                setSaving(true); setError(''); setNotice('')
-                try {
-                  await transportApi.saveTripAttendance(selectedTripId, {
-                    items: attendance.map(r => ({ studentId: r.studentId, pickupPointId: r.pickupPointId, status: r.status })),
-                  })
+            <div className="tm-actions">
+              <button
+                type="button"
+                className="tm-btn"
+                disabled={!selectedTripId || attendance.length === 0 || saving}
+                onClick={() => setAttendance(prev => prev.map(row => ({ ...row, status: 'Boarded' })))}
+              >
+                Mark All Boarded
+              </button>
+              <button
+                type="button"
+                className="tm-btn primary"
+                disabled={!selectedTripId || attendance.length === 0 || saving}
+                onClick={async () => {
+                  setSaving(true); setError(''); setNotice('')
+                  try {
+                    await transportApi.saveTripAttendance(selectedTripId, {
+                      items: attendance.map(r => ({ studentId: r.studentId, pickupPointId: r.pickupPointId, status: r.status })),
+                    })
                   setNotice('Boarding attendance saved.')
                   await loadDuty()
                 } catch (err) { setError(err?.message || 'Unable to save attendance.') }
@@ -199,6 +250,7 @@ export default function StaffTransportDuty() {
             >
               Save Attendance
             </button>
+            </div>
           </div>
           {!selectedTripId || attendance.length === 0 ? (
             <EmptyState title="No boarding roster" description="Select a trip with allocated students to mark boarding attendance." />

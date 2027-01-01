@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
-import { FiClock, FiCreditCard, FiMapPin, FiPhone, FiTruck, FiUser } from 'react-icons/fi'
+import { FiBell, FiClock, FiCreditCard, FiMapPin, FiPhone, FiTruck, FiUser } from 'react-icons/fi'
 import { transportApi } from '../../api/apiEndpoints'
+import { getUserCollegeId } from '../../auth/auth'
+import { openStreetMapEmbedUrl, subscribeTransportHub } from '../../utils/transportRealtime'
 import EmptyState from '../../components/EmptyState'
 import '../campus/TransportManagement.css'
 
@@ -19,6 +21,22 @@ export default function StudentTransport() {
       .catch(err => { if (active) setError(err?.message || 'Unable to load transport details.') })
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
+  }, [])
+
+  useEffect(() => {
+    const collegeId = getUserCollegeId()
+    return subscribeTransportHub({
+      collegeId,
+      onLocation: ping => {
+        setData(prev => {
+          if (!prev?.assignment || prev.assignment.vehicleNumber !== ping.vehicleNumber) return prev
+          return { ...prev, latestGps: ping }
+        })
+      },
+      onNotification: notif => {
+        setData(prev => (prev ? { ...prev, notifications: [notif, ...(prev.notifications || [])].slice(0, 15) } : prev))
+      },
+    })
   }, [])
 
   if (loading) {
@@ -106,6 +124,52 @@ export default function StudentTransport() {
             </table>
           </div>
         )}
+      </div>
+
+      <div className="tm-split">
+        <div className="tm-card">
+          <h3 style={{ margin: 0 }}><FiMapPin /> Live Bus Location</h3>
+          {!data.latestGps ? (
+            <EmptyState title="Live GPS not active yet" description="When your driver shares live GPS during a trip, your bus location will appear on the map here." />
+          ) : (
+            <>
+              <small style={{ color: '#475569' }}>
+                {data.latestGps.vehicleNumber} · {data.latestGps.locationLabel || 'On Route'} · {data.latestGps.speedKmh} km/h
+              </small>
+              <iframe
+                title="Student Live Bus Map"
+                src={openStreetMapEmbedUrl(data.latestGps.latitude, data.latestGps.longitude)}
+                style={{ width: '100%', height: '240px', border: '1px solid #e2e8f0', borderRadius: '0.65rem' }}
+              />
+            </>
+          )}
+        </div>
+
+        <div className="tm-card">
+          <h3 style={{ margin: 0 }}><FiBell /> Live Bus Alerts</h3>
+          {!(data.notifications || []).length ? (
+            <EmptyState title="No bus alerts yet" description="Trip start/completion and boarding notifications will appear here in real time." />
+          ) : (
+            <div className="tm-table-wrap">
+              <table className="tm-table">
+                <thead>
+                  <tr>
+                    <th>Alert</th>
+                    <th>Details</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(data.notifications || []).map((n, idx) => (
+                    <tr key={n.notificationId || idx}>
+                      <td><span className="tm-badge">{n.title}</span></td>
+                      <td>{n.message}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   )

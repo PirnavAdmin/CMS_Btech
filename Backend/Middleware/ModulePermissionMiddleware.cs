@@ -432,6 +432,17 @@ public sealed class ModulePermissionMiddleware
                  path.Equals("/api/v1/faculty-payroll/my-summary", StringComparison.OrdinalIgnoreCase) ||
                  System.Text.RegularExpressions.Regex.IsMatch(path, @"^/api/v1/faculty-payroll/(?:my-payslips/)?\d+(?:/payslip/pdf)?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)))
                 granted = 1;
+            // HOD workspace endpoints are already protected by the HOD controller role
+            // and enforce the actor's mapped department in IHodService/BranchesAsync.
+            // They must not depend on separate admin-module grants such as departments,
+            // timetable, or rooms, which otherwise block the HOD's own workspace.
+            if (roleCodes.Contains("HOD") && (userOverride is null or 1) && collegeId is > 0 &&
+                path.StartsWith("/api/v1/hod/", StringComparison.OrdinalIgnoreCase))
+            {
+                granted = 1;
+                context.Items[StaffWorkspace.AuthorizedItem] =
+                    new StaffWorkspace.Authorization("faculty_directory", action, collegeId!.Value, userId);
+            }
             // Employee self-service inventory routes (my assets, returns, maintenance reports,
             // and own consumable supply requests) are strictly scoped to ActorId + CollegeId + CampusId
             // in the repository and never expose admin inventory mutations or other users' records.
@@ -612,8 +623,7 @@ public sealed class ModulePermissionMiddleware
         if (path.Equals("/api/v1/student-portal/placements", StringComparison.OrdinalIgnoreCase) ||
             IsStudentPlacementApplyPath(path) || IsStudentPlacementActionPath(path) || IsStudentPlacementResourcePath(path))
             return "placement";
-        if (path.Equals("/api/v1/student-portal/examinations", StringComparison.OrdinalIgnoreCase))
-            return "examinations";
+
         if (path.Equals("/api/v1/student-portal/examinations", StringComparison.OrdinalIgnoreCase))
             return "examinations";
         var p = path.ToLowerInvariant();
@@ -659,7 +669,7 @@ public sealed class ModulePermissionMiddleware
                 "faculty" or "workspace" or "faculty-requests" or "academic-reviews" or "academic-snapshot" => "faculty_directory",
                 "faculty-inbox" => "subjects",
                 "reports" or "admin-reports" => "departments",
-                "timetable" => "timetable",
+                "timetable" or "rooms" => "faculty_directory",
                 "students" or "follow-ups" => "student_profiles",
                 "attendance" => "student_attendance",
                 "exam-coordination" => "examinations",
@@ -670,6 +680,7 @@ public sealed class ModulePermissionMiddleware
         if (parts is ["api","v1","student-portal","elective-preferences",..]) return "subjects";
         var mapped = resource switch
         {
+            "exam-attendance" or "exam-monitoring" or "exam-incidents" => "examinations",
             "canteen-dashboard" or "canteen-dashboards" => "canteen-dashboard",
             "canteen-menu" or "canteen-menus" => "canteen-menu",
             "canteen-orders" or "canteen-order" => "canteen-orders",
@@ -902,11 +913,14 @@ public sealed class ModulePermissionMiddleware
         if (HttpMethods.IsGet(method))
         {
             return normalized.Equals("/api/v1/transport/staff/my-duty", StringComparison.OrdinalIgnoreCase)
+                || normalized.Equals("/api/v1/transport/gps/live", StringComparison.OrdinalIgnoreCase)
+                || normalized.Equals("/api/v1/transport/notifications", StringComparison.OrdinalIgnoreCase)
                 || System.Text.RegularExpressions.Regex.IsMatch(normalized, @"^/api/v1/transport/trips/\d+/attendance$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         }
         if (HttpMethods.IsPost(method))
         {
-            return System.Text.RegularExpressions.Regex.IsMatch(normalized, @"^/api/v1/transport/trips/\d+/attendance$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            return normalized.Equals("/api/v1/transport/gps/ping", StringComparison.OrdinalIgnoreCase)
+                || System.Text.RegularExpressions.Regex.IsMatch(normalized, @"^/api/v1/transport/trips/\d+/attendance$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         }
         if (HttpMethods.IsPut(method))
         {

@@ -24,6 +24,7 @@ import PageHeader from '../../components/PageHeader'
 import EmptyState from '../../components/EmptyState'
 import { useAcademic } from '../../context/AcademicContext'
 import { transportApi } from '../../api/apiEndpoints'
+import { openStreetMapEmbedUrl, subscribeTransportHub } from '../../utils/transportRealtime'
 import './TransportManagement.css'
 
 const TABS = [
@@ -41,6 +42,19 @@ const TABS = [
 const money = value => `₹${Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
 const dateInput = value => (value ? String(value).slice(0, 10) : '')
 const displayDate = value => (value ? new Date(value).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—')
+const complianceBadge = (value, label) => {
+  if (!value) return <span className="tm-badge muted">{label}: —</span>
+  const days = Math.ceil((new Date(value) - new Date()) / 86400000)
+  if (days < 0) return <span className="tm-badge warn">{label}: Expired</span>
+  if (days <= 30) return <span className="tm-badge warn">{label}: {days}d left</span>
+  return <span className="tm-badge">{label}: {displayDate(value)}</span>
+}
+const computeDistanceFare = (distanceKm, minRangeKm = 5, baseFare = 1000, ratePerKm = 100) => {
+  const d = Number(distanceKm)
+  if (!Number.isFinite(d) || d <= 0) return Math.round(Number(baseFare || 0))
+  const extraKm = Math.max(0, d - Number(minRangeKm || 0))
+  return Math.round(Number(baseFare || 0) + extraKm * Number(ratePerKm || 0))
+}
 const downloadCsv = (filename, headers, rows) => {
   const escape = val => `"${String(val ?? '').replaceAll('"', '""')}"`
   const csv = [headers.map(escape).join(','), ...rows.map(row => row.map(escape).join(','))].join('\r\n')
@@ -65,6 +79,7 @@ export default function TransportManagement() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [search, setSearch] = useState('')
+  const [feeStatusFilter, setFeeStatusFilter] = useState('All')
 
   const [dashboard, setDashboard] = useState(null)
   const [routes, setRoutes] = useState([])
@@ -82,8 +97,12 @@ export default function TransportManagement() {
   const [selectedTripId, setSelectedTripId] = useState(null)
   const [tripAttendance, setTripAttendance] = useState([])
   const [maintenances, setMaintenances] = useState([])
+  const [liveGps, setLiveGps] = useState([])
+  const [notifications, setNotifications] = useState([])
+  const [selectedGpsVehicleId, setSelectedGpsVehicleId] = useState(null)
 
   // Modals
+  const [modalError, setModalError] = useState('')
   const [routeModal, setRouteModal] = useState(null)
   const [stopModal, setStopModal] = useState(null)
   const [vehicleModal, setVehicleModal] = useState(null)
@@ -112,6 +131,8 @@ export default function TransportManagement() {
         studentRows,
         tripRows,
         maintRows,
+        gpsRows,
+        notifRows,
       ] = await Promise.all([
         transportApi.getDashboard(selectedCollegeId),
         transportApi.getRoutes(selectedCollegeId),
@@ -125,6 +146,8 @@ export default function TransportManagement() {
         transportApi.getStudentCandidates(selectedCollegeId),
         transportApi.getTrips(selectedCollegeId),
         transportApi.getMaintenances(selectedCollegeId),
+        transportApi.getLiveGps(selectedCollegeId).catch(() => []),
+        transportApi.getNotifications(selectedCollegeId).catch(() => []),
       ])
       setDashboard(dash)
       setRoutes(routeRows)
@@ -138,6 +161,11 @@ export default function TransportManagement() {
       setStudentCandidates(studentRows)
       setTrips(tripRows)
       setMaintenances(maintRows)
+      setLiveGps(gpsRows)
+      setNotifications(notifRows)
+      if (gpsRows.length > 0) {
+        setSelectedGpsVehicleId(prev => (gpsRows.some(g => g.vehicleId === prev) ? prev : gpsRows[0].vehicleId))
+      }
       if (tripRows.length > 0) {
         setSelectedTripId(prev => (tripRows.some(t => t.tripId === prev) ? prev : tripRows[0].tripId))
       } else {
@@ -158,6 +186,19 @@ export default function TransportManagement() {
   useEffect(() => {
     loadAll()
   }, [loadAll])
+
+  useEffect(() => {
+    return subscribeTransportHub({
+      collegeId: selectedCollegeId,
+      onLocation: ping => {
+        setLiveGps(prev => [ping, ...prev.filter(g => g.vehicleId !== ping.vehicleId)])
+        setSelectedGpsVehicleId(prev => prev || ping.vehicleId)
+      },
+      onNotification: notif => {
+        setNotifications(prev => [notif, ...prev].slice(0, 30))
+      },
+    })
+  }, [selectedCollegeId])
 
   const loadStops = useCallback(async (routeId) => {
     if (!routeId) { setPickupPoints([]); return }
@@ -234,8 +275,8 @@ export default function TransportManagement() {
     [studentAssignments, q]
   )
   const filteredFees = useMemo(
-    () => fees.filter(f => !q || `${f.studentName} ${f.admissionNumber || ''} ${f.feePeriod} ${f.status}`.toLowerCase().includes(q)),
-    [fees, q]
+    () => fees.filter(f => (feeStatusFilter === 'All' || f.status === feeStatusFilter) && (!q || `${f.studentName} ${f.admissionNumber || ''} ${f.feePeriod} ${f.status}`.toLowerCase().includes(q))),
+    [fees, q, feeStatusFilter]
   )
 
   return (
@@ -484,7 +525,12 @@ export default function TransportManagement() {
                         <td>{v.vehicleType} {v.isAc ? '· AC' : '· Non-AC'}</td>
                         <td>{v.capacity}{v.maximumCapacity ? ` (Max ${v.maximumCapacity})` : ''}</td>
                         <td>{v.gpsDeviceId || '—'}</td>
-                        <td>{displayDate(v.insuranceExpiry)} / {displayDate(v.fitnessExpiry)}</td>
+                        <td>
+                          <div className="tm-actions">
+                            {complianceBadge(v.insuranceExpiry, 'Ins')}
+                            {complianceBadge(v.fitnessExpiry, 'Fit')}
+                          </div>
+                        </td>
                         <td><span className={`tm-badge ${v.isActive ? '' : 'muted'}`}>{v.isActive ? 'Active' : 'Inactive'}</span></td>
                         <td>
                           <div className="tm-actions">
@@ -732,6 +778,18 @@ export default function TransportManagement() {
             <div className="tm-card">
               <div className="tm-toolbar">
                 <h3 style={{ margin: 0 }}>Transport Fee Ledger</h3>
+                <div className="tm-actions">
+                  {['All', 'Pending', 'Partial', 'Paid'].map(st => (
+                    <button
+                      key={st}
+                      type="button"
+                      className={`tm-btn ${feeStatusFilter === st ? 'primary' : ''}`}
+                      onClick={() => setFeeStatusFilter(st)}
+                    >
+                      {st}
+                    </button>
+                  ))}
+                </div>
               </div>
               {filteredFees.length === 0 ? (
                 <EmptyState title="No transport fee bills" description="Fee bills are auto-generated when a student is allocated transport." />
@@ -838,23 +896,33 @@ export default function TransportManagement() {
             <div className="tm-card">
               <div className="tm-toolbar">
                 <h3 style={{ margin: 0 }}>Boarding Attendance</h3>
-                <button
-                  type="button"
-                  className="tm-btn primary"
-                  disabled={!selectedTripId || tripAttendance.length === 0 || saving}
-                  onClick={() => runAction(
-                    () => transportApi.saveTripAttendance(selectedTripId, {
-                      items: tripAttendance.map(row => ({
-                        studentId: row.studentId,
-                        pickupPointId: row.pickupPointId,
-                        status: row.status,
-                      })),
-                    }, selectedCollegeId),
-                    'Boarding attendance saved.'
-                  )}
-                >
-                  Save Attendance
-                </button>
+                <div className="tm-actions">
+                  <button
+                    type="button"
+                    className="tm-btn"
+                    disabled={!selectedTripId || tripAttendance.length === 0 || saving}
+                    onClick={() => setTripAttendance(prev => prev.map(row => ({ ...row, status: 'Boarded' })))}
+                  >
+                    Mark All Boarded
+                  </button>
+                  <button
+                    type="button"
+                    className="tm-btn primary"
+                    disabled={!selectedTripId || tripAttendance.length === 0 || saving}
+                    onClick={() => runAction(
+                      () => transportApi.saveTripAttendance(selectedTripId, {
+                        items: tripAttendance.map(row => ({
+                          studentId: row.studentId,
+                          pickupPointId: row.pickupPointId,
+                          status: row.status,
+                        })),
+                      }, selectedCollegeId),
+                      'Boarding attendance saved.'
+                    )}
+                  >
+                    Save Attendance
+                  </button>
+                </div>
               </div>
               {!selectedTripId ? (
                 <EmptyState title="Select a trip" description="Click any trip on the left to mark student boarding attendance." />
@@ -1077,7 +1145,12 @@ export default function TransportManagement() {
                             <tr key={v.vehicleId}>
                               <td><strong>{v.vehicleNumber}</strong></td>
                               <td>{v.gpsDeviceId || 'Not Linked'}</td>
-                              <td>{displayDate(v.insuranceExpiry)} / {displayDate(v.fitnessExpiry)}</td>
+                              <td>
+                          <div className="tm-actions">
+                            {complianceBadge(v.insuranceExpiry, 'Ins')}
+                            {complianceBadge(v.fitnessExpiry, 'Fit')}
+                          </div>
+                        </td>
                               <td>
                                 {latestTrip ? (
                                   <span className={`tm-badge ${latestTrip.status === 'Completed' ? '' : 'warn'}`}>
@@ -1094,23 +1167,162 @@ export default function TransportManagement() {
                 )}
               </div>
             </div>
+
+            <div className="tm-split">
+              <div className="tm-card">
+                <div className="tm-toolbar">
+                  <h3 style={{ margin: 0 }}>Live GPS Map (OpenStreetMap + SignalR)</h3>
+                  {vehicles.length > 0 && (
+                    <button
+                      type="button"
+                      className="tm-btn primary"
+                      disabled={saving}
+                      onClick={() => {
+                        const targetVehicle = vehicles.find(v => v.vehicleId === selectedGpsVehicleId) || vehicles[0]
+                        const activeTrip = trips.find(t => t.vehicleId === targetVehicle.vehicleId)
+                        const sendPing = (lat, lng) => runAction(
+                          () => transportApi.sendGpsPing({
+                            vehicleId: targetVehicle.vehicleId,
+                            tripId: activeTrip?.tripId || null,
+                            latitude: lat,
+                            longitude: lng,
+                            speedKmh: 38.5,
+                            locationLabel: `${targetVehicle.vehicleNumber} Live Ping`,
+                          }, selectedCollegeId),
+                          `Live GPS ping recorded for ${targetVehicle.vehicleNumber}.`
+                        )
+                        if (navigator.geolocation) {
+                          navigator.geolocation.getCurrentPosition(
+                            pos => sendPing(pos.coords.latitude, pos.coords.longitude),
+                            () => sendPing(14.6819, 77.6006),
+                            { timeout: 3000 }
+                          )
+                        } else {
+                          sendPing(14.6819, 77.6006)
+                        }
+                      }}
+                    >
+                      <FiMapPin /> Send Live GPS Ping
+                    </button>
+                  )}
+                </div>
+                {liveGps.length === 0 ? (
+                  <EmptyState title="No GPS pings yet" description="Click 'Send Live GPS Ping' or let the driver share live location from Transport Duty." />
+                ) : (() => {
+                  const activeGps = liveGps.find(g => g.vehicleId === selectedGpsVehicleId) || liveGps[0]
+                  const mapUrl = openStreetMapEmbedUrl(activeGps.latitude, activeGps.longitude)
+                  return (
+                    <>
+                      <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                        <select value={activeGps.vehicleId} onChange={e => setSelectedGpsVehicleId(Number(e.target.value))}>
+                          {liveGps.map(g => (
+                            <option key={g.vehicleId} value={g.vehicleId}>{g.vehicleNumber} — {g.locationLabel || 'Live'}</option>
+                          ))}
+                        </select>
+                        <small style={{ color: '#475569' }}>
+                          Lat: {Number(activeGps.latitude).toFixed(5)}, Lng: {Number(activeGps.longitude).toFixed(5)} · {activeGps.speedKmh} km/h
+                        </small>
+                      </div>
+                      {mapUrl && (
+                        <iframe
+                          title="Live Bus GPS Map"
+                          src={mapUrl}
+                          style={{ width: '100%', height: '260px', border: '1px solid #e2e8f0', borderRadius: '0.65rem' }}
+                        />
+                      )}
+                    </>
+                  )
+                })()}
+              </div>
+
+              <div className="tm-card">
+                <div className="tm-toolbar">
+                  <h3 style={{ margin: 0 }}>Real-Time SignalR Transport Alerts</h3>
+                </div>
+                {notifications.length === 0 ? (
+                  <EmptyState title="No alerts yet" description="Trip starts, completions, and student boarding updates broadcast here in real time." />
+                ) : (
+                  <div className="tm-table-wrap">
+                    <table className="tm-table">
+                      <thead>
+                        <tr>
+                          <th>Event</th>
+                          <th>Message</th>
+                          <th>Time</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {notifications.slice(0, 10).map((n, idx) => (
+                          <tr key={n.notificationId || idx}>
+                            <td><span className="tm-badge">{n.title}</span></td>
+                            <td>{n.message}</td>
+                            <td>{n.createdAt ? new Date(n.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '—'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </div>
           </>
         )}
       </div>
 
       {/* Route Modal */}
       {routeModal && (
-        <div className="tm-modal-backdrop" onClick={() => setRouteModal(null)}>
+        <div className="tm-modal-backdrop" onClick={() => { setModalError(''); setRouteModal(null) }}>
           <div className="tm-modal" onClick={e => e.stopPropagation()}>
             <h3 style={{ marginTop: 0 }}>{routeModal.routeId ? 'Edit Route' : 'Add Route'}</h3>
+            {modalError && <div className="tm-banner error" style={{ marginBottom: '0.75rem' }}>{modalError}</div>}
             <form
               onSubmit={async e => {
                 e.preventDefault()
+                const routeNumber = String(routeModal.routeNumber || '').trim().toUpperCase()
+                const routeName = String(routeModal.routeName || '').trim()
+                const startLoc = String(routeModal.startLocation || '').trim()
+                const endLoc = String(routeModal.endLocation || '').trim()
+                const dist = Number(routeModal.distanceKm)
+                const fee = Number(routeModal.defaultMonthlyFee)
+
+                if (!/^[A-Z0-9-]{2,15}$/.test(routeNumber)) {
+                  setModalError('Route Number must be 2–15 characters (letters, numbers, or hyphens, e.g. R-01).')
+                  return
+                }
+                if (routeName.length < 2 || routeName.length > 80) {
+                  setModalError('Route Name must be 2–80 characters.')
+                  return
+                }
+                if (startLoc.length < 2 || endLoc.length < 2) {
+                  setModalError('Start Location and End Location must be at least 2 characters.')
+                  return
+                }
+                if (startLoc.toLowerCase() === endLoc.toLowerCase()) {
+                  setModalError('Start Location and End Location cannot be the same.')
+                  return
+                }
+                if (!Number.isFinite(dist) || dist < 0.5 || dist > 300) {
+                  setModalError('Distance must be between 0.5 and 300 km.')
+                  return
+                }
+                if (!Number.isFinite(fee) || fee < 100 || fee > 50000) {
+                  setModalError('Default Monthly Fee must be between ₹100 and ₹50,000.')
+                  return
+                }
+
+                setModalError('')
                 const payload = {
                   ...routeModal,
-                  distanceKm: Number(routeModal.distanceKm || 0),
+                  routeNumber,
+                  routeName,
+                  startLocation: startLoc,
+                  endLocation: endLoc,
+                  distanceKm: dist,
+                  minRangeKm: Number(routeModal.minRangeKm ?? 5),
+                  nonAcBaseFare: Number(routeModal.nonAcBaseFare ?? 1000),
+                  nonAcRatePerKm: Number(routeModal.nonAcRatePerKm ?? 100),
                   estimatedDurationMinutes: Number(routeModal.estimatedDurationMinutes || 30),
-                  defaultMonthlyFee: Number(routeModal.defaultMonthlyFee || 0),
+                  defaultMonthlyFee: fee,
                 }
                 const ok = await runAction(
                   () => (routeModal.routeId
@@ -1122,15 +1334,122 @@ export default function TransportManagement() {
               }}
             >
               <div className="tm-form-grid">
-                <div className="tm-field"><label>Route Number *</label><input required value={routeModal.routeNumber} onChange={e => setRouteModal({ ...routeModal, routeNumber: e.target.value })} /></div>
-                <div className="tm-field"><label>Route Name *</label><input required value={routeModal.routeName} onChange={e => setRouteModal({ ...routeModal, routeName: e.target.value })} /></div>
-                <div className="tm-field"><label>Start Location *</label><input required value={routeModal.startLocation} onChange={e => setRouteModal({ ...routeModal, startLocation: e.target.value })} /></div>
-                <div className="tm-field"><label>End Location *</label><input required value={routeModal.endLocation} onChange={e => setRouteModal({ ...routeModal, endLocation: e.target.value })} /></div>
-                <div className="tm-field"><label>Distance (km)</label><input type="number" step="0.1" value={routeModal.distanceKm} onChange={e => setRouteModal({ ...routeModal, distanceKm: e.target.value })} /></div>
-                <div className="tm-field"><label>Default Monthly Fee (₹)</label><input type="number" step="1" value={routeModal.defaultMonthlyFee} onChange={e => setRouteModal({ ...routeModal, defaultMonthlyFee: e.target.value })} /></div>
+                <div className="tm-field">
+                  <label>Route Number *</label>
+                  <input
+                    required
+                    maxLength={15}
+                    placeholder="e.g. R-01"
+                    value={routeModal.routeNumber}
+                    onChange={e => { setModalError(''); setRouteModal({ ...routeModal, routeNumber: e.target.value.toUpperCase() }) }}
+                  />
+                </div>
+                <div className="tm-field">
+                  <label>Route Name *</label>
+                  <input
+                    required
+                    maxLength={80}
+                    placeholder="e.g. Anantapur Express"
+                    value={routeModal.routeName}
+                    onChange={e => { setModalError(''); setRouteModal({ ...routeModal, routeName: e.target.value }) }}
+                  />
+                </div>
+                <div className="tm-field">
+                  <label>Start Location *</label>
+                  <input
+                    required
+                    maxLength={80}
+                    value={routeModal.startLocation}
+                    onChange={e => { setModalError(''); setRouteModal({ ...routeModal, startLocation: e.target.value }) }}
+                  />
+                </div>
+                <div className="tm-field">
+                  <label>End Location *</label>
+                  <input
+                    required
+                    maxLength={80}
+                    value={routeModal.endLocation}
+                    onChange={e => { setModalError(''); setRouteModal({ ...routeModal, endLocation: e.target.value }) }}
+                  />
+                </div>
+                <div className="tm-field">
+                  <label>Distance (km) *</label>
+                  <input
+                    type="number"
+                    min="0.5"
+                    max="300"
+                    step="0.1"
+                    required
+                    value={routeModal.distanceKm}
+                    onChange={e => {
+                      const nextDist = e.target.value
+                      const autoFee = computeDistanceFare(nextDist, routeModal.minRangeKm ?? 5, routeModal.nonAcBaseFare ?? 1000, routeModal.nonAcRatePerKm ?? 100)
+                      setModalError('')
+                      setRouteModal({ ...routeModal, distanceKm: nextDist, defaultMonthlyFee: autoFee })
+                    }}
+                  />
+                </div>
+                <div className="tm-field">
+                  <label>Base Range (km) / Base Fare (₹)</label>
+                  <div style={{ display: 'flex', gap: '0.4rem' }}>
+                    <input
+                      type="number"
+                      min="0"
+                      max="100"
+                      value={routeModal.minRangeKm ?? 5}
+                      title="Base km covered by Base Fare"
+                      onChange={e => {
+                        const minR = e.target.value
+                        const autoFee = computeDistanceFare(routeModal.distanceKm, minR, routeModal.nonAcBaseFare ?? 1000, routeModal.nonAcRatePerKm ?? 100)
+                        setRouteModal({ ...routeModal, minRangeKm: minR, defaultMonthlyFee: autoFee })
+                      }}
+                    />
+                    <input
+                      type="number"
+                      min="0"
+                      max="20000"
+                      value={routeModal.nonAcBaseFare ?? 1000}
+                      title="Base Monthly Fare (₹)"
+                      onChange={e => {
+                        const base = e.target.value
+                        const autoFee = computeDistanceFare(routeModal.distanceKm, routeModal.minRangeKm ?? 5, base, routeModal.nonAcRatePerKm ?? 100)
+                        setRouteModal({ ...routeModal, nonAcBaseFare: base, defaultMonthlyFee: autoFee })
+                      }}
+                    />
+                  </div>
+                </div>
+                <div className="tm-field">
+                  <label>Extra Rate / km (₹)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="2000"
+                    value={routeModal.nonAcRatePerKm ?? 100}
+                    onChange={e => {
+                      const rate = e.target.value
+                      const autoFee = computeDistanceFare(routeModal.distanceKm, routeModal.minRangeKm ?? 5, routeModal.nonAcBaseFare ?? 1000, rate)
+                      setRouteModal({ ...routeModal, nonAcRatePerKm: rate, defaultMonthlyFee: autoFee })
+                    }}
+                  />
+                </div>
+                <div className="tm-field">
+                  <label>Default Monthly Fee (₹) *</label>
+                  <input
+                    type="number"
+                    min="100"
+                    max="50000"
+                    step="1"
+                    required
+                    value={routeModal.defaultMonthlyFee}
+                    onChange={e => { setModalError(''); setRouteModal({ ...routeModal, defaultMonthlyFee: e.target.value }) }}
+                  />
+                  <small style={{ color: '#64748b' }}>
+                    Auto-calculated: ₹{routeModal.nonAcBaseFare ?? 1000} (first {routeModal.minRangeKm ?? 5} km) + ₹{routeModal.nonAcRatePerKm ?? 100}/km extra
+                  </small>
+                </div>
               </div>
               <div className="tm-modal-footer">
-                <button type="button" className="tm-btn" onClick={() => setRouteModal(null)}>Cancel</button>
+                <button type="button" className="tm-btn" onClick={() => { setModalError(''); setRouteModal(null) }}>Cancel</button>
                 <button type="submit" className="tm-btn primary" disabled={saving}>{saving ? 'Saving...' : 'Save Route'}</button>
               </div>
             </form>
@@ -1140,14 +1459,26 @@ export default function TransportManagement() {
 
       {/* Pickup Point Modal */}
       {stopModal && (
-        <div className="tm-modal-backdrop" onClick={() => setStopModal(null)}>
+        <div className="tm-modal-backdrop" onClick={() => { setModalError(''); setStopModal(null) }}>
           <div className="tm-modal" onClick={e => e.stopPropagation()}>
             <h3 style={{ marginTop: 0 }}>{stopModal.pickupPointId ? 'Edit Pickup Stop' : 'Add Pickup Stop'}</h3>
+            {modalError && <div className="tm-banner error" style={{ marginBottom: '0.75rem' }}>{modalError}</div>}
             <form
               onSubmit={async e => {
                 e.preventDefault()
+                const stopName = String(stopModal.stopName || '').trim()
+                if (stopName.length < 2 || stopName.length > 80) {
+                  setModalError('Stop Name must be 2–80 characters.')
+                  return
+                }
+                if (stopModal.monthlyFee !== '' && stopModal.monthlyFee != null && (Number(stopModal.monthlyFee) < 100 || Number(stopModal.monthlyFee) > 50000)) {
+                  setModalError('Stop Monthly Fee must be between ₹100 and ₹50,000 (or leave blank for route default).')
+                  return
+                }
+                setModalError('')
                 const payload = {
                   ...stopModal,
+                  stopName,
                   routeId: Number(stopModal.routeId),
                   stopOrder: Number(stopModal.stopOrder || 1),
                   distanceFromCollege: stopModal.distanceFromCollege === '' ? null : Number(stopModal.distanceFromCollege),
@@ -1163,15 +1494,31 @@ export default function TransportManagement() {
               }}
             >
               <div className="tm-form-grid">
-                <div className="tm-field"><label>Stop Name *</label><input required value={stopModal.stopName} onChange={e => setStopModal({ ...stopModal, stopName: e.target.value })} /></div>
-                <div className="tm-field"><label>Stop Order *</label><input type="number" min="1" required value={stopModal.stopOrder} onChange={e => setStopModal({ ...stopModal, stopOrder: e.target.value })} /></div>
-                <div className="tm-field"><label>Pickup Time</label><input value={stopModal.pickupTime || ''} onChange={e => setStopModal({ ...stopModal, pickupTime: e.target.value })} placeholder="07:30 AM" /></div>
-                <div className="tm-field"><label>Drop Time</label><input value={stopModal.dropTime || ''} onChange={e => setStopModal({ ...stopModal, dropTime: e.target.value })} placeholder="05:00 PM" /></div>
-                <div className="tm-field"><label>Monthly Fee Override (₹)</label><input type="number" value={stopModal.monthlyFee ?? ''} onChange={e => setStopModal({ ...stopModal, monthlyFee: e.target.value })} placeholder="Leave blank for route default" /></div>
-                <div className="tm-field"><label>Address / Landmark</label><input value={stopModal.stopAddress || ''} onChange={e => setStopModal({ ...stopModal, stopAddress: e.target.value })} /></div>
+                <div className="tm-field"><label>Stop Name *</label><input required maxLength={80} value={stopModal.stopName} onChange={e => { setModalError(''); setStopModal({ ...stopModal, stopName: e.target.value }) }} /></div>
+                <div className="tm-field"><label>Stop Order *</label><input type="number" min="1" max="100" required value={stopModal.stopOrder} onChange={e => setStopModal({ ...stopModal, stopOrder: e.target.value })} /></div>
+                <div className="tm-field"><label>Pickup Time</label><input maxLength={15} value={stopModal.pickupTime || ''} onChange={e => setStopModal({ ...stopModal, pickupTime: e.target.value })} placeholder="07:30" /></div>
+                <div className="tm-field"><label>Drop Time</label><input maxLength={15} value={stopModal.dropTime || ''} onChange={e => setStopModal({ ...stopModal, dropTime: e.target.value })} placeholder="17:15" /></div>
+                <div className="tm-field">
+                  <label>Distance from College (km)</label>
+                  <input
+                    type="number"
+                    min="0.5"
+                    max="300"
+                    step="0.1"
+                    value={stopModal.distanceFromCollege ?? ''}
+                    onChange={e => {
+                      const d = e.target.value
+                      const parentRoute = routes.find(r => r.routeId === Number(stopModal.routeId))
+                      const autoFee = d === '' ? '' : computeDistanceFare(d, parentRoute?.minRangeKm ?? 5, parentRoute?.nonAcBaseFare ?? 1000, parentRoute?.nonAcRatePerKm ?? 100)
+                      setStopModal({ ...stopModal, distanceFromCollege: d, monthlyFee: autoFee })
+                    }}
+                  />
+                </div>
+                <div className="tm-field"><label>Monthly Fee Override (₹)</label><input type="number" min="100" max="50000" value={stopModal.monthlyFee ?? ''} onChange={e => { setModalError(''); setStopModal({ ...stopModal, monthlyFee: e.target.value }) }} placeholder="Auto from distance or route default" /></div>
+                <div className="tm-field"><label>Address / Landmark</label><input maxLength={150} value={stopModal.stopAddress || ''} onChange={e => setStopModal({ ...stopModal, stopAddress: e.target.value })} /></div>
               </div>
               <div className="tm-modal-footer">
-                <button type="button" className="tm-btn" onClick={() => setStopModal(null)}>Cancel</button>
+                <button type="button" className="tm-btn" onClick={() => { setModalError(''); setStopModal(null) }}>Cancel</button>
                 <button type="submit" className="tm-btn primary" disabled={saving}>{saving ? 'Saving...' : 'Save Stop'}</button>
               </div>
             </form>
@@ -1181,15 +1528,28 @@ export default function TransportManagement() {
 
       {/* Vehicle Modal */}
       {vehicleModal && (
-        <div className="tm-modal-backdrop" onClick={() => setVehicleModal(null)}>
+        <div className="tm-modal-backdrop" onClick={() => { setModalError(''); setVehicleModal(null) }}>
           <div className="tm-modal" onClick={e => e.stopPropagation()}>
             <h3 style={{ marginTop: 0 }}>{vehicleModal.vehicleId ? 'Edit Vehicle' : 'Add Vehicle'}</h3>
+            {modalError && <div className="tm-banner error" style={{ marginBottom: '0.75rem' }}>{modalError}</div>}
             <form
               onSubmit={async e => {
                 e.preventDefault()
+                const vehicleNumber = String(vehicleModal.vehicleNumber || '').trim().toUpperCase()
+                const cap = Number(vehicleModal.capacity)
+                if (!/^[A-Z0-9-]{4,15}$/.test(vehicleNumber)) {
+                  setModalError('Vehicle Number must be 4–15 alphanumeric characters (e.g. AP02TB1001).')
+                  return
+                }
+                if (!Number.isFinite(cap) || cap < 4 || cap > 100) {
+                  setModalError('Seating Capacity must be between 4 and 100.')
+                  return
+                }
+                setModalError('')
                 const payload = {
                   ...vehicleModal,
-                  capacity: Number(vehicleModal.capacity || 40),
+                  vehicleNumber,
+                  capacity: cap,
                   maximumCapacity: vehicleModal.maximumCapacity ? Number(vehicleModal.maximumCapacity) : null,
                   yearOfManufacture: vehicleModal.yearOfManufacture ? Number(vehicleModal.yearOfManufacture) : null,
                   insuranceExpiry: vehicleModal.insuranceExpiry || null,
@@ -1207,8 +1567,8 @@ export default function TransportManagement() {
               }}
             >
               <div className="tm-form-grid">
-                <div className="tm-field"><label>Vehicle Number *</label><input required value={vehicleModal.vehicleNumber} onChange={e => setVehicleModal({ ...vehicleModal, vehicleNumber: e.target.value })} placeholder="AP02TB1234" /></div>
-                <div className="tm-field"><label>Vehicle Name</label><input value={vehicleModal.vehicleName || ''} onChange={e => setVehicleModal({ ...vehicleModal, vehicleName: e.target.value })} placeholder="Ashok Leyland Bus 01" /></div>
+                <div className="tm-field"><label>Vehicle Number *</label><input required maxLength={15} value={vehicleModal.vehicleNumber} onChange={e => { setModalError(''); setVehicleModal({ ...vehicleModal, vehicleNumber: e.target.value.toUpperCase() }) }} placeholder="AP02TB1234" /></div>
+                <div className="tm-field"><label>Vehicle Name</label><input maxLength={80} value={vehicleModal.vehicleName || ''} onChange={e => setVehicleModal({ ...vehicleModal, vehicleName: e.target.value })} placeholder="Ashok Leyland Bus 01" /></div>
                 <div className="tm-field">
                   <label>Type</label>
                   <select value={vehicleModal.vehicleType} onChange={e => setVehicleModal({ ...vehicleModal, vehicleType: e.target.value })}>
@@ -1218,14 +1578,14 @@ export default function TransportManagement() {
                     <option value="Cab">Cab</option>
                   </select>
                 </div>
-                <div className="tm-field"><label>Seating Capacity *</label><input type="number" min="1" required value={vehicleModal.capacity} onChange={e => setVehicleModal({ ...vehicleModal, capacity: e.target.value })} /></div>
-                <div className="tm-field"><label>GPS Device ID</label><input value={vehicleModal.gpsDeviceId || ''} onChange={e => setVehicleModal({ ...vehicleModal, gpsDeviceId: e.target.value })} /></div>
+                <div className="tm-field"><label>Seating Capacity *</label><input type="number" min="4" max="100" required value={vehicleModal.capacity} onChange={e => { setModalError(''); setVehicleModal({ ...vehicleModal, capacity: e.target.value }) }} /></div>
+                <div className="tm-field"><label>GPS Device ID</label><input maxLength={40} value={vehicleModal.gpsDeviceId || ''} onChange={e => setVehicleModal({ ...vehicleModal, gpsDeviceId: e.target.value })} /></div>
                 <div className="tm-field"><label>Insurance Expiry</label><input type="date" value={vehicleModal.insuranceExpiry || ''} onChange={e => setVehicleModal({ ...vehicleModal, insuranceExpiry: e.target.value })} /></div>
                 <div className="tm-field"><label>Fitness Expiry</label><input type="date" value={vehicleModal.fitnessExpiry || ''} onChange={e => setVehicleModal({ ...vehicleModal, fitnessExpiry: e.target.value })} /></div>
                 <div className="tm-field"><label>AC Coach?</label><select value={vehicleModal.isAc ? 'yes' : 'no'} onChange={e => setVehicleModal({ ...vehicleModal, isAc: e.target.value === 'yes' })}><option value="no">Non-AC</option><option value="yes">AC</option></select></div>
               </div>
               <div className="tm-modal-footer">
-                <button type="button" className="tm-btn" onClick={() => setVehicleModal(null)}>Cancel</button>
+                <button type="button" className="tm-btn" onClick={() => { setModalError(''); setVehicleModal(null) }}>Cancel</button>
                 <button type="submit" className="tm-btn primary" disabled={saving}>{saving ? 'Saving...' : 'Save Vehicle'}</button>
               </div>
             </form>
