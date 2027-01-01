@@ -25,5 +25,5 @@ internal static class AdmissionEmailChecks
                 WHERE IsDeleted = 0 AND (@admissionId IS NULL OR AdmissionId <> @admissionId)
                   AND LOWER(TRIM(COALESCE(NULLIF(TRIM(StudentEmail), ''), Email))) = LOWER(TRIM(@email))
             )
-            """, new { email }, transaction);
+            """, new { email, admissionId }, transaction);
 }

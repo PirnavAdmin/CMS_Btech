@@ -4,7 +4,7 @@ import { FiActivity, FiBookOpen, FiCalendar, FiClipboard, FiPackage, FiUserCheck
 import { isLabAssistantIdentity } from '../../auth/labAssistantRole.js'
 import { resolveLocalStaffEmployee } from './staffLocalAttendanceService.js'
 import { STAFF_NAVIGATION, LAB_ASSISTANT_NAVIGATION } from './StaffPortalLayout.jsx'
-import { Award, BellRing, BookOpenCheck, BookMarked, BriefcaseBusiness, Building2, CalendarCheck, CalendarDays, ChartNoAxesCombined, ClipboardCheck, ClipboardList, FileBarChart2, FileOutput, GraduationCap, LibraryBig, LayoutDashboard, MessageSquareText, NotebookTabs, Package, Presentation, Send, ShieldCheck, UsersRound, WalletCards } from 'lucide-react'
+import { Award, BedDouble, BellRing, BookOpenCheck, BookMarked, BriefcaseBusiness, Building2, CalendarCheck, CalendarDays, ChartNoAxesCombined, ClipboardCheck, ClipboardList, DoorOpen, FileBarChart2, FileOutput, GraduationCap, IndianRupee, LibraryBig, LayoutDashboard, MessageSquareText, NotebookTabs, Package, Presentation, Send, ShieldCheck, UsersRound, UtensilsCrossed, WalletCards, Wrench } from 'lucide-react'
 
 const designationGroups = [
   { match: /librarian/i, keys: ['library-management', 'book-inventory', 'book-issue-return', 'maintenance-requests'] },
@@ -89,6 +89,29 @@ export const PLACEMENT_COORDINATOR_NAVIGATION = [
 ]
 export const isPlacementCoordinator = isPlacementStaff
 
+export const isHostelHead = identity => /hostel\s*(?:management\s*)?(?:head|chief|warden|superintendent|manager|incharge|officer|admin|coordinator)|chief\s*warden|\bwarden\b/i.test(
+  `${identity?.designation || ''} ${identity?.assignedRole || ''} ${identity?.roleDisplayName || getUserRoleDisplayName() || ''}`,
+)
+
+export const HOSTEL_HEAD_NAVIGATION = [
+  { ...STAFF_NAVIGATION[0], label: 'Dashboard', icon: LayoutDashboard, tone: 'blue', section: 'OVERVIEW', desc: 'Hostel occupancy, fee recovery, outpasses, complaints and daily operations.' },
+  { key: 'hostel-blocks', label: 'Hostel Blocks', path: '/staff-portal/hostel-blocks', icon: Building2, tone: 'blue', section: 'HOSTELS & ROOMS', desc: 'Manage boys and girls hostel buildings, wardens, tariffs and facilities.' },
+  { key: 'hostel-rooms', label: 'Rooms & Bed Matrix', path: '/staff-portal/hostel-rooms', icon: BedDouble, tone: 'teal', section: 'HOSTELS & ROOMS', desc: 'Visual bed-level availability across every hostel block and floor.' },
+  { key: 'hostel-residents', label: 'Residents Directory', path: '/staff-portal/hostel-residents', icon: UsersRound, tone: 'purple', section: 'RESIDENTS', desc: 'Resident profiles, guardians, mess plans, fees and check-out.' },
+  { key: 'hostel-allocations', label: 'Room Allocations', path: '/staff-portal/hostel-allocations', icon: ClipboardCheck, tone: 'blue', section: 'RESIDENTS', desc: 'Approve room applications and assign vacant beds live.' },
+  { key: 'hostel-attendance', label: 'Night Roll Call', path: '/staff-portal/hostel-attendance', icon: CalendarCheck, tone: 'green', section: 'DAILY OPERATIONS', desc: 'Daily hostel attendance register by block and date.' },
+  { key: 'hostel-outpasses', label: 'Outpass & Gate Log', path: '/staff-portal/hostel-outpasses', icon: DoorOpen, tone: 'orange', section: 'DAILY OPERATIONS', desc: 'Approve day-out and home outpasses with live gate exit/return times.' },
+  { key: 'hostel-visitors', label: 'Visitors Log', path: '/staff-portal/hostel-visitors', icon: ShieldCheck, tone: 'teal', section: 'DAILY OPERATIONS', desc: 'Parent and authorized guest check-in/check-out register.' },
+  { key: 'hostel-mess', label: 'Mess Management', path: '/staff-portal/hostel-mess', icon: UtensilsCrossed, tone: 'purple', section: 'MESS & FACILITIES', desc: 'Weekly dining menu planner, meal counts and mess rebate claims.' },
+  { key: 'hostel-complaints', label: 'Maintenance & Issues', path: '/staff-portal/hostel-complaints', icon: Wrench, tone: 'pink', section: 'MESS & FACILITIES', desc: 'Track electrical, plumbing, Wi-Fi and housekeeping complaints.' },
+  { key: 'hostel-fees', label: 'Hostel & Mess Fees', path: '/staff-portal/hostel-fees', icon: IndianRupee, tone: 'green', section: 'FEES & SAFETY', desc: 'Semester hostel fee ledger, dues tracking and payment receipts.' },
+  { key: 'hostel-notices', label: 'Notices & Rules', path: '/staff-portal/hostel-notices', icon: BellRing, tone: 'gold', section: 'FEES & SAFETY', desc: 'Hostel circulars, curfew timings and emergency helplines.' },
+  { key: 'hostel-reports', label: 'Reports & Analytics', path: '/staff-portal/hostel-reports', icon: FileBarChart2, tone: 'blue', section: 'REPORTS', desc: 'Block occupancy, fee collection, SLA summaries and CSV exports.' },
+  { ...STAFF_NAVIGATION[1], icon: ClipboardList, tone: 'purple', label: 'My Profile', section: 'MY ACCOUNT' },
+  { ...STAFF_NAVIGATION[2], icon: CalendarCheck, tone: 'green', label: 'My Attendance', section: 'MY ACCOUNT' },
+  { ...STAFF_NAVIGATION[3], icon: CalendarDays, tone: 'orange', label: 'Leave Management', section: 'MY ACCOUNT' },
+]
+
 export function getStaffEmployeeIdentity() {
   const storage = getAuthStorage()
   const read = key => storage?.getItem(key)?.trim() || ''
@@ -145,6 +168,7 @@ export function getStaffPortalNavigation(identity = getStaffEmployeeIdentity(), 
       : item)
   }
   if (isHodStaff(identity)) return HOD_NAVIGATION
+  if (isHostelHead(identity)) return HOSTEL_HEAD_NAVIGATION
   if (isPlacementStaff(identity)) return PLACEMENT_COORDINATOR_NAVIGATION
   // Identity determines navigation presentation for the role; route boundaries
   // continue to enforce the backend effective-access response.
