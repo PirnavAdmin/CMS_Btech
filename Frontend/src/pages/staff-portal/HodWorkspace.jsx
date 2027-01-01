@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertCircle, ArrowLeft, ArrowRight, BellRing, BookMarked, BookOpenCheck, CalendarCheck, CalendarDays, ChartNoAxesCombined, Check, ClipboardCheck, ClipboardList, FileOutput, GraduationCap, LayoutDashboard, LibraryBig, MessageSquareText, NotebookTabs, Package, Presentation, Send, ShieldCheck, Users, WalletCards } from 'lucide-react'
+import { AlertCircle, ArrowLeft, ArrowRight, BellRing, BookMarked, BookOpenCheck, CalendarCheck, CalendarDays, ChartNoAxesCombined, Check, ClipboardCheck, ClipboardList, Download, FileOutput, GraduationCap, LayoutDashboard, LibraryBig, MessageSquareText, NotebookTabs, Package, Presentation, Send, ShieldCheck, Users, WalletCards } from 'lucide-react'
 import { announcementsApi, branchApi, facultyLeaveApi, hodApi, resultsApi } from '../../api/apiEndpoints.js'
 import EmployeeInventoryPortal from '../../components/inventory/EmployeeInventoryPortal.jsx'
 import HodElectives from './HodElectives.jsx'
@@ -17,11 +17,8 @@ const dateText = value => new Date(`${value}T12:00:00`).toLocaleDateString(undef
 const FACULTY_OPTIONS = [
   { screen: 'hod-faculty', title: 'Faculty Coordination', detail: 'Review faculty updates and request information.', icon: Users, iconModule: 'faculty_directory' },
   { screen: 'hod-workload', title: 'Faculty Workload', detail: 'Review teaching allocations and faculty workload balance.', icon: ChartNoAxesCombined, iconModule: 'faculty_directory' },
-  { screen: 'hod-approvals', title: 'Approvals & Reviews', detail: 'Review faculty submissions and department approval items.', icon: ShieldCheck, iconModule: 'marks' },
   { screen: 'hod-faculty-timetable', title: 'Faculty Timetable', detail: 'Assign published timetable slots to department faculty.', icon: CalendarDays, iconModule: 'timetable' },
-  { screen: 'hod-assigned-timetable', title: 'Assigned Timetable', detail: 'Choose a faculty member and view their assigned weekly timetable.', icon: CalendarDays, iconModule: 'timetable' },
   { screen: 'hod-faculty-leaves', title: 'Faculty Leave Requests', detail: 'Review leave requests and manage individual faculty entitlements.', icon: CalendarCheck, iconModule: 'faculty_attendance' },
-  { screen: 'hod-communications', title: 'My Announcements', detail: 'Publish announcements to faculty, students or both.', icon: BellRing, iconModule: 'announcements' },
 ]
 const ELECTIVE_OPTIONS = [
   { screen: 'hod-elective-proposal', title: 'Elective Groups & Subjects', detail: 'Create elective groups, add subjects and prepare the proposal.', icon: NotebookTabs, iconModule: 'electives' },
@@ -36,11 +33,11 @@ const ELECTIVE_OPTIONS = [
 export default function HodWorkspace({ screen = 'dashboard', identity = {} }) {
   const [moduleOption, setModuleOption] = useState('')
   const [loadFailed, setLoadFailed] = useState(false)
-  useEffect(() => { setModuleOption(''); setLoadFailed(false) }, [screen])
+  useEffect(() => { setModuleOption(''); setLoadFailed(false); window.scrollTo(0, 0) }, [screen])
   const department = identity.department || 'Department'
   const contentScreen = moduleOption || screen
   const electiveDepartment = identity.departmentId || localStorage.getItem('btech-user-department-id')
-  const apiScreens = ['dashboard', 'hod-faculty', 'hod-workload', 'hod-students', 'hod-dept-attendance', 'hod-exam-coordination', 'hod-academics', 'hod-approvals', 'hod-admin', 'hod-inventory', 'hod-attendance', 'hod-exams', 'hod-timetable', 'hod-faculty-timetable', 'hod-assigned-timetable', 'hod-faculty-leaves', 'hod-subjects', 'hod-assignments', 'hod-materials', 'hod-syllabus', 'hod-marks', 'hod-library', 'hod-payslips', 'hod-electives', 'hod-communications', ...ELECTIVE_OPTIONS.map(option => option.screen)]
+  const apiScreens = ['dashboard', 'hod-faculty', 'hod-workload', 'hod-students', 'hod-dept-attendance', 'hod-exam-coordination', 'hod-academics', 'hod-approvals', 'hod-admin', 'hod-inventory', 'hod-attendance', 'hod-exams', 'hod-timetable', 'hod-faculty-timetable', 'hod-assigned-timetable', 'hod-faculty-leaves', 'hod-subjects', 'hod-assignments', 'hod-materials', 'hod-syllabus', 'hod-marks', 'hod-library', 'hod-payslips', 'hod-electives', 'hod-announcements', ...ELECTIVE_OPTIONS.map(option => option.screen)]
   const isApiScreen = apiScreens.includes(contentScreen)
   const isModuleHub = screen === 'hod-faculty-hub' || screen === 'hod-electives'
   const hubOptions = screen === 'hod-faculty-hub' ? FACULTY_OPTIONS : ELECTIVE_OPTIONS
@@ -75,7 +72,7 @@ export default function HodWorkspace({ screen = 'dashboard', identity = {} }) {
         ? <HodElectives key={electiveDepartment} departmentId={electiveDepartment} departmentName={identity.department} screen={ELECTIVE_OPTIONS.some(option => option.screen === contentScreen) ? contentScreen : ELECTIVE_OPTIONS[0].screen} onOpen={setModuleOption} />
       : ELECTIVE_OPTIONS.some(option => option.screen === contentScreen)
         ? <ProposalWorkspace key={`${getUserCollegeId()}-${contentScreen}`} screen={contentScreen} academicYearId={hodScope(identity).academicYearId} />
-      : contentScreen === 'hod-communications'
+      : contentScreen === 'hod-announcements' || contentScreen === 'hod-communications'
         ? <FacultyCommunications identity={identity} />
       : isApiScreen && contentScreen !== 'hod-electives'
         ? <HodLiveModule screen={contentScreen} identity={identity} department={department} onErrorChange={setLoadFailed} onOpen={setModuleOption} />
@@ -93,6 +90,17 @@ const earnedCreditTotal = results => {
   }
   return [...passed.values()].reduce((total, credits) => total + credits, 0)
 }
+async function attachStudentCredits(students) {
+  const enriched = await Promise.allSettled(students.map(async row => {
+    const existing = row.credits ?? row.earnedCredits
+    if (existing !== undefined && existing !== null && existing !== '' && Number.isFinite(Number(existing))) {
+      return { ...row, credits: Number(existing) }
+    }
+    const results = hodRows(await resultsApi.getStudentResults(row.studentId))
+    return { ...row, credits: earnedCreditTotal(results) }
+  }))
+  return students.map((row, index) => enriched[index].status === 'fulfilled' ? enriched[index].value : { ...row, credits: null })
+}
 async function allHodStudents(query) {
   const rows = []
   for (let pageNumber = 1; ; pageNumber += 1) {
@@ -104,7 +112,7 @@ async function allHodStudents(query) {
 const hodField = (row, ...keys) => keys.map(key => row?.[key]).find(value => value !== undefined && value !== null && value !== '') ?? '—'
 const hodDate = value => { const date = new Date(value); return value && !Number.isNaN(date.getTime()) ? date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '—' }
 function downloadStudentCsv(students, department) {
-  const columns = [['Student code', 'studentCode'], ['Student name', 'studentName'], ['Sub-branch', 'branchName'], ['Academic year', 'academicYearName'], ['Email', 'email'], ['Mobile', 'mobile'], ['Active backlogs', 'backlogCount'], ['Open follow-ups', 'openFollowUps']]
+  const columns = [['Student code', 'studentCode'], ['Student name', 'studentName'], ['Sub-branch', 'branchName'], ['Academic year', 'academicYearName'], ['Email', 'email'], ['Mobile', 'mobile'], ['Active backlogs', 'backlogCount'], ['Credits', 'credits']]
   const escape = value => `"${String(value ?? '').replaceAll('"', '""')}"`
   const csv = [columns.map(([label]) => escape(label)).join(','), ...students.map(student => columns.map(([, key]) => escape(student[key])).join(','))].join('\r\n')
   const url = URL.createObjectURL(new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' }))
@@ -134,12 +142,6 @@ function HodLiveModule({ screen, identity, department, onErrorChange, onOpen }) 
   const [assignedFacultyId, setAssignedFacultyId] = useState('')
   const [showRoomForm, setShowRoomForm] = useState(false)
   const [roomForm, setRoomForm] = useState({ roomNumber: '', roomName: '', buildingBlock: '', floor: 'Ground Floor', roomType: 'Classroom', capacity: '60' })
-  const [monitorBranch, setMonitorBranch] = useState('all')
-  const [monitorYear, setMonitorYear] = useState('all')
-  const [monitorQuery, setMonitorQuery] = useState('')
-  const [monitorStudentId, setMonitorStudentId] = useState('')
-  const [monitorAcademic, setMonitorAcademic] = useState(null)
-  const [monitorImport, setMonitorImport] = useState(null)
   const load = useCallback(async () => {
     setState(current => ({ ...current, loading: true, error: '' }))
     onErrorChange?.(false)
@@ -149,8 +151,8 @@ function HodLiveModule({ screen, identity, department, onErrorChange, onOpen }) 
         { facultyId: 302, facultyName: 'Prof. Kiran Das', facultyCode: 'FAC-0302', designation: 'Assistant Professor', officialEmail: 'kiran.das@example.edu', specialization: 'Computer Networks', status: 1 },
       ]
       const students = [
-        { studentId: 501, studentName: 'Poorna Sai', studentCode: '26REC0503', courseName: 'B.Tech', branchName: 'Computer Science', branchId: 1, status: 'Active' },
-        { studentId: 502, studentName: 'Bhavana Reddy', studentCode: '26REC0517', courseName: 'B.Tech', branchName: 'Electronics', branchId: 2, status: 'Active' },
+        { studentId: 501, studentName: 'Poorna Sai', studentCode: '26REC0503', courseName: 'B.Tech', branchName: 'Computer Science', branchId: 1, academicYearId: 1, academicYearName: '2026-27', email: 'poorna.sai@example.edu', mobile: '9876543210', backlogCount: 0, credits: 20, status: 'Active' },
+        { studentId: 502, studentName: 'Bhavana Reddy', studentCode: '26REC0517', courseName: 'B.Tech', branchName: 'Electronics', branchId: 2, academicYearId: 1, academicYearName: '2026-27', email: 'bhavana.reddy@example.edu', mobile: '9876543211', backlogCount: 1, credits: 18, status: 'Active' },
       ]
       const rows = screen === 'hod-dept-attendance' || screen === 'hod-attendance'
         ? students.map((student, index) => ({ ...student, attendanceDate: new Date().toISOString().slice(0, 10), status: index ? 'Present' : 'Late', checkIn: index ? '08:42' : '09:06' }))
@@ -201,8 +203,9 @@ function HodLiveModule({ screen, identity, department, onErrorChange, onOpen }) 
         data = { reports: hodRows(reports), students: hodRows(students), branches: hodRows(branches).filter(row => Number(row.departmentId) === resolvedDepartmentId) }
       }
       else if (screen === 'hod-students') {
-        const [students, branches, followUps] = await Promise.all([allHodStudents(query), branchApi.getAll(), hodApi.followUps(query)])
-        data = { students: hodRows(students), branches: hodRows(branches).filter(row => Number(row.departmentId) === resolvedDepartmentId), followUps: hodRows(followUps) }
+        const [rawStudents, branches, followUps] = await Promise.all([allHodStudents(query), branchApi.getAll(), hodApi.followUps(query)])
+        const students = await attachStudentCredits(hodRows(rawStudents))
+        data = { students, branches: hodRows(branches).filter(row => Number(row.departmentId) === resolvedDepartmentId), followUps: hodRows(followUps) }
       }
       else if (screen === 'hod-dept-attendance' || screen === 'hod-attendance') data = { rows: hodRows(await hodApi.attendance(query)) }
       else if (screen === 'hod-exam-coordination' || screen === 'hod-exams') data = { rows: hodRows(await hodApi.examCoordination(query)) }
@@ -237,31 +240,6 @@ function HodLiveModule({ screen, identity, department, onErrorChange, onOpen }) 
   useEffect(() => { void load() }, [load])
   const mutate = async (event, action) => { event.preventDefault(); if (isPortalPreview()) { setNotice('Preview only. This action does not update college records.'); return } setBusy(true); setNotice(''); try { await action(); setNotice('Saved successfully.'); await load() } catch (error) { setNotice(error?.backendMessage || error?.message || 'Could not save this change.') } finally { setBusy(false) } }
   const data = state.data || {}
-  const monitorStudents = (data.students || []).filter(row => (monitorBranch === 'all' || String(row.branchId) === monitorBranch)
-    && (monitorYear === 'all' || String(row.academicYearId) === monitorYear)
-    && (!monitorQuery.trim() || `${row.studentName || ''} ${row.studentCode || ''}`.toLowerCase().includes(monitorQuery.trim().toLowerCase()))
-    && (!monitorImport || monitorImport.has(String(row.studentCode || '').trim().toLowerCase())))
-  const selectedMonitorStudent = (data.students || []).find(row => String(row.studentId) === String(monitorStudentId))
-  const openStudentMonitor = async student => {
-    setMonitorStudentId(String(student.studentId)); setMonitorAcademic({ loading: true, results: [], backlogs: [], error: '' })
-    try {
-      const [results, backlogs] = await Promise.all([resultsApi.getStudentResults(student.studentId), resultsApi.getBacklogs(student.studentId)])
-      setMonitorAcademic({ loading: false, results: hodRows(results), backlogs: hodRows(backlogs).filter(row => ['PENDING', 'REGISTERED', 'REAPPEARED'].includes(String(row.backlogStatus || '').toUpperCase())), error: '' })
-    } catch (error) { setMonitorAcademic({ loading: false, results: [], backlogs: [], error: error?.backendMessage || error?.message || 'Could not load academic details.' }) }
-  }
-  const importMonitorCsv = async file => {
-    if (!file) return
-    try {
-      const text = await file.text()
-      const rows = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter(Boolean)
-      const headers = (rows.shift() || '').split(',').map(value => value.trim().replace(/^"|"$/g, '').toLowerCase())
-      const codeIndex = headers.findIndex(value => ['student code', 'studentcode', 'student id', 'studentid', 'roll number'].includes(value))
-      if (codeIndex < 0) throw new Error('CSV needs a Student code column.')
-      const codes = rows.map(row => { const cells = row.match(/("(?:[^"]|"")*"|[^,]*)(,|$)/g) || []; return (cells[codeIndex] || '').replace(/,$/, '').trim().replace(/^"|"$/g, '').replaceAll('""', '"').toLowerCase() }).filter(Boolean)
-      if (!codes.length) throw new Error('No student codes were found in this CSV.')
-      setMonitorImport(new Set(codes)); setNotice(`${codes.length} imported student codes loaded for review.`)
-    } catch (error) { setNotice(error.message || 'Could not read this CSV file.') }
-  }
   const assignedTimetableRows = (data.rows || []).filter(row => String(row.facultyId) === String(assignedFacultyId))
   const assignedFaculty = (data.faculty || []).find(row => String(row.facultyId) === String(assignedFacultyId))
   const reportDepartment = data.departmentName || department
@@ -380,7 +358,7 @@ function HodLiveModule({ screen, identity, department, onErrorChange, onOpen }) 
       </section>
       <section className="hod-card"><CardHead title="Report history" detail="Live HOD/Admin report statuses" badge={`${data.reports.length} reports`} />{table(data.reports, [['Report', row => <><b>{hodField(row, 'title')}</b><small>{hodField(row, 'category')} · {hodField(row, 'priority')}</small></>], ['Status', row => <Status value={String(hodField(row, 'status'))} />], ['Submitted', row => hodDate(row.date)], ['Details', row => hodField(row, 'details')]])}</section>
     </div>}
-    {screen === 'hod-students' && <div className="hod-grid hod-grid--wide"><section className="hod-card"><CardHead title="CSE student monitoring" detail="Monitor every mapped CSE sub-branch and academic-year cohort, with contact, backlog and credit details." badge={`${monitorStudents.length} students`} /><div className="hod-form hod-form-row"><label>Sub-branch<select value={monitorBranch} onChange={event => setMonitorBranch(event.target.value)}><option value="all">All CSE sub-branches</option>{(data.branches || []).map(branch => <option key={branch.branchId} value={branch.branchId}>{branch.branchName || branch.name}</option>)}</select></label><label>Academic year<select value={monitorYear} onChange={event => setMonitorYear(event.target.value)}><option value="all">All academic years</option>{[...new Map((data.students || []).map(row => [String(row.academicYearId), row.academicYearName]).filter(([id, name]) => id && name))].map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label><label>Search student<input value={monitorQuery} onChange={event => setMonitorQuery(event.target.value)} placeholder="Name or student code" /></label></div><div className="hod-inline-actions"><button className="hod-primary" type="button" disabled={!monitorStudents.length} onClick={() => downloadStudentCsv(monitorStudents, department)}>Export monitoring list for Admin (CSV)</button><label className="hod-row-action">Import CSV for review<input type="file" accept=".csv,text/csv" onChange={event => void importMonitorCsv(event.target.files?.[0])} /></label>{monitorImport && <button className="hod-row-action" type="button" onClick={() => setMonitorImport(null)}>Clear imported list</button>}</div>{table(monitorStudents, [['Student', row => <button className="hod-row-action" type="button" onClick={() => void openStudentMonitor(row)}><b>{row.studentName}</b><small>{row.studentCode}</small></button>], ['Sub-branch', row => hodField(row, 'branchName')], ['Academic year', row => hodField(row, 'academicYearName')], ['Email / phone', row => <>{hodField(row, 'email')}<small>{hodField(row, 'mobile')}</small></>], ['Active backlogs', row => row.backlogCount ?? '?'], ['Open follow-ups', row => row.openFollowUps ?? 0]])}</section><section className="hod-card"><CardHead title={selectedMonitorStudent ? selectedMonitorStudent.studentName : 'Student academic details'} detail={selectedMonitorStudent ? `${selectedMonitorStudent.studentCode} ? ${selectedMonitorStudent.branchName || 'CSE'}` : 'Select a student from the monitoring list to review results and backlogs.'} />{!selectedMonitorStudent ? <p className="hod-empty">Choose a student to view their academic year, result history, credits and active backlog subjects.</p> : monitorAcademic?.loading ? <p className="hod-empty">Loading academic record...</p> : monitorAcademic?.error ? <p className="hod-help" role="alert">{monitorAcademic.error}</p> : <><dl className="hod-summary-list hod-summary-list--spaced"><div><dt>Year / latest semester</dt><dd>{selectedMonitorStudent.academicYearName || '--'}{monitorAcademic.results[0]?.exam?.semesterName ? ` ? ${monitorAcademic.results[0].exam.semesterName}` : ''}</dd></div><div><dt>Backlogs</dt><dd>{monitorAcademic.backlogs.length}</dd></div><div><dt>Total earned credits</dt><dd>{earnedCreditTotal(monitorAcademic.results)}</dd></div></dl><h3>Active backlog subjects</h3>{table(monitorAcademic.backlogs, [['Subject code', row => hodField(row, 'subjectCode')], ['Subject', row => hodField(row, 'subjectName')], ['Attempts', row => hodField(row, 'attemptCount')], ['Status', row => hodField(row, 'backlogStatus')]], 'No active backlog subjects.') }<h3>Result and credit history</h3>{table(monitorAcademic.results, [['Exam', row => hodField(row.exam || {}, 'examName')], ['SGPA', row => hodField(row, 'sgpa')], ['CGPA', row => hodField(row, 'cgpa')], ['Backlogs', row => row.backlogCount ?? 0], ['Credits', row => (row.subjects || []).reduce((sum, subject) => sum + Number(subject.credits || 0), 0)]], 'No published result history found.')}</>}</section><section className="hod-card"><CardHead title="Student follow-ups" detail="Create and close mentoring actions" /><form className="hod-form" onSubmit={event => mutate(event, () => hodApi.createFollowUp({ departmentId, academicYearId: scope.academicYearId, studentId: Number(form.studentId), note: form.note, dueDate: form.dueDate }))}><label>Student<select required value={form.studentId || ''} onChange={event => setForm({ ...form, studentId: event.target.value })}><option value="">Choose student</option>{data.students.map(row => <option key={row.studentId} value={row.studentId}>{row.studentName} - {row.studentCode}</option>)}</select></label><label>Follow-up note<textarea required value={form.note || ''} onChange={event => setForm({ ...form, note: event.target.value })} rows="3" /></label><label>Due date<input required type="date" value={form.dueDate || ''} onChange={event => setForm({ ...form, dueDate: event.target.value })} /></label><button className="hod-primary" disabled={busy}>Create follow-up</button></form>{table(data.followUps, [['Student', row => { const student = data.students.find(item => Number(item.studentId) === Number(row.studentId)); return student ? `${student.studentName} - ${student.studentCode}` : row.studentId }], ['Note', row => row.note], ['Due', row => hodDate(row.dueDate)], ['Status', row => row.closedAt ? 'Closed' : 'Open'], ['Action', row => !row.closedAt && <button className="hod-row-action" disabled={busy} type="button" onClick={event => mutate(event, () => hodApi.closeFollowUp(row.id, 'Follow-up completed by HOD.'))}>Close</button>]])}</section></div>}
+    {screen === 'hod-students' && <HodStudentMonitoring data={data} department={department} departmentId={departmentId} academicYearId={scope.academicYearId} busy={busy} mutate={mutate} table={table} />}
     {(screen === 'hod-dept-attendance' || screen === 'hod-attendance') && <section className="hod-card"><CardHead title={title} detail="Attendance aggregates scoped to your department" />{table(data.rows, [['Section', row => hodField(row, 'sectionName', 'sectionId')], ['Subject', row => hodField(row, 'subjectName')], ['Sessions', row => hodField(row, 'sessions')], ['Marked', row => hodField(row, 'marked')], ['Present', row => hodField(row, 'present')], ['Absent', row => hodField(row, 'absent')], ['Present %', row => hodField(row, 'presentPercent')]])}</section>}
     {(screen === 'hod-exam-coordination' || screen === 'hod-exams') && <section className="hod-card"><CardHead title={title} detail="Exam schedules scoped to your department" />{table(data.rows, [['Exam', row => hodField(row, 'examName')], ['Date', row => hodDate(row.examDate)], ['Time', row => `${hodField(row, 'startTime')} – ${hodField(row, 'endTime')}`], ['Subject / section', row => `${hodField(row, 'subjectId')} · ${hodField(row, 'sectionId')}`], ['Status', row => <Status value={String(hodField(row, 'status'))} />]])}</section>}
     {(screen === 'hod-academics' || screen === 'hod-approvals') && <div className="hod-grid hod-grid--wide"><section className="hod-card"><CardHead title="Academic review queue" detail="Review faculty responses and return them for changes" />{table(data.reviews, [['Faculty', row => hodField(row, 'facultyName')], ['Topic', row => hodField(row, 'topic')], ['Category', row => hodField(row, 'category')], ['Status', row => <Status value={String(hodField(row, 'status'))} />], ['Response', row => hodField(row, 'response')], ['Action', row => String(row.status).toUpperCase() === 'SUBMITTED' ? <div className="hod-inline-actions"><button className="hod-row-action" type="button" disabled={busy} onClick={event => mutate(event, () => hodApi.reviewFacultyRequest(row.id, { status: 'APPROVED', remarks: 'Reviewed by HOD.' }))}>Approve</button><button className="hod-row-action" type="button" disabled={busy} onClick={event => mutate(event, () => hodApi.reviewFacultyRequest(row.id, { status: 'RETURNED', remarks: 'Please review and update this submission.' }))}>Return</button></div> : '—']])}</section><section className="hod-card"><CardHead title="Academic snapshot" detail="Review counts by category" />{table(data.snapshot, [['Category', row => hodField(row, 'category')], ['Total', row => row.total ?? 0], ['Pending', row => row.pending ?? 0], ['Awaiting review', row => row.awaitingReview ?? 0], ['Returned', row => row.returned ?? 0], ['Approved', row => row.approved ?? 0]])}</section></div>}
@@ -415,6 +393,97 @@ function HodLiveModule({ screen, identity, department, onErrorChange, onOpen }) 
     </section>}
     {screen === 'hod-faculty-leaves' && <FacultyLeaveRequests data={data} identity={identity} departmentId={departmentId} busy={busy} mutate={mutate} />}
     {notice && <div className="hod-toast" role="status">{notice}<button type="button" aria-label="Dismiss" onClick={() => setNotice('')}>×</button></div>}
+  </div>
+}
+
+function HodStudentMonitoring({ data, department, departmentId, academicYearId, busy, mutate, table }) {
+  const [branchId, setBranchId] = useState('all')
+  const [yearId, setYearId] = useState('all')
+  const [search, setSearch] = useState('')
+  const [importedCodes, setImportedCodes] = useState(null)
+  const [studentId, setStudentId] = useState('')
+  const [academic, setAcademic] = useState(null)
+  const [followUpForm, setFollowUpForm] = useState({ studentId: '', note: '', dueDate: '' })
+  const allStudents = data.students || []
+  const students = allStudents.filter(row => (branchId === 'all' || String(row.branchId) === branchId)
+    && (yearId === 'all' || String(row.academicYearId) === yearId)
+    && (!search.trim() || `${row.studentName || ''} ${row.studentCode || ''}`.toLowerCase().includes(search.trim().toLowerCase()))
+    && (!importedCodes || importedCodes.has(String(row.studentCode || '').trim().toLowerCase())))
+  const selected = allStudents.find(row => String(row.studentId) === String(studentId))
+  const openStudent = async row => {
+    setStudentId(String(row.studentId))
+    setFollowUpForm(current => ({ ...current, studentId: String(row.studentId) }))
+    setAcademic({ loading: true, results: [], backlogs: [], error: '' })
+    try {
+      const [resultRows, backlogRows] = await Promise.all([resultsApi.getStudentResults(row.studentId), resultsApi.getBacklogs(row.studentId)])
+      setAcademic({
+        loading: false,
+        results: hodRows(resultRows),
+        backlogs: hodRows(backlogRows).filter(item => ['PENDING', 'REGISTERED', 'REAPPEARED'].includes(String(item.backlogStatus || '').toUpperCase())),
+        error: '',
+      })
+    } catch (error) {
+      setAcademic({ loading: false, results: [], backlogs: [], error: error?.backendMessage || error?.message || 'Could not load this student academic record.' })
+    }
+  }
+  const importCsv = async file => {
+    if (!file) return
+    try {
+      const records = file.text ? await file.text() : await new Promise((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(String(reader.result || ''))
+        reader.onerror = () => reject(new Error('Could not read this CSV file.'))
+        reader.readAsText(file)
+      })
+      const rows = records.replace(/^\uFEFF/, '').split(/\r?\n/).filter(Boolean)
+      const headers = rows.shift()?.split(',').map(value => value.trim().replace(/^"|"$/g, '').toLowerCase()) || []
+      const codeColumn = headers.findIndex(value => ['student code', 'studentcode', 'roll number'].includes(value))
+      if (codeColumn < 0) throw new Error('CSV needs a Student code column.')
+      const codes = rows.map(value => {
+        const cells = value.match(/("(?:[^"]|"")*"|[^,]*)(,|$)/g) || []
+        return (cells[codeColumn] || '').replace(/,$/, '').trim().replace(/^"|"$/g, '').replaceAll('""', '"').toLowerCase()
+      }).filter(Boolean)
+      if (!codes.length) throw new Error('No student codes were found in this CSV.')
+      setImportedCodes(new Set(codes))
+    } catch (error) {
+      window.alert(error.message || 'Could not read this CSV file.')
+    }
+  }
+  const results = academic?.results || []
+  const earnedCredits = earnedCreditTotal(results)
+  return <div className="hod-student-monitor-workspace">
+    <section className="hod-card hod-monitor-card">
+      <CardHead title={`${department || 'Department'} student monitoring`} detail="Review every department sub-branch and accessible academic-year cohort." badge={`${students.length} ${students.length === 1 ? 'student' : 'students'}`} />
+      <div className="hod-monitor-toolbar">
+        <label>Sub-branch<select value={branchId} onChange={event => setBranchId(event.target.value)}><option value="all">All sub-branches</option>{(data.branches || []).map(branch => <option key={branch.branchId} value={branch.branchId}>{branch.branchName || branch.name}</option>)}</select></label>
+        <label>Academic year<select value={yearId} onChange={event => setYearId(event.target.value)}><option value="all">All academic years</option>{[...new Map(allStudents.map(row => [String(row.academicYearId), row.academicYearName]).filter(([id, name]) => id && name))].map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
+        <label>Search student<input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Name or student code" /></label>
+        <div className="hod-inline-actions"><button className="hod-primary hod-monitor-export" type="button" disabled={!students.length} onClick={() => downloadStudentCsv(students, department)}><Download size={14} aria-hidden="true" /> Export CSV</button><label className="hod-secondary hod-monitor-import">Import CSV for review<input type="file" accept=".csv,text/csv" onChange={event => void importCsv(event.target.files?.[0])} /></label>{importedCodes && <button className="hod-secondary" type="button" onClick={() => setImportedCodes(null)}>Clear import</button>}</div>
+      </div>
+      {table(students, [['Student', row => <button type="button" className="hod-monitor-student-link" onClick={() => void openStudent(row)} aria-label={`Open academic details for ${row.studentName}`}><b>{row.studentName}</b><small>{row.studentCode}</small></button>], ['Sub-branch', row => hodField(row, 'branchName')], ['Academic year', row => hodField(row, 'academicYearName')], ['Email / phone', row => <>{hodField(row, 'email')}<small>{hodField(row, 'mobile')}</small></>], ['Active backlogs', row => row.backlogCount ?? 0], ['Earned credits', row => row.credits ?? '—']], 'No students match the selected filters.')}
+    </section>
+    {selected && <section className="hod-card">
+      <CardHead title={`${selected.studentName} academic record`} detail={`${selected.studentCode} · ${selected.branchName || department} · ${selected.academicYearName || 'Academic year unavailable'}`} badge={academic?.loading ? 'Loading' : `${earnedCredits} earned credits`} />
+      {academic?.loading ? <p className="hod-empty" role="status">Loading results and backlog subjects...</p> : academic?.error ? <p className="hod-form-error" role="alert">{academic.error}</p> : <>
+        <dl className="hod-summary-list hod-summary-list--spaced"><div><dt>Latest semester</dt><dd>{results[0]?.exam?.semesterName || results[0]?.exam?.semesterNumber || 'No published results'}</dd></div><div><dt>Active backlogs</dt><dd>{academic.backlogs.length}</dd></div><div><dt>Earned credits</dt><dd>{earnedCredits}</dd></div></dl>
+        <h3>Backlog subjects</h3>{table(academic.backlogs, [['Subject code', row => hodField(row, 'subjectCode')], ['Subject', row => hodField(row, 'subjectName')], ['Attempts', row => hodField(row, 'attemptCount')], ['Status', row => hodField(row, 'backlogStatus')]], 'No active backlog subjects.')}
+        <h3>Result history</h3>{table(results, [['Exam', row => hodField(row.exam || {}, 'examName')], ['Semester', row => hodField(row.exam || {}, 'semesterName', 'semesterNumber')], ['SGPA', row => row.sgpa ?? '—'], ['CGPA', row => row.cgpa ?? '—'], ['Backlogs', row => row.backlogCount ?? 0], ['Credits', row => (row.subjects || []).reduce((sum, subject) => sum + Number(subject.credits || 0), 0)]], 'No published result history.')}
+      </>}
+    </section>}
+    <section className="hod-card">
+      <CardHead title="Student follow-ups" detail="Existing follow-ups across the academic years you can access" badge={`${(data.followUps || []).length} records`} />
+      <form className="hod-form hod-form-row" onSubmit={event => mutate(event, () => {
+        const student = allStudents.find(row => String(row.studentId) === String(followUpForm.studentId))
+        if (!student?.academicYearId) throw new Error('The selected student has no academic-year mapping.')
+        return hodApi.createFollowUp({ departmentId, academicYearId: Number(student.academicYearId), studentId: Number(student.studentId), note: followUpForm.note, dueDate: followUpForm.dueDate })
+      })}>
+        <label>Student<select required value={followUpForm.studentId} onChange={event => setFollowUpForm({ ...followUpForm, studentId: event.target.value })}><option value="">Choose student</option>{allStudents.map(row => <option key={row.studentId} value={row.studentId}>{row.studentName} · {row.studentCode}</option>)}</select></label>
+        <label>Follow-up note<textarea required maxLength={4000} rows="3" value={followUpForm.note} onChange={event => setFollowUpForm({ ...followUpForm, note: event.target.value })} /></label>
+        <label>Due date<input required type="date" value={followUpForm.dueDate} onChange={event => setFollowUpForm({ ...followUpForm, dueDate: event.target.value })} /></label>
+        <button className="hod-primary" disabled={busy}>Create follow-up</button>
+      </form>
+      {table(data.followUps || [], [['Student', row => <>{row.studentName}<small>{row.studentCode} · {row.branchName} · {row.academicYearName}</small></>], ['Note', row => row.note], ['Due', row => hodDate(row.dueDate)], ['Status', row => row.closedAt ? 'Closed' : 'Open'], ['Action', row => !row.closedAt && <button className="hod-row-action" type="button" disabled={busy} onClick={event => mutate(event, () => hodApi.closeFollowUp(row.id, 'Follow-up completed by HOD.'))}>Close</button>]], 'No follow-ups found for accessible department students.')}
+    </section>
   </div>
 }
 
@@ -507,8 +576,8 @@ function FacultyLeaveRequests({ data, identity, departmentId, busy, mutate }) {
 }
 
 function FacultyCommunications({ identity }) {
-  const departmentId = Number(identity.departmentId) || 0
   const collegeId = getUserCollegeId()
+  const [department, setDepartment] = useState(null)
   const [rows, setRows] = useState([])
   const [loading, setLoading] = useState(true)
   const [form, setForm] = useState({ title: '', detail: '', audience: 'FACULTY' })
@@ -518,36 +587,40 @@ function FacultyCommunications({ identity }) {
   const load = useCallback(async () => {
     setLoading(true); setError('')
     try {
+      const mappings = hodRows(await hodApi.myDepartments())
+      const storedId = Number(localStorage.getItem('btech-user-department-id') || identity.departmentId || 0)
+      const mapped = mappings.find(row => Number(row.departmentId) === storedId) || (mappings.length === 1 ? mappings[0] : null)
+      if (!mapped) throw new Error(mappings.length ? 'Your HOD account has multiple department mappings. Confirm the department assignment with Admin.' : 'Your HOD account has no active department mapping.')
+      setDepartment(mapped)
       const items = await announcementsApi.list({ collegeId: collegeId ? Number(collegeId) : undefined, page: 1, pageSize: 100 })
-      setRows(items.filter(row => ['FACULTY', 'STUDENTS', 'FACULTY_AND_STUDENTS'].includes(String(row.targetAudience || '').toUpperCase()) &&
-        (!row.departmentId || !departmentId || Number(row.departmentId) === departmentId)))
+      setRows(items.filter(row => ['FACULTY', 'STUDENTS', 'FACULTY_AND_STUDENTS'].includes(String(row.targetAudience || '').toUpperCase())
+        && Number(row.departmentId) === Number(mapped.departmentId)))
     } catch (reason) {
-      setError(reason?.backendMessage || reason?.message || 'Unable to load faculty communications.')
+      setError(reason?.backendMessage || reason?.message || 'Unable to load department communications.')
       setRows([])
     } finally { setLoading(false) }
-  }, [collegeId, departmentId])
+  }, [collegeId, identity.departmentId])
   useEffect(() => { void load() }, [load])
   const send = async event => {
     event.preventDefault()
     if (!collegeId) { setError('A college is not assigned to this account. The announcement was not sent.'); return }
-    if (!departmentId) { setError('HOD department mapping is missing. The department announcement was not sent.'); return }
+    if (!department?.departmentId) { setError('HOD department mapping is missing. The announcement was not sent.'); return }
     setBusy(true); setError(''); setNotice('')
     try {
-      const payload = {
+      await announcementsApi.create({
         collegeId: Number(collegeId), academicYearId: null,
         title: form.title.trim(), description: form.detail.trim(), category: 'Academic', priority: 'Medium',
         isImportant: false, isHoliday: false, holidayDate: null, holidayEndDate: null,
-        targetAudience: form.audience, departmentId,
+        targetAudience: form.audience, departmentId: Number(department.departmentId),
         courseId: null, branchId: null, semesterId: null, referenceNo: null, examScheduleId: null,
         publishedOn: new Date().toISOString(), validTill: null, status: 'ACTIVE',
-      }
-      await announcementsApi.create(payload, { collegeId: Number(collegeId) })
+      }, { collegeId: Number(collegeId) })
       await load()
       setForm({ title: '', detail: '', audience: 'FACULTY' })
       setNotice('Announcement published to the selected department audience.')
     } catch (reason) {
-      setError(reason?.backendMessage || reason?.message || 'Unable to publish the faculty announcement. Check this account’s announcement permission.')
+      setError(reason?.backendMessage || reason?.message || 'Unable to publish this department announcement.')
     } finally { setBusy(false) }
   }
-  return <div className="hod-grid hod-grid--wide"><section className="hod-card"><CardHead title="Send a department announcement" detail="Choose who in this department receives the announcement" /><form className="hod-form hod-report-form" onSubmit={send}><label>Subject<input required maxLength={220} value={form.title} onChange={event => setForm({ ...form, title: event.target.value })} placeholder="e.g. Internal marks submission reminder" /></label><label>Audience<select value={form.audience} onChange={event => setForm({ ...form, audience: event.target.value })}><option value="FACULTY">Faculty</option><option value="STUDENTS">Students</option><option value="FACULTY_AND_STUDENTS">Faculty and students</option></select></label><label>Department<input readOnly value={identity.department || 'Current department'} /></label><label>Message<textarea required rows="6" maxLength={16000} value={form.detail} onChange={event => setForm({ ...form, detail: event.target.value })} placeholder="Enter the information you want this department audience to receive." /></label>{error && <p className="hod-form-error" role="alert">{error}</p>}{notice && <p className="hod-form-success" role="status">{notice}</p>}<button className="hod-primary" type="submit" disabled={busy || loading}>{busy ? 'Publishing…' : <><Send size={15} /> Publish announcement</>}</button><small className="hod-form-help">Announcements are saved through the college announcement service and scoped to the selected audience.</small></form></section><section className="hod-card"><CardHead title="My announcements" detail="Published announcements loaded from the college service" badge={loading ? 'Loading…' : `${rows.length} messages`} /><div className="hod-elective-actions"><button className="hod-secondary" type="button" onClick={() => void load()} disabled={loading}>Refresh announcements</button></div>{loading ? <p className="hod-empty">Loading department announcements…</p> : <Reports rows={rows.map(row => ({ id: row.announcementId ?? row.id, title: row.title, category: row.audienceLabel || row.targetAudience || 'Faculty', date: row.publishedOn?.slice(0, 10), status: row.status || row.rawStatus || 'Published', detail: row.description || row.message || '' }))} />}</section></div>
+  return <div className="hod-grid hod-grid--wide"><section className="hod-card"><CardHead title="Send a department announcement" detail="Choose who in this department receives the announcement" /><form className="hod-form hod-report-form" onSubmit={send}><label>Subject<input required maxLength={220} value={form.title} onChange={event => setForm({ ...form, title: event.target.value })} placeholder="e.g. Internal marks submission reminder" /></label><label>Audience<select value={form.audience} onChange={event => setForm({ ...form, audience: event.target.value })}><option value="FACULTY">Faculty</option><option value="STUDENTS">Students</option><option value="FACULTY_AND_STUDENTS">Faculty and students</option></select></label><label>Department<input readOnly value={department?.departmentName || 'Loading mapped department...'} /></label><label>Message<textarea required rows="6" maxLength={10000} value={form.detail} onChange={event => setForm({ ...form, detail: event.target.value })} placeholder="Enter the information you want this department audience to receive." /></label>{error && <p className="hod-form-error" role="alert">{error}</p>}{notice && <p className="hod-form-success" role="status">{notice}</p>}<button className="hod-primary" type="submit" disabled={busy || loading}>{busy ? 'Publishing...' : <><Send size={15} /> Publish announcement</>}</button><small className="hod-form-help">Announcements are saved through the college announcement service and scoped to the mapped department.</small></form></section><section className="hod-card"><CardHead title="Department announcements" detail="Announcements loaded from the college service" badge={loading ? 'Loading...' : `${rows.length} messages`} /><div className="hod-elective-actions"><button className="hod-secondary" type="button" onClick={() => void load()} disabled={loading}>Refresh announcements</button></div>{loading ? <p className="hod-empty">Loading department announcements...</p> : error ? <p className="hod-form-error" role="alert">{error}</p> : <Reports rows={rows.map(row => ({ id: row.announcementId ?? row.id, title: row.title, category: row.audienceLabel || row.targetAudience || 'Faculty', date: row.publishedOn?.slice(0, 10), status: row.status || row.rawStatus || 'Published', detail: row.description || row.message || '' }))} />}</section></div>
 }
