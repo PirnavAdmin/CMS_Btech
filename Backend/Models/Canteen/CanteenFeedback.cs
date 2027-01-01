@@ -15,8 +15,8 @@ namespace CollegeManagement.API.Models.Canteen
         [Required]
         public int CollegeId { get; set; } = 1;
 
-        [Required]
-        public int CampusId { get; set; } = 1;
+        // College-level outlets and their feedback do not have a campus.
+        public int? CampusId { get; set; }
 
         [Required]
         public int OutletId { get; set; }

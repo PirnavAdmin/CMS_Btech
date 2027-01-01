@@ -27,7 +27,7 @@ export const useFeedback = (selectedOutlet = 'ALL') => {
     } catch (err) {
       console.error('Failed to load feedback:', err);
       setError(err.message || 'Error loading feedback');
-      toastError('Feedback Error', 'Unable to retrieve grievance tickets.');
+      toastError('Feedback Error', err.message || 'Unable to retrieve feedback.');
     } finally {
       setLoading(false);
     }

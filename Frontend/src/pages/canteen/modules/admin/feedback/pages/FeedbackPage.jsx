@@ -14,6 +14,7 @@ export const FeedbackPage = () => {
   const {
     feedbackList,
     loading,
+    error,
     resolveTicket,
     refreshFeedback
   } = useFeedback(selectedOutlet);
@@ -114,7 +115,13 @@ export const FeedbackPage = () => {
         onReset={handleResetFilters}
       />
 
-      {/* Feedback Table */}
+      {error && !loading ? (
+        <section role="alert" style={{ margin: '16px 0', padding: '16px', border: '1px solid #f1a7a7', borderRadius: '8px', color: '#9b1c1c', background: '#fff5f5' }}>
+          <strong>Feedback could not be loaded.</strong>
+          <p style={{ margin: '6px 0 12px' }}>{error}</p>
+          <Button variant="secondary" onClick={refreshFeedback}>Retry</Button>
+        </section>
+      ) : (
       <FeedbackTable
         feedbackList={paginatedFeedback}
         loading={loading}
@@ -130,6 +137,7 @@ export const FeedbackPage = () => {
           />
         }
       />
+      )}
 
       {/* Details & Resolution Modal */}
       <FeedbackDetailsModal

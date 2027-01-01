@@ -36,16 +36,19 @@ public sealed class CanteenFeedbackRepository : ICanteenFeedbackRepository
         }
     }
 
-    public async Task<IEnumerable<CanteenFeedbackTicket>> GetAllAsync(int campusId, int? outletId = null, string? status = null, int? rating = null)
+    public async Task<IEnumerable<CanteenFeedbackTicket>> GetAllAsync(int collegeId, int? campusId, int? outletId = null, string? status = null, int? rating = null)
     {
-        if (campusId <= 0) throw new ArgumentOutOfRangeException(nameof(campusId));
+        if (collegeId <= 0) throw new ArgumentOutOfRangeException(nameof(collegeId));
         await using var c = _factory.CreateConnection();
         var rows = (await c.QueryAsync<CanteenFeedbackTicket>(@"
             SELECT * FROM CanteenFeedbackTickets
-            WHERE CampusId=@campusId AND (@outletId IS NULL OR OutletId=@outletId)
+            WHERE CollegeId=@collegeId
+              AND (@campusId IS NULL OR CampusId=@campusId OR CampusId IS NULL)
+              AND (@outletId IS NULL OR OutletId=@outletId)
               AND (@status IS NULL OR Status=@status)
               AND (@rating IS NULL OR Rating=@rating)
             ORDER BY CreatedAt DESC", new {
+                collegeId,
                 campusId,
                 outletId = outletId > 0 ? outletId : null,
                 status = string.IsNullOrWhiteSpace(status) || status.Equals("ALL",StringComparison.OrdinalIgnoreCase) ? null : status,

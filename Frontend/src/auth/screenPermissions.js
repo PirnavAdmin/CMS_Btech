@@ -124,6 +124,19 @@ export const additionalScreens = [
 ]
 
 export function permissionModuleForScreen(path) {
+  const pathname = String(path || '').split(/[?#]/)[0].replace(/\/+$/, '')
+  // Canteen Manager routes use the backend module keys directly.  Keeping
+  // these mappings explicit is important because create/edit actions are
+  // checked separately from the manager dashboard shell permission.
+  if (pathname.startsWith('/canteen-manager/outlets')) return 'canteen-outlets'
+  if (pathname.startsWith('/canteen-manager/menu')) return 'canteen-menu'
+  if (pathname.startsWith('/canteen-manager/orders')) return 'canteen-orders'
+  if (pathname.startsWith('/canteen-manager/inventory')) return 'canteen-inventory'
+  if (pathname.startsWith('/canteen-manager/categories')) return 'canteen-categories'
+  if (pathname.startsWith('/canteen-manager/reports')) return 'canteen-reports'
+  if (pathname.startsWith('/canteen-manager/feedback')) return 'canteen-feedback'
+  if (pathname.startsWith('/canteen-manager/wallets')) return 'canteen-wallets'
+  if (pathname.startsWith('/canteen-manager/settings')) return 'canteen-settings'
   const portal = path.match(/^\/(faculty|student|staff)-portal(?:\/([^/]+))?\/?$/)
   return portal ? portalModules[portal[2] || 'dashboard'] || null : findModuleForPath(path)?.permission?.module || null
 }
@@ -148,7 +161,8 @@ export function canViewScreen(path, role, permissions = {}, access = {}) {
   }
   if (pathname.startsWith('/admin-dashboard/canteen') || pathname.startsWith('/canteen-manager')) {
     if (role === 'admin' && access?.isCollegeAdmin === true) return true
-    return hasModuleAction({ ...access, permissions }, 'canteen-dashboard')
+    const managerModule = permissionModuleForScreen(pathname)
+    return hasModuleAction({ ...access, permissions }, managerModule || 'canteen-dashboard')
   }
   // Payslips is a faculty self-service screen. Its data endpoint is scoped to
   // the signed-in faculty member and must not depend on the admin payroll grant.
