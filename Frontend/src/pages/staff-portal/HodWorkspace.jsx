@@ -351,8 +351,8 @@ function HodLiveModule({ screen, identity, department, onErrorChange, onOpen }) 
               <col style={{ width: '20%' }} />
               <col style={{ width: '20%' }} />
               <col style={{ width: '12%' }} />
-              <col style={{ width: '12%' }} />
-              <col style={{ width: '24%' }} />
+              <col style={{ width: '22%' }} />
+              <col style={{ width: '14%' }} />
               <col style={{ width: '12%' }} />
             </colgroup>
             <thead>
@@ -360,8 +360,8 @@ function HodLiveModule({ screen, identity, department, onErrorChange, onOpen }) 
                 <th className="is-left">Student</th>
                 <th className="is-left">Sub-branch</th>
                 <th className="is-center">Academic year</th>
-                <th className="is-center">Semester</th>
-                <th className="is-left">Email / phone</th>
+                <th className="is-left">Email</th>
+                <th className="is-center">Phone number</th>
                 <th className="is-center">Attendance %</th>
               </tr>
             </thead>
@@ -375,8 +375,8 @@ function HodLiveModule({ screen, identity, department, onErrorChange, onOpen }) 
                     <td className="is-left"><div className="hod-monitor-primary"><b>{hodField(row, 'studentName')}</b><small>{hodField(row, 'studentCode')}</small></div></td>
                     <td className="is-left">{hodField(row, 'branchName')}</td>
                     <td className="is-center hod-monitor-nowrap">{hodField(row, 'academicYearName')}</td>
-                    <td className="is-center hod-monitor-nowrap">{hodField(row, 'semesterName')}</td>
-                    <td className="is-left"><div className="hod-monitor-contact"><span>{hodField(row, 'email')}</span><small>{hodField(row, 'mobile')}</small></div></td>
+                    <td className="is-left"><div className="hod-monitor-contact"><span>{hodField(row, 'email')}</span></div></td>
+                    <td className="is-center hod-monitor-nowrap">{hodField(row, 'mobile')}</td>
                     <td className="is-center"><span className={`hod-monitor-pill${attendanceValue !== null && attendanceValue < 75 ? ' is-warning' : ' is-brand'}`}>{attendanceValue !== null ? `${attendanceValue.toFixed(1)}%` : '—'}</span></td>
                   </tr>
                 )
