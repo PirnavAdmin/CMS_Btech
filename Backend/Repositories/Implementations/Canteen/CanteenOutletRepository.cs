@@ -6,6 +6,7 @@ using CollegeManagement.API.Models.Canteen;
 using CollegeManagement.API.Repositories.Interfaces.Canteen;
 using Dapper;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.AspNetCore.Http;
 
 namespace CollegeManagement.API.Repositories.Implementations.Canteen
@@ -221,6 +222,9 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
             return affected > 0;
         }
 
+        public Task<IDbContextTransaction> BeginTransactionAsync() =>
+            _context.Database.BeginTransactionAsync();
+
         public async Task<bool> DeleteAsync(int outletId, int campusId)
         {
             var outlet = await _context.CanteenOutlets.FirstOrDefaultAsync(o => o.OutletId == outletId && o.CampusId == campusId);
@@ -378,7 +382,7 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
             var staffOptions = (await GetCanteenStaffOptionsAsync(campusId)).ToList();
             var otherOutlets = await _context.CanteenOutlets
                 .AsNoTracking()
-                .Where(o => o.CampusId == campusId
+                .Where(o => (campusId <= 0 ? o.CampusId == null : o.CampusId == campusId)
                          && o.Code != "WH-01"
                          && (!excludeOutletId.HasValue || o.OutletId != excludeOutletId.Value))
                 .ToListAsync();
@@ -386,7 +390,7 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
             var activeDbAssignments = await (
                 from a in _context.CanteenStaffAssignments.AsNoTracking()
                 join o in _context.CanteenOutlets.AsNoTracking() on a.OutletId equals o.OutletId
-                where a.CampusId == campusId
+                where (campusId <= 0 ? a.CampusId == null : a.CampusId == campusId)
                    && a.IsActive
                    && o.Code != "WH-01"
                    && (!excludeOutletId.HasValue || a.OutletId != excludeOutletId.Value)

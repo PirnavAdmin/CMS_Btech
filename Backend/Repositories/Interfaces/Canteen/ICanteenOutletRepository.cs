@@ -1,5 +1,6 @@
 using CollegeManagement.API.DTOs.Canteen.Outlets;
 using CollegeManagement.API.Models.Canteen;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace CollegeManagement.API.Repositories.Interfaces.Canteen
 {
@@ -11,6 +12,7 @@ namespace CollegeManagement.API.Repositories.Interfaces.Canteen
         Task<bool> ExistsByCodeAsync(string code, int campusId, int? excludeOutletId = null);
         Task<CanteenOutlet> CreateAsync(CanteenOutlet outlet);
         Task<bool> UpdateAsync(CanteenOutlet outlet);
+        Task<IDbContextTransaction> BeginTransactionAsync();
         Task<bool> DeleteAsync(int outletId, int campusId);
         Task<CanteenOutletStatsDto> GetStatsAsync(int campusId);
         Task<CanteenOutletSetting?> GetSettingsAsync(int outletId);

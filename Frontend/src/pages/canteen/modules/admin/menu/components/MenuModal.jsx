@@ -24,6 +24,7 @@ export const MenuModal = ({
   authorizedOutlets,
   isOutletLocked = false
 }) => {
+  const { user } = useAuth();
   const { selectedOutlet: globalOutlet, canteens: contextCanteens, myAssignedOutlet } = useCanteens();
   const { categories: contextCategories } = useCategories();
   const assignedOutletId = myAssignedOutlet?.outletId ?? myAssignedOutlet?.id ?? null;
