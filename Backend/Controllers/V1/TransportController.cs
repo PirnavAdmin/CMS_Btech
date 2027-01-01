@@ -18,6 +18,7 @@ namespace BTech.Controllers.V1;
 public sealed class TransportController(ITenantConnectionFactory connections, IHubContext<TransportHub> transportHub) : ControllerBase
 {
     private static readonly ConcurrentDictionary<string, bool> SeededPermissionDbs = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, SemaphoreSlim> SeedLocks = new(StringComparer.OrdinalIgnoreCase);
 
     private MySqlConnection Connection() => connections.CreateConnection();
 
@@ -26,19 +27,30 @@ public sealed class TransportController(ITenantConnectionFactory connections, IH
         var key = $"{db.Database}:{collegeId}";
         if (SeededPermissionDbs.ContainsKey(key)) return;
 
-        await db.ExecuteAsync(new CommandDefinition("""
-            INSERT IGNORE INTO permission_modules (module_key, status)
-            VALUES ('transport', 1);
+        var gate = SeedLocks.GetOrAdd(key, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(ct);
+        try
+        {
+            if (SeededPermissionDbs.ContainsKey(key)) return;
 
-            INSERT IGNORE INTO role_permissions
-                (role_id, college_id, module_key, can_view, can_create, can_edit, can_delete, can_export)
-            SELECT r.role_id, NULL, 'transport', 1, 1, 1, 1, 1
-            FROM roles r
-            WHERE r.role_code IN ('SUPER_ADMIN', 'COLLEGE_ADMIN', 'PRINCIPAL', 'TRANSPORT_MANAGER')
-              AND r.deleted_at IS NULL;
-            """, cancellationToken: ct));
+            await db.ExecuteAsync(new CommandDefinition("""
+                INSERT IGNORE INTO permission_modules (module_key, status)
+                VALUES ('transport', 1);
 
-        SeededPermissionDbs.TryAdd(key, true);
+                INSERT IGNORE INTO role_permissions
+                    (role_id, college_id, module_key, can_view, can_create, can_edit, can_delete, can_export)
+                SELECT r.role_id, NULL, 'transport', 1, 1, 1, 1, 1
+                FROM roles r
+                WHERE r.role_code IN ('SUPER_ADMIN', 'COLLEGE_ADMIN', 'PRINCIPAL', 'TRANSPORT_MANAGER')
+                  AND r.deleted_at IS NULL;
+                """, cancellationToken: ct));
+
+            SeededPermissionDbs.TryAdd(key, true);
+        }
+        finally
+        {
+            gate.Release();
+        }
     }
 
     private async Task<MySqlConnection> OpenScopedAsync(long collegeId, CancellationToken ct)
