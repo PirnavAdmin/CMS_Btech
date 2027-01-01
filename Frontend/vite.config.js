@@ -11,7 +11,7 @@ export default defineConfig(({ mode }) => {
 
   const baseUrl = (
     env.VITE_API_BASE_URL ||
-    'https://tvs-corners-action-contest.trycloudflare.com'
+    'https://alabama-continuously-reception-cruise.trycloudflare.com'
   ).trim().replace(/\/+$/, '')
 
   const secureApiProxy = !/^https:\/\/localhost(?::|\/|$)/i.test(baseUrl)
