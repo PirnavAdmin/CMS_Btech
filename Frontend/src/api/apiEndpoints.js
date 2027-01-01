@@ -1,4 +1,4 @@
-import { accountInvitationFailure, invitationDeliveryMessage } from '../utils/accountInvitationFailure.js'
+﻿import { accountInvitationFailure, invitationDeliveryMessage } from '../utils/accountInvitationFailure.js'
 import { GENERIC_ERROR_MESSAGE, userErrorMessage } from '../utils/userError.js'
 import { collegeRequest } from '../utils/collegeRequest.js'
 import { selectedCollegeId, createCollegeScope, collegeField } from '../utils/collegeScope.js'
@@ -552,7 +552,9 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
     const fallback = {
       400: 'Please check the submitted information.',
       401: 'Your session has expired. Please sign in again.',
-      403: "You don't have permission to update this profile.",
+      403: url.includes('/api/v1/hod/my-departments')
+        ? 'HOD access is required. If your role changed, sign out and sign in again.'
+        : "You don't have permission to update this profile.",
       404: 'Record not found.',
       409: 'The email or mobile number is already in use.',
       422: 'Some submitted values are invalid.',
