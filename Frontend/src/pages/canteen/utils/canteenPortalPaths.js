@@ -21,6 +21,9 @@ export const getCustomerCanteenBase = (pathname = '') => {
   if (path.startsWith('/driver-dashboard')) return '/driver-dashboard/canteen';
   if (path.startsWith('/driver')) return '/driver/canteen';
   if (path.startsWith('/student-dashboard')) return '/student-dashboard/canteen';
+  if (path.startsWith('/faculty-portal')) return '/faculty-portal/canteen';
+  if (path.startsWith('/student-portal')) return '/student-portal/canteen';
+  if (path.startsWith('/staff-portal')) return '/staff-portal/canteen';
   if (path.startsWith('/canteen-manager')) return CANTEEN_MANAGER_BASE;
   if (path.startsWith('/admin-dashboard')) return '/admin-dashboard/canteen';
   return '/student-dashboard/canteen';

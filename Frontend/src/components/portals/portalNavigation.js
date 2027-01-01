@@ -18,7 +18,7 @@ export const facultyNavigation = [
   ['electives', 'Elective Approvals'],
   ['documents', 'Documents'],
   ['notifications', 'Notifications'],
-  ['profile', 'My Profile'],
+  ['profile', 'My Profile'], ['canteen', 'Campus Canteen'],
 ]
 
 export const studentNavigation = [
@@ -38,7 +38,7 @@ export const studentNavigation = [
   ['fees', 'Fee Management'],
   ['transport', 'My Transport'],
   ['library', 'Library'],
-  ['profile', 'My Profile'],
+  ['profile', 'My Profile'], ['canteen', 'Campus Canteen'],
 ]
 
 export const portalHome = (role, isNonTeaching = false) => {
@@ -46,7 +46,7 @@ export const portalHome = (role, isNonTeaching = false) => {
   return role === 'faculty' ? '/faculty-portal/dashboard' : role === 'student' ? '/student-portal/dashboard' : '/dashboard'
 }
 // Visible teaching workspace entries; account actions remain in the navbar.
-export const facultySidebarKeys = new Set(['dashboard', 'students', 'subjects', 'syllabus', 'attendance', 'my-attendance', 'assignments', 'marks', 'timetable', 'library', 'announcements', 'materials', 'leave', 'payslips', 'meetings', 'exams'])
+export const facultySidebarKeys = new Set(['dashboard', 'students', 'subjects', 'syllabus', 'attendance', 'my-attendance', 'assignments', 'marks', 'timetable', 'library', 'announcements', 'materials', 'leave', 'payslips', 'meetings', 'exams', 'canteen'])
 
 export const facultySidebarIcons = Object.freeze({
   dashboard: { type: 'illustration', moduleId: 'dashboard' },

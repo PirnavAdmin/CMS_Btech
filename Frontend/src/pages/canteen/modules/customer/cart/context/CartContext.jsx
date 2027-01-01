@@ -100,8 +100,10 @@ export const CartProvider = ({ children }) => {
         quantity: remaining !== null ? Math.min(quantity, remaining) : quantity,
         remainingCapacity: remaining,
         variant,
+        variantId: Number(variant?.id) > 0 ? Number(variant.id) : null,
+        variantName: variant?.name || null,
         selectedAddOns,
-        servingSize: item.servingSize || item.ServingSize || '1 Serving',
+        servingSize: variant?.name || item.servingSize || item.ServingSize || '1 Serving',
         calories: item.calories || item.Calories || ''
       };
 

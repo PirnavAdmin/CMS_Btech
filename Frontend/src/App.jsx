@@ -33,6 +33,12 @@ import AdminCanteenRoutes from './pages/canteen/portals/AdminCanteenRoutes.jsx'
 import CashierPortalRoutes from './pages/canteen/portals/CashierPortalRoutes.jsx'
 import ChefPortalRoutes from './pages/canteen/portals/ChefPortalRoutes.jsx'
 import StaffPortalRoutes from './pages/canteen/portals/StaffPortalRoutes.jsx'
+import CustomerCanteenRoutes from './pages/canteen/portals/CustomerCanteenRoutes.jsx'
+import PortalLayout from './layouts/PortalLayout.jsx'
+
+function FacultyCanteenRoute() {
+  return <PortalLayout title="Campus Canteen"><CustomerCanteenRoutes /></PortalLayout>
+}
 const AcademicPortal = lazy(() => import('./pages/portals/AcademicPortal.jsx'))
 const StaffPortal = lazy(() => import('./pages/staff-portal/StaffPortal.jsx'))
 const PlacementCoordinatorPortal = lazy(() => import('./pages/placement/PlacementCoordinatorPortal.jsx'))
@@ -224,14 +230,17 @@ export default function App() {
           </Route>
           <Route path="/faculty-portal/session-expired" element={<FacultyRouteErrorBoundary><FacultySessionExpiredPage /></FacultyRouteErrorBoundary>} />
           <Route element={<PortalRoute roles={[ROLES.FACULTY]} />}>
+            <Route path="/faculty-portal/canteen/*" element={<FacultyCanteenRoute />} />
             <Route path="/faculty-portal" element={<Navigate to="/faculty-portal/dashboard" replace />} />
             <Route path={facultyRouteByPath['/faculty-portal/dashboard'].path} element={<FacultyRouteErrorBoundary><FacultyDashboardPage /></FacultyRouteErrorBoundary>} />
             <Route path="/faculty-portal/:screen?" element={<FacultyScreenBoundary><FacultyWorkspacePage /></FacultyScreenBoundary>} />
           </Route>
           <Route element={<PortalRoute roles={[ROLES.STUDENT]} />}>
+            <Route path="/student-portal/canteen/*" element={<CustomerCanteenRoutes />} />
             <Route path="/student-portal/:screen?" element={<AcademicPortal role="student" />} />
           </Route>
           <Route element={<PortalRoute roles={[ROLES.STAFF]} />}>
+            <Route path="/staff-portal/canteen/*" element={<CustomerCanteenRoutes />} />
             <Route path="/staff-portal/:screen?" element={<StaffPortal />} />
           </Route>
           <Route element={<PortalRoute roles={[ROLES.STAFF, ROLES.FACULTY]} permissionCheckedByChild />}>

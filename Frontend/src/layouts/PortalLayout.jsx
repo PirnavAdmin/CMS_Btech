@@ -3,7 +3,7 @@ import { useScreenAccess } from '../auth/ScreenAccess.jsx'
 import { additionalScreens } from '../auth/screenPermissions.js'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
-import { FiAward, FiBell, FiBarChart2, FiBriefcase, FiBook, FiBookOpen, FiCalendar, FiCheckSquare, FiChevronDown, FiChevronLeft, FiChevronRight, FiClipboard, FiClock, FiCreditCard, FiEdit3, FiFileText, FiFolder, FiGrid, FiLayers, FiLock, FiLogOut, FiMenu, FiMessageSquare, FiMonitor, FiSearch, FiSend, FiSettings, FiShield, FiTruck, FiUser, FiUsers, FiX } from 'react-icons/fi'
+import { FiAward, FiBell, FiBarChart2, FiBriefcase, FiBook, FiBookOpen, FiCalendar, FiCheckSquare, FiChevronDown, FiChevronLeft, FiChevronRight, FiClipboard, FiClock, FiCoffee, FiCreditCard, FiEdit3, FiFileText, FiFolder, FiGrid, FiLayers, FiLock, FiLogOut, FiMenu, FiMessageSquare, FiMonitor, FiSearch, FiSend, FiSettings, FiShield, FiTruck, FiUser, FiUsers, FiX } from 'react-icons/fi'
 import { API_BASE_URL, profileApi } from '../api/apiEndpoints.js'
 import { getAuthStorage, getUserCollegeId, getUserRole, getUserRoleDisplayName, signOut } from '../auth/auth.js'
 import { facultyNavigation, studentNavigation, facultySidebarKeys } from '../components/portals/portalNavigation.js'
@@ -32,7 +32,7 @@ const navigationIcons = {
   dashboard: [FiGrid, 'blue'], students: [FiUsers, 'cyan'], subjects: [FiBook, 'purple'], syllabus: [FiFileText, 'cyan'],
   attendance: [FiCheckSquare, 'green'], 'my-attendance': [FiClock, 'blue'], marks: [FiEdit3, 'gold'], results: [FiFileText, 'gold'],
   timetable: [FiCalendar, 'orange'], materials: [FiFolder, 'cyan'], leave: [FiSend, 'pink'],
-  events: [FiCalendar, 'orange'], meetings: [FiMessageSquare, 'orange'], placements: [FiBriefcase, 'green'], notifications: [FiBell, 'orange'], profile: [FiUser, 'purple'], fees: [FiCreditCard, 'green'], users: [FiShield, 'blue'],
+  events: [FiCalendar, 'orange'], meetings: [FiMessageSquare, 'orange'], placements: [FiBriefcase, 'green'], notifications: [FiBell, 'orange'], profile: [FiUser, 'purple'], canteen: [FiCoffee, 'green'], fees: [FiCreditCard, 'green'], users: [FiShield, 'blue'],
   assignments: [FiClipboard, 'gold'], exams: [FiAward, 'purple'], electives: [FiLayers, 'purple'], documents: [FiFolder, 'cyan'], library: [FiBookOpen, 'blue'], messages: [FiMessageSquare, 'cyan'], settings: [FiSettings, 'blue'],
 }
 
@@ -42,7 +42,7 @@ const studentNavigationIcons = {
   exams: [FiAward, 'purple'], materials: [FiFolder, 'cyan'], attendance: [FiCheckSquare, 'green'],
   results: [FiBarChart2, 'gold'], placements: [FiBriefcase, 'green'],
   'placement-training-resources': [FiMonitor, 'purple'], notifications: [FiBell, 'orange'],
-  fees: [FiCreditCard, 'green'], transport: [FiTruck, 'blue'], library: [FiBookOpen, 'blue'], profile: [FiUser, 'purple'],
+  fees: [FiCreditCard, 'green'], transport: [FiTruck, 'blue'], library: [FiBookOpen, 'blue'], profile: [FiUser, 'purple'], canteen: [FiCoffee, 'green'],
 }
 
 const studentNavigationGroups = [
@@ -89,7 +89,7 @@ export default function PortalLayout({ children, title, screen }) {
     document.addEventListener('keydown', closeOnEscape)
     return () => { document.removeEventListener('pointerdown', closeOnOutsideClick); document.removeEventListener('keydown', closeOnEscape) }
   }, [])
-  const allNav = role === 'faculty' ? facultyNavigation : role === 'student' ? studentNavigation.filter(([key]) => key !== 'settings') : role === 'staff' ? [['dashboard', 'Dashboard'], ['profile', 'My Profile']] : [['users', 'Permissions']]
+  const allNav = role === 'faculty' ? facultyNavigation : role === 'student' ? studentNavigation.filter(([key]) => key !== 'settings') : role === 'staff' ? [['dashboard', 'Dashboard'], ['canteen', 'Campus Canteen'], ['profile', 'My Profile']] : [['users', 'Permissions']]
   const nav = [...allNav.filter(([key]) => canView(`/${role}-portal/${key}`)), ...(['faculty', 'staff'].includes(role) ? additionalScreens.filter(([path]) => canView(path)) : [])]
   const sidebarNav = nav.filter(([key]) => role === 'faculty' ? facultySidebarKeys.has(key) : role === 'student' ? key !== 'profile' : key !== 'notifications')
   const sidebarMenuSignature = sidebarNav.map(([key]) => key).join('|')

@@ -123,7 +123,11 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                 decimal unitPrice = menuItem.Price;
                 if (!string.IsNullOrWhiteSpace(itemDto.VariantName))
                 {
-                    var variant = menuItem.Variants.FirstOrDefault(v => v.Name.Equals(itemDto.VariantName, StringComparison.OrdinalIgnoreCase));
+                    var variant = itemDto.VariantId.HasValue
+                        ? menuItem.Variants.FirstOrDefault(v => v.VariantId == itemDto.VariantId.Value)
+                        : menuItem.Variants.FirstOrDefault(v => v.Name.Equals(itemDto.VariantName, StringComparison.OrdinalIgnoreCase));
+                    if (menuItem.Variants.Count > 0 && variant == null)
+                        throw new InvalidOperationException($"Invalid variant for menu item {itemDto.MenuItemId}.");
                     if (variant != null) unitPrice = variant.Price;
                 }
                 if (menuItem.DiscountPercent > 0)
