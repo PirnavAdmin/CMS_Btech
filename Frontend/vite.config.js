@@ -10,9 +10,7 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
 
   const baseUrl = (
-    env.VITE_API_BASE_URL ||
-    'https://prune-abroad-blemish.ngrok-free.dev'
-  ).trim().replace(/\/+$/, '')
+    env.VITE_API_BASE_URL || 'https://bear-routine-catch-messaging.trycloudflare.com').trim().replace(/\/+$/, '')
 
   const secureApiProxy = !/^https:\/\/localhost(?::|\/|$)/i.test(baseUrl)
 

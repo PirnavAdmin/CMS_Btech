@@ -491,6 +491,17 @@
   font-size: 12px;
 }
 
+.exam-monitoring__operational-filters {
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.exam-monitoring__operational-filters > button[aria-pressed="true"] {
+  border-color: var(--brand-solid);
+  background: var(--brand-solid);
+  color: var(--text-on-brand);
+}
+
 @media (max-width: 900px) {
   .exam-dashboard__cards { grid-template-columns: repeat(2, 1fr); }
   .exam-dashboard__grid { grid-template-columns: 1fr; }
@@ -798,6 +809,50 @@
 .exam-dedicated__modal dt { color: var(--text-muted); }
 .exam-dedicated__modal dd { color: var(--text-primary); }
 
+.exam-dedicated__detail-modal {
+  width: min(100%, 620px);
+  padding: 22px;
+}
+.exam-dedicated__detail-modal > header {
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--exam-border);
+}
+.exam-dedicated__detail-modal .exam-dedicated__eyebrow { color: var(--brand); }
+.exam-dedicated__detail-modal h2 { font-size: clamp(20px, 2.4vw, 25px); line-height: 1.2; }
+.exam-dedicated__detail-modal > header button {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  min-width: 38px;
+  height: 38px;
+  padding: 0;
+  border-radius: 9px;
+  font-size: 20px;
+}
+.exam-dedicated__detail-modal dl { gap: 10px; margin: 16px 0 0; }
+.exam-dedicated__detail-modal dl div { padding: 12px 14px; }
+.exam-dedicated__detail-modal dl div:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.exam-dedicated__detail-modal dt { letter-spacing: .06em; }
+.exam-dedicated__detail-modal dd { font-size: .9rem; font-weight: 600; line-height: 1.45; }
+.exam-dedicated__detail-modal > footer {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--exam-border);
+}
+.exam-dedicated__detail-modal > footer button {
+  min-width: 84px;
+  border-color: var(--brand-solid);
+  background: var(--brand-solid);
+  color: var(--text-on-brand);
+  font-weight: 700;
+}
+
+@media (max-width: 560px) {
+  .exam-dedicated__detail-modal { padding: 18px; }
+  .exam-dedicated__detail-modal dl { grid-template-columns: 1fr; }
+  .exam-dedicated__detail-modal dl div:last-child:nth-child(odd) { grid-column: auto; }
+}
+
 .exam-dedicated--embedded { gap: 12px; }
 .exam-dedicated--embedded > .exam-dedicated__heading { min-height: 44px; }
 
@@ -996,4 +1051,422 @@
 
 @media (prefers-reduced-motion: reduce) {
   .exam-dedicated *, .exam-workspace * { scroll-behavior: auto !important; transition-duration: .01ms !important; }
+}
+
+.exam-dedicated--attendance {
+  min-width: 0;
+}
+
+.exam-attendance {
+  overflow: hidden;
+}
+
+.exam-attendance__panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 18px 20px;
+  border-bottom: 1px solid var(--exam-border);
+  background: linear-gradient(110deg, var(--surface-soft), var(--exam-surface) 62%);
+}
+
+.exam-attendance__panel-heading h2 {
+  margin: 4px 0 5px;
+  color: var(--text-primary);
+  font-size: 17px;
+}
+
+.exam-attendance__panel-heading p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.exam-attendance__eyebrow {
+  color: var(--brand);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.1px;
+}
+
+.exam-attendance__refresh,
+.exam-attendance__save {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 8px 13px;
+  border: 1px solid var(--exam-border);
+  border-radius: 7px;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color .15s ease, border-color .15s ease, opacity .15s ease;
+}
+
+.exam-attendance__refresh {
+  background: var(--exam-surface);
+}
+
+.exam-attendance__refresh:hover:not(:disabled) {
+  border-color: var(--brand);
+  background: var(--surface-soft);
+}
+
+.exam-attendance__controls {
+  display: grid;
+  grid-template-columns: minmax(240px, 1.25fr) minmax(240px, 1fr) minmax(170px, .7fr);
+  gap: 12px;
+  align-items: end;
+  padding: 16px 20px;
+}
+
+.exam-attendance__controls > label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.exam-attendance__controls select,
+.exam-attendance__controls input,
+.exam-attendance__table-wrap select,
+.exam-attendance__table-wrap input {
+  width: 100%;
+  min-width: 0;
+  min-height: 39px;
+  padding: 8px 10px;
+  border: 1px solid var(--exam-border);
+  border-radius: 7px;
+  background: var(--exam-input);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12px;
+}
+
+.exam-attendance__controls :is(select, input):focus,
+.exam-attendance__table-wrap :is(select, input):focus {
+  border-color: var(--brand);
+  outline: 0;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 15%, transparent);
+}
+
+.exam-attendance__input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 39px;
+  padding-left: 10px;
+  border: 1px solid var(--exam-border);
+  border-radius: 7px;
+  background: var(--exam-input);
+  color: var(--text-muted);
+}
+
+.exam-attendance__input-wrap input {
+  border: 0;
+  background: transparent;
+  box-shadow: none !important;
+}
+
+.exam-attendance__session {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px 12px;
+  margin: 0 20px 14px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--brand) 22%, var(--exam-border));
+  border-radius: 7px;
+  background: var(--brand-soft);
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.exam-attendance__session strong {
+  color: var(--text-primary);
+  font-size: 12px;
+}
+
+.exam-attendance__message {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 20px 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--exam-border);
+  border-radius: 7px;
+  font-size: 12px;
+}
+
+.exam-attendance__message.is-error {
+  border-color: var(--danger-border);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.exam-attendance__message.is-success {
+  border-color: var(--success-border);
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.exam-attendance__summary {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  padding: 0 20px 16px;
+}
+
+.exam-attendance__stat {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  padding: 11px 12px;
+  border: 1px solid var(--exam-border);
+  border-radius: 8px;
+  background: var(--surface-soft);
+}
+
+.exam-attendance__stat span {
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 10px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.exam-attendance__stat strong {
+  color: var(--text-primary);
+  font-size: 20px;
+  line-height: 1;
+}
+
+.exam-attendance__stat.is-present strong { color: var(--success); }
+.exam-attendance__stat.is-absent strong { color: var(--danger); }
+.exam-attendance__stat.is-late strong { color: var(--warning); }
+.exam-attendance__stat.is-unmarked strong { color: var(--text-muted); }
+
+.exam-attendance__empty {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  min-height: 126px;
+  align-content: center;
+  padding: 20px;
+  border-top: 1px solid var(--exam-border);
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.exam-attendance__empty strong {
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+.exam-attendance__empty p {
+  margin: 0;
+  font-size: 11px;
+}
+
+.exam-attendance__table-wrap {
+  max-height: min(52vh, 500px);
+  overflow: auto;
+  border-top: 1px solid var(--exam-border);
+}
+
+.exam-attendance__table-wrap table {
+  min-width: 780px;
+}
+
+.exam-attendance__table-wrap thead {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  background: var(--surface-soft);
+}
+
+.exam-attendance__table-wrap th {
+  padding-top: 12px;
+  padding-bottom: 12px;
+  background: var(--surface-soft);
+}
+
+.exam-attendance__table-wrap td {
+  padding-top: 9px;
+  padding-bottom: 9px;
+}
+
+.exam-attendance__table-wrap tbody tr:hover {
+  background: color-mix(in srgb, var(--brand) 4%, var(--exam-surface));
+}
+
+.exam-attendance__table-wrap .exam-attendance__student-id {
+  color: var(--text-secondary);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.exam-attendance__table-wrap .exam-attendance__student-name {
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+.exam-attendance__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 20px;
+  border-top: 1px solid var(--exam-border);
+  background: var(--surface-soft);
+}
+
+.exam-attendance__footer > span {
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.exam-attendance__save {
+  border-color: var(--brand-solid);
+  background: var(--brand-solid);
+  color: var(--text-on-brand);
+}
+
+.exam-attendance__save:hover:not(:disabled) {
+  filter: brightness(.96);
+}
+
+.exam-attendance__save:disabled,
+.exam-attendance__refresh:disabled {
+  cursor: not-allowed;
+  opacity: .58;
+}
+
+@media (max-width: 760px) {
+  .exam-attendance__controls {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 14px;
+  }
+
+  .exam-attendance__controls > label:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .exam-attendance__summary {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding-right: 14px;
+    padding-left: 14px;
+  }
+
+  .exam-attendance__panel-heading {
+    padding: 15px 14px;
+  }
+
+  .exam-attendance__session,
+  .exam-attendance__message {
+    margin-right: 14px;
+    margin-left: 14px;
+  }
+
+  .exam-attendance__footer {
+    padding-right: 14px;
+    padding-left: 14px;
+  }
+}
+
+@media (max-width: 520px) {
+  .exam-attendance__panel-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .exam-attendance__refresh {
+    align-self: flex-end;
+  }
+
+  .exam-attendance__controls,
+  .exam-attendance__summary {
+    grid-template-columns: 1fr;
+  }
+
+  .exam-attendance__controls > label:first-child {
+    grid-column: auto;
+  }
+
+  .exam-attendance__footer {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .exam-attendance__save {
+    width: 100%;
+  }
+}
+
+.exam-dedicated__incident-form > .exam-dedicated__panel-heading {
+  min-height: 50px;
+  padding: 10px 16px;
+}
+
+.exam-dedicated__incident-form > .exam-dedicated__notice {
+  margin-top: 8px;
+  padding: 8px 10px;
+}
+
+.exam-dedicated__incident-form-body {
+  gap: 9px;
+  padding: 12px 16px;
+}
+
+.exam-dedicated__form-grid {
+  row-gap: 8px;
+  column-gap: 12px;
+}
+
+.exam-dedicated__form-grid label,
+.exam-dedicated__incident-details label {
+  gap: 4px;
+  font-size: .73rem;
+}
+
+.exam-dedicated__form-grid label :is(input, select) {
+  min-height: 36px;
+  padding: 6px 9px;
+  font-size: .78rem;
+}
+
+.exam-dedicated__incident-details {
+  gap: 10px;
+}
+
+.exam-dedicated__incident-details textarea {
+  height: 64px;
+  min-height: 64px;
+  padding: 7px 9px;
+  font-size: .78rem;
+}
+
+.exam-dedicated__incident-actions {
+  padding-top: 0;
+}
+
+.exam-dedicated__incident-actions button {
+  min-height: 36px;
+  padding: 7px 13px;
+}
+
+@media (max-width: 760px) {
+  .exam-dedicated__incident-details textarea {
+    height: 82px;
+    min-height: 82px;
+  }
 }

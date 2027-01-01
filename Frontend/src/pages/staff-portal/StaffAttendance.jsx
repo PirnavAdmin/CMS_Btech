@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { FiAlertCircle, FiCalendar, FiCheckCircle, FiChevronLeft, FiChevronRight, FiClock, FiEye, FiFileText, FiLogIn, FiLogOut, FiMapPin, FiRefreshCw } from 'react-icons/fi'
+import { FiAlertCircle, FiCalendar, FiCheckCircle, FiChevronLeft, FiChevronRight, FiClock, FiEye, FiFileText, FiLogIn, FiLogOut, FiMapPin, FiRefreshCw, FiX } from 'react-icons/fi'
 import Pagination, { DEFAULT_PAGE_SIZE as PAGE_SIZE } from '../../components/common/Pagination.jsx'
 import { API_BASE_URL, authenticatedRequest } from '../../api/apiEndpoints.js'
 import { normalizeAttendanceRow } from '../../utils/facultyAttendance.js'
@@ -34,12 +34,27 @@ export default function StaffAttendance({ embedded = false, onSummary }) {
   const [page, setPage] = useState(1)
   const pageSize = PAGE_SIZE
   const [selectedDayRecord, setSelectedDayRecord] = useState(null)
-  const [actionError, setActionError] = useState('')
   const [actionBusy, setActionBusy] = useState('')
-  const [toast, setToast] = useState('')
+  const [notification, setNotification] = useState(null)
   const [now, setNow] = useState(() => new Date())
   const punchLock = useRef(false)
+  const mounted = useRef(false)
+  const notificationTimer = useRef(null)
   const refresh = useCallback(() => setRevision(value => value + 1), [])
+  const dismissNotification = useCallback(() => {
+    if (notificationTimer.current !== null) window.clearTimeout(notificationTimer.current)
+    notificationTimer.current = null
+    setNotification(null)
+  }, [])
+  const showNotification = useCallback((type, message) => {
+    if (!mounted.current) return
+    if (notificationTimer.current !== null) window.clearTimeout(notificationTimer.current)
+    setNotification({ type, message })
+    notificationTimer.current = window.setTimeout(() => {
+      notificationTimer.current = null
+      setNotification(null)
+    }, 4000)
+  }, [])
   useEffect(() => {
     const controller = new AbortController()
     setLoading(true)
@@ -74,6 +89,13 @@ export default function StaffAttendance({ embedded = false, onSummary }) {
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 30_000)
     return () => window.clearInterval(timer)
+  }, [])
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      if (notificationTimer.current !== null) window.clearTimeout(notificationTimer.current)
+    }
   }, [])
   const syncing = loading && Boolean(snapshot)
   const identity = snapshot?.identity
@@ -124,11 +146,6 @@ export default function StaffAttendance({ embedded = false, onSummary }) {
     ]
   }, [attendanceMonth, monthRecords, identity])
 
-  const showToast = message => {
-    setToast(message)
-    window.setTimeout(() => setToast(''), 3000)
-  }
-
   const changeMonth = delta => {
     setPage(1)
     const candidate = shiftMonthKey(selectedMonthKey, delta)
@@ -139,20 +156,31 @@ export default function StaffAttendance({ embedded = false, onSummary }) {
   const runPunchAction = async (kind) => {
     if (punchLock.current) return
     punchLock.current = true
-    setActionError('')
     setActionBusy(kind)
     try {
       await authenticatedRequest(`${attendanceUrl}/${kind}`, {
         method: kind === 'check-in' ? 'POST' : 'PUT', suppressApiFailureNotice: true,
       })
+      if (!mounted.current) return
+      showNotification(
+        'success',
+        kind === 'check-in'
+          ? '✓ Checked in successfully! Your attendance has been recorded.'
+          : '✓ Checked out successfully! Your attendance has been recorded.',
+      )
+      const currentMonth = (snapshot?.today || monthKeyOf()).slice(0, 7)
+      setPage(1)
+      setSelectedMonthKey(currentMonth)
       setLoading(true)
       refresh()
-      showToast(kind === 'check-in' ? 'Check-in recorded successfully.' : 'Check-out recorded successfully.')
     } catch (reason) {
-      setActionError(reason instanceof Error ? reason.message : 'The attendance action could not be completed.')
+      const fallback = kind === 'check-in'
+        ? 'Check-in failed. Please try again.'
+        : 'Check-out failed. Please try again.'
+      showNotification('error', reason?.backendMessage || reason?.message || fallback)
     } finally {
       punchLock.current = false
-      setActionBusy('')
+      if (mounted.current) setActionBusy('')
     }
   }
 
@@ -187,9 +215,24 @@ export default function StaffAttendance({ embedded = false, onSummary }) {
         </button>
       </header>
 
+      {notification && (
+        <div
+          className={`sa-notification sa-notification--${notification.type}`}
+          role={notification.type === 'error' ? 'alert' : 'status'}
+          aria-live={notification.type === 'error' ? 'assertive' : 'polite'}
+        >
+          {notification.type === 'error'
+            ? <FiAlertCircle aria-hidden="true" />
+            : <FiCheckCircle aria-hidden="true" />}
+          <span>{notification.message}</span>
+          <button type="button" onClick={dismissNotification} aria-label="Dismiss notification">
+            <FiX aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
       {identity?.facultyId && !identity?.joiningDate && snapshot && <div className="sa-alert" role="status"><FiAlertCircle aria-hidden="true" /><span>Ask HR to add your Date of Joining to enable check-in and check-out.</span></div>}
       {loadError && <div className="sa-alert" role="alert"><FiAlertCircle aria-hidden="true" /><span>{loadError}</span></div>}
-      {actionError && <div className="sa-alert" role="alert"><FiAlertCircle aria-hidden="true" /><span>{actionError}</span></div>}
 
       <section className="sa-today" aria-labelledby="sa-today-title">
         <div className="sa-today-copy">
@@ -204,11 +247,13 @@ export default function StaffAttendance({ embedded = false, onSummary }) {
           {todayAttendance?.workedHours && <small>Worked {todayAttendance.workedHours}</small>}
         </div>
         <div className="sa-punch-actions">
-          <button type="button" className="sa-check-in" onClick={() => runPunchAction('check-in')} disabled={!punchEnabled || checkInComplete}>
-            <FiLogIn aria-hidden="true" /> {actionBusy === 'check-in' ? 'Checking in…' : checkInComplete ? 'Checked in' : 'Check in'}
+          <button type="button" className="sa-check-in" onClick={() => runPunchAction('check-in')} disabled={!punchEnabled || checkInComplete} aria-busy={actionBusy === 'check-in'}>
+            {actionBusy === 'check-in' ? <FiRefreshCw className="sa-action-spin" aria-hidden="true" /> : <FiLogIn aria-hidden="true" />}
+            {actionBusy === 'check-in' ? 'Checking in…' : checkInComplete ? 'Checked in' : 'Check in'}
           </button>
-          <button type="button" className="sa-check-out" onClick={() => runPunchAction('check-out')} disabled={!punchEnabled || !checkInComplete || checkOutComplete}>
-            <FiLogOut aria-hidden="true" /> {actionBusy === 'check-out' ? 'Checking out…' : checkOutComplete ? 'Checked out' : 'Check out'}
+          <button type="button" className="sa-check-out" onClick={() => runPunchAction('check-out')} disabled={!punchEnabled || !checkInComplete || checkOutComplete} aria-busy={actionBusy === 'check-out'}>
+            {actionBusy === 'check-out' ? <FiRefreshCw className="sa-action-spin" aria-hidden="true" /> : <FiLogOut aria-hidden="true" />}
+            {actionBusy === 'check-out' ? 'Checking out…' : checkOutComplete ? 'Checked out' : 'Check out'}
           </button>
         </div>
       </section>
@@ -290,7 +335,6 @@ export default function StaffAttendance({ embedded = false, onSummary }) {
         </section>
       </div>}
 
-      {toast && <div className="sa-toast" role="status"><FiCheckCircle aria-hidden="true" />{toast}</div>}
     </PageWrapper>
   )
 }

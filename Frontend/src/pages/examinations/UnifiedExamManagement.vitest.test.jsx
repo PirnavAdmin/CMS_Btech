@@ -268,66 +268,49 @@ test('shows only the allocation status in the table cell', async () => {
   }
 })
 
-test('allocates, edits, and removes a room from the compact allocation dialog', async () => {
+test('shows allocated rooms beside the seating controls and manages them outside the allocation dialog', async () => {
   const session = { examScheduleId: 50, sectionId: 70, subjectName: 'English', examDate: '2026-12-15', startTime: '10:00:00', endTime: '12:00:00', enrolledStudentCount: 30 }
-  const blocked = { ...session, examScheduleId: 59, examHallAllocationId: 99, classroomId: 91, status: true }
-  let saved = []
+  let saved = [{
+    ...session, examId: 10, examHallAllocationId: 100, classroomId: 90, roomNumber: 'S-1',
+    classroomName: 'Science Hall', roomName: 'Science Hall', buildingName: 'Science Block',
+    classroomCapacity: 60, allocatedStudents: 30, invigilatorName: 'Invigilator One', status: true,
+  }]
   call.mockImplementation(async (path, options = {}) => {
     if (path === 'exams/lookups') return { data: { ...lookups, classrooms: [
       { id: 90, name: 'Science Hall', buildingBlock: 'Science Block', capacity: 60 },
       { id: 91, name: 'Lecture Hall', buildingBlock: 'Science Block', capacity: 50 },
     ] } }
-    if (path === 'exam-schedules/hall-allocations' && options.method === 'POST') {
-      saved = [{ ...session, ...options.body, examHallAllocationId: 100, classroomName: 'Science Hall', classroomCapacity: 60 }]
-    }
-    if (path === 'exam-schedules/hall-allocations/100' && options.method === 'PUT') saved = [{ ...saved[0], ...options.body }]
     if (path === 'exam-schedules/hall-allocations/100' && options.method === 'DELETE') saved = []
     return { data: [] }
   })
   list.mockImplementation(async path => {
     if (path === 'exams') return [{ examId: 10, examName: 'English Examination', examCode: 'ENG-1' }]
     if (path === 'exams/10/schedules') return [session]
-    if (path === 'exam-schedules/hall-allocations') return [blocked, ...saved]
+    if (path === 'exam-schedules/hall-allocations') return saved
     if (path === 'exam-schedules/examinations/10/hall-allocations') return saved
     return []
   })
   sectionAssignmentApi.listBySection.mockResolvedValue(Array.from({ length: 30 }, (_, index) => ({ studentId: index + 1 })))
 
-  render(<UnifiedExamManagement />)
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Allocate rooms' }).disabled).toBe(false))
-  fireEvent.click(screen.getByRole('button', { name: 'Allocate rooms' }))
+  render(<UnifiedExamManagement embedded initialTab="seating" />)
+  expect(await screen.findByRole('heading', { name: 'Allocated Rooms' })).toBeTruthy()
+  await screen.findByText('S-1 · Science Hall')
+  expect(screen.getByRole('button', { name: 'Create / manage seating allocation' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Edit Science Hall allocation' }))
   const dialog = screen.getByRole('dialog', { name: 'Allocate Examination Rooms' })
   const form = within(dialog)
-  expect(dialog.style.maxWidth).toBe('720px')
-  expect(form.getByLabelText('Select Subject').value).toBe('50')
-  expect(form.getByLabelText('Room Capacity')).toBeTruthy()
-  expect(dialog.textContent).toContain('Lecture Hall')
-  expect(form.queryByRole('option', { name: /Lecture Hall/ })).toBeNull()
-  await form.findByText('No rooms allocated for this examination yet.')
-
-  const room = form.getByLabelText('Room / Hall')
-  fireEvent.change(room, { target: { value: '90' } })
-  const students = form.getByLabelText('Number of Students')
-  expect(students.max).toBe('60')
-  fireEvent.change(students, { target: { value: '30' } })
-  fireEvent.click(form.getByRole('button', { name: 'Allocate Room' }))
-  await screen.findByText('Room Allocated', { exact: true })
-  fireEvent.click(await form.findByRole('button', { name: 'Edit Science Hall allocation' }))
-  expect(students.value).toBe('30')
-  expect(room.value).toBe('90')
-  expect(document.activeElement).toBe(room)
-  fireEvent.change(students, { target: { value: '28' } })
-  fireEvent.click(form.getByRole('button', { name: 'Update Allocation' }))
-  await waitFor(() => expect(form.getByText(/Allocated students for this subject:/).textContent).toContain('28'))
-
-  fireEvent.click(await form.findByRole('button', { name: 'Remove Science Hall allocation' }))
+  expect(form.getByLabelText('Room / Hall').value).toBe('90')
+  expect(form.getByLabelText('Number of Students').value).toBe('30')
+  expect(form.queryByRole('heading', { name: 'Allocated Rooms' })).toBeNull()
+  fireEvent.click(form.getByRole('button', { name: 'Close details' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Remove Science Hall allocation' }))
   const warning = within(screen.getByRole('alertdialog', { name: 'Remove room allocation?' }))
   fireEvent.click(warning.getByRole('button', { name: 'Keep allocation' }))
   expect(call).not.toHaveBeenCalledWith('exam-schedules/hall-allocations/100', expect.objectContaining({ method: 'DELETE' }))
-  fireEvent.click(form.getByRole('button', { name: 'Remove Science Hall allocation' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Remove Science Hall allocation' }))
   fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Remove allocation' }))
-  expect(await form.findByText('No rooms allocated for this examination yet.')).toBeTruthy()
-  await screen.findByText('Not Allocated', { exact: true })
+  expect(await screen.findByText('No rooms allocated for this scheduled subject yet.')).toBeTruthy()
+  expect(call).toHaveBeenCalledWith('exam-schedules/hall-allocations/100', expect.objectContaining({ method: 'DELETE' }))
 })
 
 test('shows all and only the years in the saved course duration, even with sparse semester setup', async () => {
@@ -354,18 +337,28 @@ test('shows all and only the years in the saved course duration, even with spars
   const department = form.getByLabelText(/Department/)
   const year = form.getByLabelText('Year')
   const semester = form.getByLabelText(/Semester/)
+  const section = form.getByLabelText('Section')
   const change = (field, value) => fireEvent.change(field, { target: { value } })
   const options = field => [...field.options].slice(1).map(option => option.textContent)
 
+  expect(department.disabled).toBe(true)
+  expect(department.options[0].textContent).toBe('Select course first')
   expect(year.disabled).toBe(true)
+  expect(semester.disabled).toBe(true)
+  expect(section.disabled).toBe(true)
   change(course, '2')
+  expect(department.disabled).toBe(false)
   expect(year.disabled).toBe(true)
+  expect(semester.disabled).toBe(true)
   change(department, '3')
+  expect(year.disabled).toBe(false)
+  expect(semester.disabled).toBe(false)
+  expect(section.disabled).toBe(true)
   expect(options(year)).toEqual(['1st Year', '2nd Year', '3rd Year'])
   change(semester, '4')
   change(year, '3')
   expect(semester.value).toBe('')
-  expect(options(semester)).toEqual(['Semester 1', 'Semester 3'])
+  expect(options(semester)).toEqual(['Semester 3'])
 
   change(department, '30')
   expect(year.value).toBe('')

@@ -1000,10 +1000,10 @@
 #root .staff-portal-shell .sidebar-brand__mark { flex-basis: 40px; width: 40px; height: 40px; border-radius: 12px; }
 #root .staff-portal-shell .sidebar-brand__college-initial { color: #fff; font-size: 20px; font-weight: 800; line-height: 1; letter-spacing: -.03em; }
 #root .staff-portal-shell .sidebar-brand__copy strong { font-size: 13px; letter-spacing: .025em; text-transform: uppercase; }
-#root .staff-portal-shell .sidebar-brand__copy span { margin-top: 4px; font-size: 9px; letter-spacing: .09em; }
+#root .staff-portal-shell .sidebar-brand__copy span { margin-top: 4px; font-size: 10px; letter-spacing: .09em; }
 #root .staff-portal-shell .sidebar-navigation { height: auto; max-height: none; flex: 1 1 auto; padding: 12px 8px 14px; }
-#root .staff-portal-shell .sidebar-section-label { padding: 11px 8px 10px; margin: 0 4px 8px; border-bottom: 1px solid var(--border); font-size: 10px; letter-spacing: .13em; }
-#root .staff-portal-shell .sidebar-link { min-height: 48px; margin: 0 0 5px; padding: 11px 10px; gap: 11px; border-radius: 10px; font-size: 16px; font-weight: 500; }
+#root .staff-portal-shell .sidebar-section-label { padding: 11px 8px 10px; margin: 0 4px 8px; border-bottom: 1px solid var(--border); font-size: 10px; letter-spacing: .11em; }
+#root .staff-portal-shell .sidebar-link { min-height: 44px; margin: 0 0 4px; padding: 9px 10px; gap: 10px; border-radius: 9px; font-size: 14px; font-weight: 600; line-height: 1.35; }
 #root .staff-portal-shell .sidebar-link > svg { width: 18px; height: 18px; flex-basis: 18px; }
 #root .staff-portal-shell .placement-sidebar-icon { display: block; flex: 0 0 24px; width: 24px; height: 24px; object-fit: contain; }
 #root .staff-portal-shell .sidebar-link:hover { background: color-mix(in srgb,#14b8a6 10%,var(--sidebar-bg)); color: var(--text-primary); }
@@ -1050,7 +1050,7 @@ a.staff-sidebar-user__profile:hover { transform: translateY(-1px); border-color:
 .staff-sidebar-user__details { display: grid; gap: 3px; min-width: 0; }
 .staff-sidebar-user__details strong,.staff-sidebar-user__details small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .staff-sidebar-user__details strong { color: var(--text-primary); font-size: 14px; font-weight: 750; }
-.staff-sidebar-user__details small { color: var(--text-muted); font-size: 9px; }
+.staff-sidebar-user__details small { color: var(--text-muted); font-size: 10px; }
 .staff-sidebar-user__arrow { flex: 0 0 14px; margin-left: auto; color: var(--text-muted); }
 #root .staff-portal-shell .staff-sidebar-finance-link > svg { color: #119d91; }
 :root[data-theme="dark"] #root .staff-portal-shell .staff-sidebar-finance-link > svg { color: #35c8b7; }
@@ -1109,14 +1109,14 @@ a.staff-sidebar-user__profile:hover { transform: translateY(-1px); border-color:
 }
 
 #root .staff-portal-shell .sidebar-link {
-  min-height: 48px;
-  margin: 0 0 5px;
-  padding: 11px 10px;
+  min-height: 44px;
+  margin: 0 0 4px;
+  padding: 9px 10px;
   gap: 10px;
   border-radius: 9px;
-  font-size: 16px;
-  font-weight: 500;
-  line-height: 1.25;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
   transition: background-color .16s ease, color .16s ease, box-shadow .16s ease;
 }
 
@@ -2429,16 +2429,16 @@ a.staff-sidebar-user__profile:hover { transform: translateY(-1px); border-color:
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  min-height: 32px;
+  min-height: 34px;
   padding: 7px 8px 5px;
   border: 0;
   border-radius: 6px;
   background: transparent;
   color: var(--text-muted);
   font: inherit;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
-  letter-spacing: 1.15px;
+  letter-spacing: 1px;
   text-align: left;
   text-transform: uppercase;
   cursor: pointer;

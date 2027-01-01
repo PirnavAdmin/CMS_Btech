@@ -271,6 +271,7 @@
 .uem-grid input[aria-invalid="true"], .uem-grid select[aria-invalid="true"] { border-color: var(--danger); }
 .uem-grid input[aria-invalid="true"]:focus, .uem-grid select[aria-invalid="true"]:focus { box-shadow: 0 0 0 3px var(--danger-soft); }
 .uem-field-error { display: block; color: var(--danger); font-size: .74rem; font-weight: 600; line-height: 1.4; }
+.uem-field-hint { display: block; color: var(--text-muted); font-size: .72rem; font-weight: 500; line-height: 1.4; }
 .uem-subject-error { margin: 0; }
 .uem-subject-row-error { background: var(--danger-soft) !important; text-align: left !important; }
 .uem-invalid-row { background: var(--danger-soft) !important; }
@@ -769,8 +770,25 @@ button.uem-calendar-event:hover:not(:disabled) { border-color: var(--brand); bac
 .uem-operations-state strong { color: var(--text-primary); }
 .uem-operations-state p { margin: 3px 0 0; color: var(--text-muted); line-height: 1.45; }
 .uem-operations-state .uem-secondary { min-height: 34px; padding: 6px 10px; font-size: .73rem; }
-.uem-seating-controls { display: grid; grid-template-columns: minmax(240px, 1fr) 2fr; align-items: end; gap: 12px; }
-.uem-seating-controls > p { margin: 0 0 10px; color: var(--text-muted); font-size: .78rem; }
+.uem-seating-top-grid { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); align-items: stretch; gap: 12px; min-width: 0; }
+.uem-seating-controls { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; min-width: 0; padding: 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-soft); }
+.uem-seating-control-details { display: grid; justify-items: start; gap: 10px; min-width: 0; }
+.uem-seating-control-details > p { margin: 0; color: var(--text-muted); font-size: .78rem; line-height: 1.45; }
+.uem-seating-control-details > button { min-height: 40px; }
+.uem-seating-allocation-panel { display: grid; align-content: start; gap: 10px; min-width: 0; padding: 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.uem-seating-allocation-panel > header { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+.uem-seating-allocation-panel h3 { margin: 0; color: var(--text-primary); font-size: .93rem; font-weight: 760; }
+.uem-seating-allocation-panel > header > span { flex: none; padding: 3px 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-soft); color: var(--text-secondary); font-size: .68rem; font-weight: 700; }
+.uem-seating-allocation-empty { margin: 0; padding: 12px; border: 1px dashed var(--border); border-radius: 8px; color: var(--text-muted); font-size: .78rem; line-height: 1.45; }
+.uem-seating-allocation-list { display: grid; gap: 7px; max-height: 230px; overflow-y: auto; margin: 0; padding: 0 3px 0 0; list-style: none; }
+.uem-seating-allocation-list > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; min-width: 0; padding: 9px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-soft); }
+.uem-seating-allocation-details { display: grid; gap: 3px; min-width: 0; }
+.uem-seating-allocation-details > strong { overflow-wrap: anywhere; color: var(--text-primary); font-size: .79rem; }
+.uem-seating-allocation-details > span { overflow-wrap: anywhere; color: var(--text-muted); font-size: .68rem; line-height: 1.4; }
+.uem-seating-allocation-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
+.uem-seating-allocation-actions > button { min-height: 30px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--text-secondary); font: inherit; font-size: .69rem; font-weight: 700; cursor: pointer; }
+.uem-seating-allocation-actions > button:hover:not(:disabled) { border-color: var(--brand); color: var(--brand); }
+.uem-seating-allocation-actions > button:disabled { cursor: not-allowed; opacity: .55; }
 .uem-seating-content { display: grid; gap: 13px; }
 .uem-seating-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0; }
 .uem-seating-summary > div { min-width: 0; padding: 13px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-soft); }
@@ -783,6 +801,9 @@ button.uem-calendar-event:hover:not(:disabled) { border-color: var(--brand); bac
   .uem-operations-controls > .uem-search { grid-column: span 2; }
   .uem-operations-controls > .uem-secondary { justify-self: start; }
 }
+@media (max-width: 900px) {
+  .uem-seating-top-grid { grid-template-columns: 1fr; }
+}
 @media (max-width: 760px) {
   .uem-operations-panel { gap: 13px; padding: 15px; }
   .uem-operations-heading { align-items: stretch; flex-direction: column; }
@@ -794,8 +815,9 @@ button.uem-calendar-event:hover:not(:disabled) { border-color: var(--brand); bac
   .uem-operations-controls > .uem-secondary { width: 100%; }
   .uem-schedule-view-controls { align-items: flex-start; flex-wrap: wrap; }
   .uem-schedule-view-controls > span { width: 100%; }
-  .uem-seating-controls { grid-template-columns: 1fr; gap: 7px; }
-  .uem-seating-controls > p { margin: 0; }
+  .uem-seating-controls { grid-template-columns: 1fr; gap: 10px; padding: 12px; }
+  .uem-seating-allocation-panel { padding: 12px; }
+  .uem-seating-allocation-list { max-height: 260px; }
   .uem-operations-state { align-items: flex-start; flex-wrap: wrap; }
   .uem-operations-state .uem-secondary { margin-left: 30px; }
 }
@@ -808,6 +830,8 @@ button.uem-calendar-event:hover:not(:disabled) { border-color: var(--brand); bac
   .uem-schedule-view-controls > div { flex: 1; }
   .uem-schedule-view-controls button { flex: 1; padding-inline: 8px; }
   .uem-seating-summary { grid-template-columns: 1fr; }
+  .uem-seating-allocation-list > li { grid-template-columns: 1fr; }
+  .uem-seating-allocation-actions { justify-content: flex-start; }
 }
 .uem-demo-note {
   margin: 0 0 16px;
