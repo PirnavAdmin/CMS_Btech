@@ -1099,8 +1099,27 @@ public sealed class TransportController(ITenantConnectionFactory connections, IH
         var skipped = 0;
         foreach (var pass in activePasses)
         {
+            var exists = await db.ExecuteScalarAsync<int>(new CommandDefinition("""
+                SELECT COUNT(1) FROM transport_fees
+                WHERE college_id = @CollegeId
+                  AND student_transport_id = @StudentTransportId
+                  AND fee_period = @FeePeriod
+                  AND deleted_at IS NULL
+                """, new
+            {
+                CollegeId = cid,
+                pass.StudentTransportId,
+                FeePeriod = period
+            }, cancellationToken: ct));
+
+            if (exists > 0)
+            {
+                skipped++;
+                continue;
+            }
+
             var inserted = await db.ExecuteAsync(new CommandDefinition("""
-                INSERT IGNORE INTO transport_fees
+                INSERT INTO transport_fees
                     (college_id, campus_id, student_transport_id, student_id, academic_year_id, fee_period, amount, paid_amount, balance_amount, due_date, status, created_by)
                 VALUES
                     (@CollegeId, @CampusId, @StudentTransportId, @StudentId, @AcademicYearId, @FeePeriod, @Amount, 0, @Amount, @DueDate, 'Pending', @Actor)

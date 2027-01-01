@@ -753,11 +753,14 @@ export default function TransportManagement() {
                 <button
                   type="button"
                   className="tm-btn"
-                  onClick={() => setGenerateFeesModal({
-                    feePeriod: new Date().toLocaleString('en-US', { month: 'short', year: 'numeric' }),
-                    dueDate: '',
-                    routeId: routeFilter || '',
-                  })}
+                  onClick={() => {
+                    setModalError('')
+                    setGenerateFeesModal({
+                      feePeriod: new Date().toLocaleString('en-US', { month: 'short', year: 'numeric' }),
+                      dueDate: '',
+                      routeId: routeFilter || '',
+                    })
+                  }}
                 >
                   <FiCreditCard /> Generate Period Fees
                 </button>
@@ -2011,18 +2014,23 @@ export default function TransportManagement() {
 
       {/* Bulk Generate Period Fees Modal */}
       {generateFeesModal && (
-        <div className="tm-modal-backdrop" onClick={() => setGenerateFeesModal(null)}>
+        <div className="tm-modal-backdrop" onClick={() => { setModalError(''); setGenerateFeesModal(null) }}>
           <div className="tm-modal" onClick={e => e.stopPropagation()}>
             <h3 style={{ marginTop: 0 }}>Generate Transport Period Fees</h3>
             <p style={{ marginTop: '-0.25rem', color: '#64748b', fontSize: '0.88rem' }}>
               Creates pending fee bills for all active bus-pass students (automatically skips students already billed for this period).
             </p>
+            {modalError && <div className="tm-banner error" style={{ marginBottom: '0.75rem' }}>{modalError}</div>}
             <form
               onSubmit={async e => {
                 e.preventDefault()
                 const feePeriod = String(generateFeesModal.feePeriod || '').trim()
-                if (!feePeriod) return
+                if (!feePeriod) {
+                  setModalError('Fee Period is required.')
+                  return
+                }
                 setSaving(true)
+                setModalError('')
                 setError('')
                 try {
                   const res = await transportApi.generateFees(
@@ -2037,7 +2045,7 @@ export default function TransportManagement() {
                   setGenerateFeesModal(null)
                   await loadAll()
                 } catch (err) {
-                  setError(err?.message || 'Failed to generate transport fees.')
+                  setModalError(err?.message || 'Failed to generate transport fees.')
                 } finally {
                   setSaving(false)
                 }
@@ -2075,7 +2083,7 @@ export default function TransportManagement() {
                 </div>
               </div>
               <div className="tm-modal-footer">
-                <button type="button" className="tm-btn" onClick={() => setGenerateFeesModal(null)}>Cancel</button>
+                <button type="button" className="tm-btn" onClick={() => { setModalError(''); setGenerateFeesModal(null) }}>Cancel</button>
                 <button type="submit" className="tm-btn primary" disabled={saving}>{saving ? 'Generating...' : 'Generate Bills'}</button>
               </div>
             </form>
@@ -2087,12 +2095,15 @@ export default function TransportManagement() {
       {busPassModal && (
         <div className="tm-modal-backdrop" onClick={() => setBusPassModal(null)}>
           <div className="tm-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: '520px' }}>
-            <div style={{ border: '2px solid #0f766e', borderRadius: '0.85rem', padding: '1.15rem', background: 'linear-gradient(135deg, #f0fdfa 0%, #ffffff 100%)' }}>
+            <div className="tm-bus-pass-print" style={{ border: '2px solid #0f766e', borderRadius: '0.85rem', padding: '1.15rem', background: 'linear-gradient(135deg, #f0fdfa 0%, #ffffff 100%)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #cbd5e1', paddingBottom: '0.65rem', marginBottom: '0.85rem' }}>
                 <div>
                   <div style={{ fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.08em', color: '#0f766e', textTransform: 'uppercase' }}>Official Campus Bus Pass</div>
                   <h3 style={{ margin: '0.15rem 0 0' }}>{busPassModal.studentName}</h3>
-                  <small style={{ color: '#475569' }}>{busPassModal.admissionNumber || busPassModal.rollNumber || `Pass #${busPassModal.studentTransportId}`}</small>
+                  <small style={{ color: '#475569' }}>
+                    {busPassModal.admissionNumber || busPassModal.rollNumber || `Pass #${busPassModal.studentTransportId}`}
+                    {(busPassModal.courseName || busPassModal.branchName) ? ` · ${[busPassModal.courseName, busPassModal.branchName].filter(Boolean).join(' - ')}` : ''}
+                  </small>
                 </div>
                 <span className="tm-badge">{busPassModal.isActive ? 'ACTIVE PASS' : 'INACTIVE'}</span>
               </div>
@@ -2107,7 +2118,7 @@ export default function TransportManagement() {
                 <div><strong>Driver Phone:</strong> {busPassModal.driverMobile || '—'}</div>
               </div>
             </div>
-            <div className="tm-modal-footer">
+            <div className="tm-modal-footer no-print">
               <button type="button" className="tm-btn" onClick={() => setBusPassModal(null)}>Close</button>
               <button type="button" className="tm-btn primary" onClick={() => window.print()}><FiPrinter /> Print Bus Pass</button>
             </div>

@@ -275,3 +275,24 @@
     grid-template-columns: 1fr;
   }
 }
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .tm-bus-pass-print,
+  .tm-bus-pass-print * {
+    visibility: visible;
+  }
+  .tm-bus-pass-print {
+    position: fixed;
+    left: 24px;
+    top: 24px;
+    width: calc(100% - 48px);
+    max-width: 560px;
+    box-shadow: none !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+}
